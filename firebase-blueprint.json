@@ -1,0 +1,442 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Explicitly provisioned administrator registry document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "role", "createdAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Uniform manufacturing catalog SKU with pricing, variants, fabric specs, and publication controls.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 180, "pattern": "^[a-z0-9\\-]+$" },
+        "sku": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "categoryId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categorySlug": { "type": "string", "maxLength": 128, "pattern": "^[a-z0-9\\-]+$" },
+        "categoryName": { "type": "string", "maxLength": 120 },
+        "price": { "type": "number" },
+        "salePrice": { "type": "number" },
+        "moq": { "type": "number" },
+        "images": { "type": "array", "description": "Original Cloudinary image URLs (max 10)." },
+        "imagePublicIds": { "type": "array", "description": "Optional Cloudinary public_id strings aligned with images (max 10)." },
+        "imageAngles": { "type": "array", "description": "Optional editable view angle labels (Front View, Back View, Left Side, Right Side, Close-Up, Fabric / Material Detail, Logo / Embroidery Detail, Other) aligned with images order (max 10)." },
+        "sizes": { "type": "array", "description": "Available graded sizes (max 15)." },
+        "colours": { "type": "array", "description": "Colour swatch objects with name and hex (max 12)." },
+        "fabric": { "type": "string", "maxLength": 200 },
+        "gsm": { "type": "string", "maxLength": 40 },
+        "fit": { "type": "string", "maxLength": 100 },
+        "features": { "type": "array", "description": "Key tailoring highlights (max 15)." },
+        "careInstructions": { "type": "array", "description": "Garment care instructions (max 10)." },
+        "silhouette": { "type": "string", "maxLength": 60 },
+        "stock": { "type": "number" },
+        "featured": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "tag": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "productId",
+        "name",
+        "slug",
+        "sku",
+        "description",
+        "categoryId",
+        "categorySlug",
+        "categoryName",
+        "price",
+        "moq",
+        "images",
+        "sizes",
+        "colours",
+        "fabric",
+        "gsm",
+        "fit",
+        "features",
+        "careInstructions",
+        "silhouette",
+        "stock",
+        "featured",
+        "published",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Uniform category with image, fabric focus, and storefront visibility toggle.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "maxLength": 128, "pattern": "^[a-z0-9\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "shortDesc": { "type": "string", "maxLength": 500 },
+        "fabricFocus": { "type": "string", "maxLength": 200 },
+        "moqNote": { "type": "string", "maxLength": 120 },
+        "silhouette": { "type": "string", "maxLength": 60 },
+        "swatchHex": { "type": "string", "maxLength": 16 },
+        "imageUrl": { "type": "string", "maxLength": 2048 },
+        "imagePublicId": { "type": "string", "maxLength": 255 },
+        "visible": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "slug",
+        "name",
+        "shortDesc",
+        "fabricFocus",
+        "moqNote",
+        "silhouette",
+        "swatchHex",
+        "visible",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HeroBanner": {
+      "title": "HeroBanner",
+      "description": "Homepage editorial campaign banner managed by admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kicker": { "type": "string", "maxLength": 120 },
+        "headline": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "subheadline": { "type": "string", "maxLength": 500 },
+        "primaryCtaLabel": { "type": "string", "maxLength": 60 },
+        "primaryCtaRoute": { "type": "string", "maxLength": 60 },
+        "secondaryCtaLabel": { "type": "string", "maxLength": 60 },
+        "secondaryCtaRoute": { "type": "string", "maxLength": 60 },
+        "theme": { "type": "string", "enum": ["dark", "light"] },
+        "imageUrl": { "type": "string", "maxLength": 2048 },
+        "imagePublicId": { "type": "string", "maxLength": 255 },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "kicker",
+        "headline",
+        "subheadline",
+        "primaryCtaLabel",
+        "primaryCtaRoute",
+        "secondaryCtaLabel",
+        "secondaryCtaRoute",
+        "theme",
+        "active",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SiteContent": {
+      "title": "SiteContent",
+      "description": "Editable branding, About Us copy, contact info, policies, and admin settings documents.",
+      "type": "object",
+      "properties": {
+        "docId": { "type": "string", "enum": ["branding", "about", "contact", "policies", "settings"] },
+        "logoUrl": { "type": "string", "maxLength": 2048 },
+        "logoPublicId": { "type": "string", "maxLength": 255 },
+        "brandTagline": { "type": "string", "maxLength": 240 },
+        "footerNote": { "type": "string", "maxLength": 500 },
+        "aboutTitle": { "type": "string", "maxLength": 200 },
+        "aboutLead": { "type": "string", "maxLength": 600 },
+        "aboutParagraph1": { "type": "string", "maxLength": 1500 },
+        "aboutParagraph2": { "type": "string", "maxLength": 1500 },
+        "contactEmail": { "type": "string", "maxLength": 160 },
+        "contactPhone": { "type": "string", "maxLength": 60 },
+        "officeAddress": { "type": "string", "maxLength": 400 },
+        "workingHours": { "type": "string", "maxLength": 160 },
+        "privacyPolicy": { "type": "string", "maxLength": 5000 },
+        "shippingPolicy": { "type": "string", "maxLength": 5000 },
+        "returnsPolicy": { "type": "string", "maxLength": 5000 },
+        "currencySymbol": { "type": "string", "maxLength": 8 },
+        "defaultMoq": { "type": "number" },
+        "defaultTaxLabel": { "type": "string", "maxLength": 60 },
+        "defaultTaxPercent": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["docId", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Registered customer profile with marketing consent, wishlist, saved addresses, and unsubscribe token (PII strictly isolated to owner and admin; no passwords stored).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "orderCount": { "type": "number" },
+        "marketingConsent": { "type": "boolean" },
+        "consentTimestamp": { "type": "string", "maxLength": 64 },
+        "unsubscribeStatus": { "type": "boolean" },
+        "unsubscribedAt": { "type": "string", "maxLength": 64 },
+        "unsubscribeToken": { "type": "string", "maxLength": 128 },
+        "unsubscribeProof": { "type": "string", "maxLength": 128 },
+        "addresses": { "type": "array", "description": "Saved delivery addresses (max 10)." },
+        "wishlist": { "type": "array", "description": "Saved product IDs (max 100)." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "phone", "orderCount", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer retail or institutional B2B order record with protected totals and payment status.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "organization": { "type": "string", "maxLength": 160 },
+        "deliveryAddress": { "type": "string", "maxLength": 500 },
+        "type": { "type": "string", "enum": ["Retail", "B2B Bulk"] },
+        "itemsSummary": { "type": "string", "maxLength": 1000 },
+        "totalUnits": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["Unpaid", "Pending Verification", "Paid", "Refunded"] },
+        "status": { "type": "string", "enum": ["Pending", "In Production", "Dispatched", "Delivered", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderId",
+        "customerId",
+        "customerName",
+        "customerEmail",
+        "organization",
+        "type",
+        "itemsSummary",
+        "totalUnits",
+        "totalAmount",
+        "paymentStatus",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BulkEnquiry": {
+      "title": "BulkEnquiry",
+      "description": "B2B bulk quotation and direct contact enquiry record readable only by admins.",
+      "type": "object",
+      "properties": {
+        "enquiryId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "source": { "type": "string", "enum": ["Bulk Orders", "Contact"] },
+        "companyName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "contactPerson": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "industry": { "type": "string", "maxLength": 120 },
+        "productRequirement": { "type": "string", "maxLength": 200 },
+        "quantity": { "type": "string", "maxLength": 80 },
+        "customisationDetails": { "type": "string", "maxLength": 240 },
+        "timeline": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 2000 },
+        "status": {
+          "type": "string",
+          "enum": ["New", "Contacted", "Quotation Sent", "Negotiation", "Confirmed", "Completed", "Cancelled"]
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "enquiryId",
+        "source",
+        "companyName",
+        "contactPerson",
+        "phone",
+        "email",
+        "industry",
+        "productRequirement",
+        "quantity",
+        "customisationDetails",
+        "timeline",
+        "message",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EmailCampaign": {
+      "title": "EmailCampaign",
+      "description": "Owner-created email marketing campaign record and delivery audit summary.",
+      "type": "object",
+      "properties": {
+        "campaignId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "type": {
+          "type": "string",
+          "enum": [
+            "New Product Launch",
+            "Festival Offer",
+            "Seasonal Collection",
+            "Exclusive Discount",
+            "Bulk Institutional Offer",
+            "Catalogue Announcement",
+            "Brand Update"
+          ]
+        },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "previewText": { "type": "string", "maxLength": 240 },
+        "heading": { "type": "string", "maxLength": 200 },
+        "bodyText": { "type": "string", "maxLength": 8000 },
+        "ctaLabel": { "type": "string", "maxLength": 80 },
+        "ctaUrl": { "type": "string", "maxLength": 2048 },
+        "featuredProductIds": { "type": "array", "description": "Selected product IDs (max 8)." },
+        "status": { "type": "string", "enum": ["Draft", "Test Sent", "Sent", "Failed"] },
+        "recipientCount": { "type": "number" },
+        "deliveredCount": { "type": "number" },
+        "failedCount": { "type": "number" },
+        "providerUsed": { "type": "string", "maxLength": 40 },
+        "lastError": { "type": "string", "maxLength": 500 },
+        "sentAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "campaignId",
+        "title",
+        "type",
+        "subject",
+        "previewText",
+        "heading",
+        "bodyText",
+        "ctaLabel",
+        "ctaUrl",
+        "featuredProductIds",
+        "status",
+        "recipientCount",
+        "deliveredCount",
+        "failedCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UnsubscribeEvent": {
+      "title": "UnsubscribeEvent",
+      "description": "Immutable opt-out log recorded when a customer unsubscribes via link or account preferences.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "source": { "type": "string", "enum": ["unsubscribe-link", "account-preferences", "admin"] },
+        "tokenUsed": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "uid", "source", "createdAt"]
+    },
+    "Quotation": {
+      "title": "Quotation",
+      "description": "B2B and institutional price quotation created by the owner admin.",
+      "type": "object",
+      "properties": {
+        "quotationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quoteNumber": { "type": "string", "maxLength": 64 },
+        "enquiryId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "companyName": { "type": "string", "maxLength": 160 },
+        "customerEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
+        "items": { "type": "array", "description": "Quotation line items (max 50)." },
+        "subtotal": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "discountNote": { "type": "string", "maxLength": 200 },
+        "taxLabel": { "type": "string", "maxLength": 60 },
+        "taxPercent": { "type": "number" },
+        "taxAmount": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "validUntil": { "type": "string", "maxLength": 32 },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["Draft", "Sent", "Accepted", "Revised", "Expired", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "quotationId",
+        "quoteNumber",
+        "customerName",
+        "companyName",
+        "customerEmail",
+        "customerPhone",
+        "items",
+        "subtotal",
+        "discountAmount",
+        "taxLabel",
+        "taxPercent",
+        "taxAmount",
+        "grandTotal",
+        "validUntil",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorised administrator accounts provisioned exclusively by existing admins or the verified owner."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Catalog products readable publicly when published=true; managed strictly by admins."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Uniform categories readable publicly when visible=true; managed strictly by admins."
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/HeroBanner" },
+      "description": "Homepage hero campaign banners readable publicly when active=true; managed strictly by admins."
+    },
+    "/site_content/{docId}": {
+      "schema": { "$ref": "#/entities/SiteContent" },
+      "description": "Branding, About Us, Contact details, Policies, and Admin Settings documents."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer profile records isolated to document owner and admins, with token-verified one-click unsubscribe."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer and institutional orders accessible only to the owning customer and admins."
+    },
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/BulkEnquiry" },
+      "description": "B2B bulk quotation and contact enquiries creatable by visitors, readable and manageable strictly by admins."
+    },
+    "/campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/EmailCampaign" },
+      "description": "Owner email marketing campaigns managed strictly by admins."
+    },
+    "/unsubscribe_events/{eventId}": {
+      "schema": { "$ref": "#/entities/UnsubscribeEvent" },
+      "description": "Immutable unsubscribe audit log readable strictly by admins."
+    },
+    "/quotations/{quotationId}": {
+      "schema": { "$ref": "#/entities/Quotation" },
+      "description": "Owner B2B quotations managed strictly by admins."
+    }
+  }
+}
