@@ -31,6 +31,11 @@ import {
   normalizeSlug,
 } from './catalogLibraries';
 import {
+  normalizeFeaturedProductsConfig,
+  normalizeHomepageLayoutConfig,
+  normalizeThemeStudioConfig,
+} from '../config/storefrontStudio';
+import {
   AdminUserRecord,
   AnimationPresetId,
   BannerCarouselSettings,
@@ -43,7 +48,9 @@ import {
   EmailCampaign,
   Enquiry,
   EnquiryStatus,
+  FeaturedProductsConfig,
   HeroBanner,
+  HomepageLayoutConfig,
   Order,
   OrderStatus,
   PaymentStatus,
@@ -54,6 +61,7 @@ import {
   SavedAddress,
   SilhouetteItem,
   ThemePresetId,
+  ThemeStudioConfig,
   UnsubscribeEvent,
 } from '../types';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
@@ -536,6 +544,23 @@ export function subscribePublicSiteContent(onData: (settings: Partial<BrandSetti
           if (data.bannerCarousel && typeof data.bannerCarousel === 'object') {
             merged.bannerCarousel = normalizeCarouselSettings(
               data.bannerCarousel as Partial<BannerCarouselSettings>
+            );
+          }
+          if (data.themeStudio && typeof data.themeStudio === 'object') {
+            merged.themeStudio = normalizeThemeStudioConfig(
+              data.themeStudio as Partial<ThemeStudioConfig>,
+              merged.themePreset || 'elite-black',
+              merged.animationPreset || 'minimal-motion'
+            );
+          }
+          if (data.featuredProducts && typeof data.featuredProducts === 'object') {
+            merged.featuredProducts = normalizeFeaturedProductsConfig(
+              data.featuredProducts as Partial<FeaturedProductsConfig>
+            );
+          }
+          if (data.homepageLayout && typeof data.homepageLayout === 'object') {
+            merged.homepageLayout = normalizeHomepageLayoutConfig(
+              data.homepageLayout as Partial<HomepageLayoutConfig>
             );
           }
         } else if (d.id === 'about') {
@@ -1293,6 +1318,45 @@ export async function saveBannerCarouselSettingsToFirestore(
   const normalized = normalizeCarouselSettings(settings);
   await saveSiteContentDoc('branding', {
     bannerCarousel: normalized,
+  });
+}
+
+export async function saveThemeStudioConfigToFirestore(
+  config: ThemeStudioConfig
+): Promise<void> {
+  const normalized = normalizeThemeStudioConfig(
+    config,
+    config.activePresetId,
+    config.motion?.preset || 'minimal-motion'
+  );
+  const effectiveAnimation: AnimationPresetId = normalized.motion.enabled
+    ? normalized.motion.preset
+    : 'minimal-motion';
+  await saveSiteContentDoc('branding', {
+    themePreset: normalized.activePresetId,
+    animationPreset: effectiveAnimation,
+    themeStudio: {
+      ...normalized,
+      updatedAt: new Date().toISOString(),
+    },
+  });
+}
+
+export async function saveFeaturedProductsConfigToFirestore(
+  config: FeaturedProductsConfig
+): Promise<void> {
+  const normalized = normalizeFeaturedProductsConfig(config);
+  await saveSiteContentDoc('branding', {
+    featuredProducts: normalized,
+  });
+}
+
+export async function saveHomepageLayoutConfigToFirestore(
+  config: HomepageLayoutConfig
+): Promise<void> {
+  const normalized = normalizeHomepageLayoutConfig(config);
+  await saveSiteContentDoc('branding', {
+    homepageLayout: normalized,
   });
 }
 

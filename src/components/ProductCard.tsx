@@ -1,8 +1,15 @@
 import React, { useState } from 'react';
 import { Eye, Heart, ShoppingBag } from 'lucide-react';
-import { Product, ProductColor } from '../types';
+import {
+  FeaturedProductCardOptions,
+  Product,
+  ProductAspectRatioOption,
+  ProductColor,
+  ThemeProductCardConfig,
+} from '../types';
 import { GarmentVisual } from './GarmentVisual';
 import { formatINR } from '../data/mockData';
+import { useOptionalThemeAnimation } from '../context/ThemeAnimationContext';
 
 interface ProductCardProps {
   product: Product;
@@ -15,6 +22,23 @@ interface ProductCardProps {
   isWishlisted?: boolean;
   onToggleWishlist?: (productId: string) => void;
   staggerIndex?: number;
+  cardOptions?: Partial<FeaturedProductCardOptions>;
+  themeCardOverride?: Partial<ThemeProductCardConfig>;
+  minimal?: boolean;
+}
+
+function getAspectClass(ratio: ProductAspectRatioOption | undefined): string {
+  switch (ratio) {
+    case '4/5':
+      return 'aspect-[4/5]';
+    case '1/1':
+      return 'aspect-square';
+    case '4/3':
+      return 'aspect-[4/3]';
+    case '3/4':
+    default:
+      return 'aspect-[3/4]';
+  }
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
@@ -28,8 +52,66 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   isWishlisted = false,
   onToggleWishlist,
   staggerIndex = 0,
+  cardOptions,
+  themeCardOverride,
+  minimal = false,
 }) => {
   const [hovered, setHovered] = useState(false);
+  const themeCtx = useOptionalThemeAnimation();
+  const themeCard = {
+    ...(themeCtx?.activeThemeStudio.productCard || {}),
+    ...(themeCardOverride || {}),
+  };
+
+  const showPrice = cardOptions?.showPrice !== undefined ? cardOptions.showPrice : true;
+  const showSalePrice = cardOptions?.showSalePrice !== undefined ? cardOptions.showSalePrice : true;
+  const showBadges = cardOptions?.showBadges !== undefined ? cardOptions.showBadges : true;
+  const showSku = cardOptions?.showSku !== undefined ? cardOptions.showSku : !minimal;
+  const showCategory = cardOptions?.showCategory !== undefined ? cardOptions.showCategory : true;
+  const showQuickView = cardOptions?.showQuickView !== undefined ? cardOptions.showQuickView : !minimal;
+  const showWishlist = cardOptions?.showWishlist !== undefined ? cardOptions.showWishlist : true;
+
+  const aspectRatio: ProductAspectRatioOption =
+    cardOptions?.imageAspectRatio || themeCard.imageRatio || '3/4';
+
+  const cardPadding =
+    themeCard.cardPadding === 'comfortable'
+      ? 'p-3.5'
+      : themeCard.cardPadding === 'compact'
+        ? 'p-2'
+        : '';
+
+  const hoverAnimClass =
+    themeCard.hoverAnimation === 'lift'
+      ? 'transition-transform duration-300 hover:-translate-y-1'
+      : themeCard.hoverAnimation === 'shadow'
+        ? 'transition-shadow duration-300 hover:shadow-lg'
+        : themeCard.hoverAnimation === 'border'
+          ? 'transition-colors duration-200 hover:border-black'
+          : '';
+
+  const imageHoverEffect = themeCard.imageHoverEffect || 'zoom';
+
+  const titleSizeClass =
+    themeCard.titleSize === 'sm'
+      ? 'text-xs sm:text-[13px]'
+      : themeCard.titleSize === 'lg'
+        ? 'text-base sm:text-[17px]'
+        : 'text-sm sm:text-[15px]';
+
+  const priceSizeClass =
+    themeCard.priceSize === 'sm'
+      ? 'text-xs'
+      : themeCard.priceSize === 'lg'
+        ? 'text-base'
+        : 'text-sm';
+
+  const saleBadgeClass =
+    themeCard.saleBadgeStyle === 'solid'
+      ? 'bg-black text-white border border-black'
+      : themeCard.saleBadgeStyle === 'outline'
+        ? 'bg-transparent text-black border border-black backdrop-blur-sm'
+        : 'bg-white/95 text-black border border-black/10';
 
   const handleOpenProduct = () => {
     if (onSelect) onSelect(product);
@@ -56,16 +138,52 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const isOutOfStock = product.stock <= 0;
   const hasDiscount =
     typeof product.compareAtPrice === 'number' && product.compareAtPrice > product.price;
+  const discountPct =
+    hasDiscount && product.compareAtPrice
+      ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
+      : 0;
+
+  const allowSecondarySwap = Boolean(secondaryImage) && imageHoverEffect !== 'none';
+  const primaryImageHoverClass =
+    allowSecondarySwap && hovered
+      ? 'opacity-0'
+      : imageHoverEffect === 'zoom'
+        ? 'opacity-100 group-hover:scale-[1.03]'
+        : 'opacity-100';
+
+  const outerStyle: React.CSSProperties = {
+    '--cs-stagger-index': staggerIndex,
+    ...(cardPadding && themeCard.bg ? { backgroundColor: themeCard.bg } : {}),
+    ...(cardPadding && themeCard.showBorder !== false && themeCard.border
+      ? { border: `1px solid ${themeCard.border}` }
+      : {}),
+  } as React.CSSProperties;
+
+  const metaLine = [
+    showCategory ? product.categoryName : null,
+    showSku ? product.sku : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <article
-      className="cs-product-card group flex flex-col"
-      style={{ '--cs-stagger-index': staggerIndex } as React.CSSProperties}
+      className={`cs-product-card group flex flex-col ${cardPadding} ${hoverAnimClass}`}
+      style={outerStyle}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
-      {/* Editorial 3:4 Media Frame */}
-      <div className="relative aspect-[3/4] w-full bg-[#F5F5F5] overflow-hidden border border-[#EFEFEF]">
+      {/* Media Frame */}
+      <div
+        className={`relative ${getAspectClass(aspectRatio)} w-full bg-[#F5F5F5] overflow-hidden ${
+          themeCard.showBorder === false ? '' : 'border border-[#EFEFEF]'
+        }`}
+        style={
+          themeCard.showBorder !== false && themeCard.border && !cardPadding
+            ? { borderColor: themeCard.border }
+            : undefined
+        }
+      >
         <button
           type="button"
           onClick={handleOpenProduct}
@@ -74,9 +192,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         >
           {/* Primary Image */}
           <div
-            className={`cs-product-media w-full h-full transition-all duration-500 ease-out ${
-              secondaryImage && hovered ? 'opacity-0' : 'opacity-100 group-hover:scale-[1.03]'
-            }`}
+            className={`cs-product-media w-full h-full transition-all duration-500 ease-out ${primaryImageHoverClass}`}
           >
             <GarmentVisual
               silhouette={product.silhouette}
@@ -87,7 +203,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </div>
 
           {/* Secondary Hover Angle (only when real gallery has 2+ photos) */}
-          {secondaryImage && (
+          {allowSecondarySwap && secondaryImage && (
             <div
               className={`absolute inset-0 w-full h-full transition-opacity duration-500 ease-out ${
                 hovered ? 'opacity-100' : 'opacity-0 pointer-events-none'
@@ -103,15 +219,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           )}
         </button>
 
-        {/* Minimal Editorial Tag (sharp corner, no pill clutter) */}
-        {(product.tag || isOutOfStock) && (
-          <span className="absolute top-3 left-3 px-2 py-0.5 bg-white/95 text-black text-[10px] font-mono uppercase tracking-[0.14em] border border-black/10 pointer-events-none">
-            {isOutOfStock ? 'Made to Order' : product.tag}
+        {/* Minimal Editorial Tag */}
+        {showBadges && (product.tag || isOutOfStock || (hasDiscount && showSalePrice)) && (
+          <span
+            className={`absolute top-3 left-3 px-2 py-0.5 text-[10px] font-mono uppercase tracking-[0.14em] pointer-events-none ${saleBadgeClass}`}
+          >
+            {isOutOfStock
+              ? 'Made to Order'
+              : product.tag || (discountPct > 0 ? `Save ${discountPct}%` : 'Sale')}
           </span>
         )}
 
         {/* Wishlist Heart Toggle */}
-        {onToggleWishlist && (
+        {showWishlist && onToggleWishlist && (
           <button
             type="button"
             onClick={(e) => {
@@ -119,7 +239,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               onToggleWishlist(product.id);
             }}
             aria-label={
-              isWishlisted ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`
+              isWishlisted
+                ? `Remove ${product.name} from wishlist`
+                : `Save ${product.name} to wishlist`
             }
             aria-pressed={isWishlisted}
             className="absolute top-2.5 right-2.5 w-9 h-9 bg-white/90 hover:bg-white border border-black/10 flex items-center justify-center text-black transition-colors cursor-pointer"
@@ -133,88 +255,105 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         )}
 
         {/* Desktop Quick Actions Bar on Hover */}
-        <div className="hidden sm:grid grid-cols-2 gap-px bg-black/10 absolute inset-x-3 bottom-3 opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0 transition-all duration-200">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onQuickView(product);
-            }}
-            className="bg-white/95 hover:bg-white text-black py-2.5 px-2 text-[10px] font-mono uppercase tracking-[0.14em] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+        {(showQuickView || onQuickAdd || onAddToCart) && (
+          <div
+            className={`hidden sm:grid ${
+              showQuickView && (onQuickAdd || onAddToCart) ? 'grid-cols-2' : 'grid-cols-1'
+            } gap-px bg-black/10 absolute inset-x-3 bottom-3 opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0 transition-all duration-200`}
           >
-            <Eye className="w-3.5 h-3.5 shrink-0" />
-            <span>Quick View</span>
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              handleAdd();
-            }}
-            className="bg-black hover:bg-neutral-800 text-white py-2.5 px-2 text-[10px] font-mono uppercase tracking-[0.14em] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-          >
-            <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-            <span>Add to Bag</span>
-          </button>
-        </div>
+            {showQuickView && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onQuickView(product);
+                }}
+                className="bg-white/95 hover:bg-white text-black py-2.5 px-2 text-[10px] font-mono uppercase tracking-[0.14em] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Eye className="w-3.5 h-3.5 shrink-0" />
+                <span>Quick View</span>
+              </button>
+            )}
+            {(onQuickAdd || onAddToCart) && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleAdd();
+                }}
+                className="bg-black hover:bg-neutral-800 text-white py-2.5 px-2 text-[10px] font-mono uppercase tracking-[0.14em] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                <span>Add to Bag</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Unboxed Clean Product Metadata */}
       <div className="pt-3.5 flex-1 flex flex-col justify-between gap-2">
         <div>
-          <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-500 truncate">
-            {product.categoryName} · {product.sku}
-          </p>
+          {metaLine && (
+            <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-500 truncate">
+              {metaLine}
+            </p>
+          )}
           <button
             type="button"
             onClick={handleOpenProduct}
-            className="mt-1 text-left font-display text-sm sm:text-[15px] font-medium text-black leading-snug line-clamp-2 hover:underline underline-offset-4 cursor-pointer"
+            className={`mt-1 text-left font-display ${titleSizeClass} font-medium text-black leading-snug line-clamp-2 hover:underline underline-offset-4 cursor-pointer`}
           >
             {product.name}
           </button>
         </div>
 
         <div className="space-y-2">
-          <div className="flex items-baseline justify-between gap-2">
-            <div className="flex items-baseline gap-2 font-mono tabular-nums">
-              <span className="text-sm font-semibold text-black">
-                {formatINR(product.price, currencySymbol)}
-              </span>
-              {hasDiscount && product.compareAtPrice && (
-                <span className="text-xs text-neutral-400 line-through">
-                  {formatINR(product.compareAtPrice, currencySymbol)}
+          {showPrice && (
+            <div className="flex items-baseline justify-between gap-2">
+              <div className="flex items-baseline gap-2 font-mono tabular-nums">
+                <span className={`${priceSizeClass} font-semibold text-black`}>
+                  {formatINR(product.price, currencySymbol)}
+                </span>
+                {showSalePrice && hasDiscount && product.compareAtPrice && (
+                  <span className="text-xs text-neutral-400 line-through">
+                    {formatINR(product.compareAtPrice, currencySymbol)}
+                  </span>
+                )}
+              </div>
+              {!minimal && (
+                <span className="text-[10px] font-mono text-neutral-500 tabular-nums whitespace-nowrap">
+                  MOQ {product.moq}
                 </span>
               )}
             </div>
-            <span className="text-[10px] font-mono text-neutral-500 tabular-nums whitespace-nowrap">
-              MOQ {product.moq}
-            </span>
-          </div>
+          )}
 
-          <div className="flex items-center justify-between gap-2 pt-1">
-            {/* Swatches */}
-            <div className="flex items-center gap-1.5 min-w-0">
-              {product.colors.slice(0, 4).map((color) => (
-                <span
-                  key={color.name}
-                  title={color.name}
-                  className="w-3 h-3 rounded-full border border-black/20 shrink-0"
-                  style={{ backgroundColor: color.hex }}
-                />
-              ))}
-              {product.colors.length > 4 && (
-                <span className="text-[10px] font-mono text-neutral-400">
-                  +{product.colors.length - 4}
+          {!minimal && (
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                {product.colors.slice(0, 4).map((color) => (
+                  <span
+                    key={color.name}
+                    title={color.name}
+                    className="w-3 h-3 rounded-full border border-black/20 shrink-0"
+                    style={{ backgroundColor: color.hex }}
+                  />
+                ))}
+                {product.colors.length > 4 && (
+                  <span className="text-[10px] font-mono text-neutral-400">
+                    +{product.colors.length - 4}
+                  </span>
+                )}
+              </div>
+
+              {product.sizes.length > 0 && (
+                <span className="text-[10px] font-mono text-neutral-500 truncate">
+                  {product.sizes[0]}–{product.sizes[product.sizes.length - 1]}
                 </span>
               )}
             </div>
-
-            {product.sizes.length > 0 && (
-              <span className="text-[10px] font-mono text-neutral-500 truncate">
-                {product.sizes[0]}–{product.sizes[product.sizes.length - 1]}
-              </span>
-            )}
-          </div>
+          )}
         </div>
       </div>
     </article>

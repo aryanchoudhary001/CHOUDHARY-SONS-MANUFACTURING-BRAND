@@ -599,6 +599,240 @@
   outline-color: #1D4ED8;
 }
 
+/* ----------------------------------------------------------------------------
+   THEME 5: LUXURY SAND — Warm alabaster, sandstone surfaces & deep espresso ink
+   ---------------------------------------------------------------------------- */
+[data-cs-storefront="true"][data-theme="luxury-sand"] {
+  background-color: var(--cs-page-bg, #F9F6F1);
+  color: var(--cs-text, #2E261F);
+}
+[data-cs-storefront="true"][data-theme="luxury-sand"] .bg-white {
+  background-color: var(--cs-page-bg, #F9F6F1);
+}
+[data-cs-storefront="true"][data-theme="luxury-sand"] article.bg-white,
+[data-cs-storefront="true"][data-theme="luxury-sand"] aside.bg-white,
+[data-cs-storefront="true"][data-theme="luxury-sand"] [role="dialog"] .bg-white {
+  background-color: #FFFFFF;
+}
+[data-cs-storefront="true"][data-theme="luxury-sand"] .bg-\[\#F8F8F8\],
+[data-cs-storefront="true"][data-theme="luxury-sand"] .bg-\[\#FAFAFA\] {
+  background-color: var(--cs-surface, #F2ECE2);
+}
+[data-cs-storefront="true"][data-theme="luxury-sand"] section.bg-black,
+[data-cs-storefront="true"][data-theme="luxury-sand"] footer.bg-black,
+[data-cs-storefront="true"][data-theme="luxury-sand"] div.bg-black,
+[data-cs-storefront="true"][data-theme="luxury-sand"] button.bg-black.flex-col {
+  background-color: #231D18;
+  color: #FAF7F2;
+  border-color: rgba(154, 123, 86, 0.3);
+}
+[data-cs-storefront="true"][data-theme="luxury-sand"] .text-black,
+[data-cs-storefront="true"][data-theme="luxury-sand"] .text-neutral-950 {
+  color: var(--cs-heading, #1C1713);
+}
+[data-cs-storefront="true"][data-theme="luxury-sand"] .text-neutral-600,
+[data-cs-storefront="true"][data-theme="luxury-sand"] .text-neutral-500 {
+  color: var(--cs-text-muted, #6E6254);
+}
+[data-cs-storefront="true"][data-theme="luxury-sand"] .border-\[\#E5E5E5\],
+[data-cs-storefront="true"][data-theme="luxury-sand"] .border-\[\#EFEFEF\],
+[data-cs-storefront="true"][data-theme="luxury-sand"] .border-\[\#DCDCDC\],
+[data-cs-storefront="true"][data-theme="luxury-sand"] .border-\[\#E6E6E6\] {
+  border-color: var(--cs-border, #E4DACB);
+}
+[data-cs-storefront="true"][data-theme="luxury-sand"] main button.bg-black:not(.flex-col),
+[data-cs-storefront="true"][data-theme="luxury-sand"] aside button.bg-black,
+[data-cs-storefront="true"][data-theme="luxury-sand"] [role="dialog"] button.bg-black {
+  background-color: var(--cs-btn-bg, #231D18);
+  color: var(--cs-btn-text, #FAF7F2);
+}
+
+/* ----------------------------------------------------------------------------
+   THEME 6: MIDNIGHT NAVY — Executive boardroom navy & crisp slate surfaces
+   ---------------------------------------------------------------------------- */
+[data-cs-storefront="true"][data-theme="midnight-navy"] {
+  background-color: var(--cs-page-bg, #F8FAFC);
+  color: var(--cs-text, #1E293B);
+}
+[data-cs-storefront="true"][data-theme="midnight-navy"] .bg-\[\#F8F8F8\],
+[data-cs-storefront="true"][data-theme="midnight-navy"] .bg-\[\#FAFAFA\] {
+  background-color: var(--cs-surface, #F1F5F9);
+}
+[data-cs-storefront="true"][data-theme="midnight-navy"] section.bg-black,
+[data-cs-storefront="true"][data-theme="midnight-navy"] footer.bg-black,
+[data-cs-storefront="true"][data-theme="midnight-navy"] div.bg-black,
+[data-cs-storefront="true"][data-theme="midnight-navy"] button.bg-black.flex-col {
+  background-color: #0B1B33;
+  color: #FFFFFF;
+  border-color: rgba(148, 163, 184, 0.25);
+}
+[data-cs-storefront="true"][data-theme="midnight-navy"] .text-black,
+[data-cs-storefront="true"][data-theme="midnight-navy"] .text-neutral-950 {
+  color: var(--cs-heading, #0B1B33);
+}
+[data-cs-storefront="true"][data-theme="midnight-navy"] .text-neutral-600,
+[data-cs-storefront="true"][data-theme="midnight-navy"] .text-neutral-500 {
+  color: var(--cs-text-muted, #475569);
+}
+[data-cs-storefront="true"][data-theme="midnight-navy"] .border-\[\#E5E5E5\],
+[data-cs-storefront="true"][data-theme="midnight-navy"] .border-\[\#EFEFEF\],
+[data-cs-storefront="true"][data-theme="midnight-navy"] .border-\[\#DCDCDC\],
+[data-cs-storefront="true"][data-theme="midnight-navy"] .border-\[\#E6E6E6\] {
+  border-color: var(--cs-border, #DCE4EE);
+}
+[data-cs-storefront="true"][data-theme="midnight-navy"] main button.bg-black:not(.flex-col),
+[data-cs-storefront="true"][data-theme="midnight-navy"] aside button.bg-black,
+[data-cs-storefront="true"][data-theme="midnight-navy"] [role="dialog"] button.bg-black {
+  background-color: var(--cs-btn-bg, #0B1B33);
+  color: var(--cs-btn-text, #FFFFFF);
+}
+
+/* ----------------------------------------------------------------------------
+   THEME 7: EDITORIAL GREY — Architectural stone canvas & matte graphite ink
+   ---------------------------------------------------------------------------- */
+[data-cs-storefront="true"][data-theme="editorial-grey"] {
+  background-color: var(--cs-page-bg, #F2F2F0);
+  color: var(--cs-text, #27272A);
+}
+[data-cs-storefront="true"][data-theme="editorial-grey"] .bg-white {
+  background-color: var(--cs-page-bg, #F2F2F0);
+}
+[data-cs-storefront="true"][data-theme="editorial-grey"] article.bg-white,
+[data-cs-storefront="true"][data-theme="editorial-grey"] aside.bg-white,
+[data-cs-storefront="true"][data-theme="editorial-grey"] [role="dialog"] .bg-white {
+  background-color: #FFFFFF;
+}
+[data-cs-storefront="true"][data-theme="editorial-grey"] .bg-\[\#F8F8F8\],
+[data-cs-storefront="true"][data-theme="editorial-grey"] .bg-\[\#FAFAFA\] {
+  background-color: var(--cs-surface, #EAEAE6);
+}
+[data-cs-storefront="true"][data-theme="editorial-grey"] section.bg-black,
+[data-cs-storefront="true"][data-theme="editorial-grey"] footer.bg-black,
+[data-cs-storefront="true"][data-theme="editorial-grey"] div.bg-black,
+[data-cs-storefront="true"][data-theme="editorial-grey"] button.bg-black.flex-col {
+  background-color: #1F2024;
+  color: #FAFAFA;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+[data-cs-storefront="true"][data-theme="editorial-grey"] .text-black,
+[data-cs-storefront="true"][data-theme="editorial-grey"] .text-neutral-950 {
+  color: var(--cs-heading, #18181B);
+}
+[data-cs-storefront="true"][data-theme="editorial-grey"] .border-\[\#E5E5E5\],
+[data-cs-storefront="true"][data-theme="editorial-grey"] .border-\[\#EFEFEF\],
+[data-cs-storefront="true"][data-theme="editorial-grey"] .border-\[\#DCDCDC\],
+[data-cs-storefront="true"][data-theme="editorial-grey"] .border-\[\#E6E6E6\] {
+  border-color: var(--cs-border, #D8D8D4);
+}
+
+/* ----------------------------------------------------------------------------
+   DYNAMIC THEME STUDIO DESIGN TOKENS (Active whenever custom tokens or presets apply)
+   ---------------------------------------------------------------------------- */
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] {
+  background-color: var(--cs-page-bg);
+  color: var(--cs-text);
+  font-family: var(--cs-font-body);
+  line-height: var(--cs-line-height);
+}
+
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] h1,
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] h2,
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] h3,
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] h4,
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] .font-display {
+  font-family: var(--cs-font-heading);
+  letter-spacing: var(--cs-letter-spacing);
+}
+
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] main h1,
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] main h2,
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] main h3 {
+  font-weight: var(--cs-heading-weight);
+}
+
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] main section:not(.bg-black) h2 {
+  color: var(--cs-heading);
+}
+
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] main a:not([class*="bg-"]) {
+  color: var(--cs-link);
+}
+
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] main button,
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] header nav button {
+  border-radius: var(--cs-btn-radius, 0px);
+}
+
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] main button.bg-black:not(.flex-col),
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] aside button.bg-black,
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] [role="dialog"] button.bg-black {
+  background-color: var(--cs-btn-bg);
+  color: var(--cs-btn-text);
+  border-radius: var(--cs-btn-radius, 0px);
+  font-family: var(--cs-font-button);
+}
+
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] main > div > section:not(.bg-black).bg-white {
+  background-color: var(--cs-page-bg);
+}
+
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] main > div > section:not(.bg-black).bg-\[\#FAFAFA\],
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] main > div > section:not(.bg-black).bg-\[\#F8F8F8\] {
+  background-color: var(--cs-surface);
+}
+
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] main > div > section.bg-black,
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] footer.bg-black {
+  background-color: var(--cs-primary);
+}
+
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] .cs-product-card {
+  border-radius: var(--cs-card-radius, 0px);
+}
+
+[data-cs-storefront="true"][data-cs-custom-tokens="true"] .cs-storefront-container {
+  max-width: var(--cs-container-max, 1440px);
+}
+
+/* Global Button Hover Styles from Motion Studio */
+[data-cs-storefront="true"][data-btn-hover="lift"] main button:hover:not(:disabled) {
+  transform: translate3d(0, -1px, 0);
+}
+[data-cs-storefront="true"][data-btn-hover="darken"] main button:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+[data-cs-storefront="true"][data-btn-hover="border"] main button:hover:not(:disabled) {
+  border-color: var(--cs-accent, #000000);
+}
+
+/* Product Card Hover Styles */
+[data-cs-storefront="true"][data-card-hover="lift"] .cs-product-card {
+  transition: transform calc(260ms * var(--cs-anim-speed, 1)) cubic-bezier(0.16, 1, 0.3, 1);
+}
+[data-cs-storefront="true"][data-card-hover="lift"] .cs-product-card:hover {
+  transform: translate3d(0, -4px, 0);
+}
+[data-cs-storefront="true"][data-card-hover="shadow"] .cs-product-card {
+  transition: box-shadow calc(260ms * var(--cs-anim-speed, 1)) ease,
+    transform calc(260ms * var(--cs-anim-speed, 1)) ease;
+}
+[data-cs-storefront="true"][data-card-hover="shadow"] .cs-product-card:hover {
+  box-shadow: 0 14px 28px -18px rgba(0, 0, 0, 0.24);
+}
+[data-cs-storefront="true"][data-card-hover="border"] .cs-product-card:hover {
+  border-color: var(--cs-accent, #000000);
+}
+
+/* Global Motion Disable Toggle */
+[data-cs-storefront="true"][data-motion-enabled="false"] [data-cs-reveal="true"],
+[data-cs-storefront="true"][data-motion-enabled="false"] .cs-page-transition,
+[data-cs-storefront="true"][data-motion-enabled="false"] .cs-preview-animate {
+  animation: none !important;
+  transition: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
 /* Protect product photography & colour swatch dots across ALL themes */
 [data-cs-storefront="true"] .cs-product-media img,
 [data-cs-storefront="true"] .cs-gallery-stage img {

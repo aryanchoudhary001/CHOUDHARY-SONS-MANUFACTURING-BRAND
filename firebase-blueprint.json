@@ -178,7 +178,16 @@
         "defaultTaxPercent": { "type": "number" },
         "themePreset": {
           "type": "string",
-          "enum": ["elite-black", "pure-white", "luxury-gold", "corporate-blue"]
+          "enum": [
+            "elite-black",
+            "pure-white",
+            "luxury-sand",
+            "midnight-navy",
+            "editorial-grey",
+            "luxury-gold",
+            "corporate-blue",
+            "custom"
+          ]
         },
         "animationPreset": {
           "type": "string",
@@ -193,6 +202,18 @@
         "bannerCarousel": {
           "type": "object",
           "description": "Homepage hero carousel playback, transition, navigation, pause, and swipe settings."
+        },
+        "themeStudio": {
+          "type": "object",
+          "description": "Complete Theme & Animation Studio configuration (active preset, colors, typography, layout spacing, header, product card styling, motion controls, saved custom themes, and previous theme snapshot)."
+        },
+        "featuredProducts": {
+          "type": "object",
+          "description": "Featured Products Studio configuration (visibility, section copy, layout mode, ordered Firestore product selections, and product card display toggles)."
+        },
+        "homepageLayout": {
+          "type": "object",
+          "description": "Homepage Layout Studio configuration (ordered sections, visibility flags, section titles/subtitles, layout modes, and footer visibility)."
         },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

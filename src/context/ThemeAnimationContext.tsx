@@ -7,42 +7,69 @@ import React, {
   useState,
 } from 'react';
 import {
+  buildPresetSnapshot,
+  extractThemeSnapshot,
+  normalizeThemeStudioConfig,
+} from '../config/storefrontStudio';
+import {
   DEFAULT_ANIMATION_PRESET,
   DEFAULT_THEME_PRESET,
   isValidAnimationPreset,
   isValidThemePreset,
 } from '../config/themeAndAnimation';
-import { saveThemeAnimationSettingsToFirestore } from '../lib/firestoreService';
-import { AnimationPresetId, ThemePresetId } from '../types';
+import {
+  saveThemeAnimationSettingsToFirestore,
+  saveThemeStudioConfigToFirestore,
+} from '../lib/firestoreService';
+import {
+  AnimationPresetId,
+  SavedCustomTheme,
+  ThemePresetId,
+  ThemeStudioConfig,
+} from '../types';
 
-const BOOT_CACHE_KEY = 'cs_storefront_appearance_v1';
+const BOOT_CACHE_KEY = 'cs_storefront_appearance_v2';
+const LEGACY_CACHE_KEY = 'cs_storefront_appearance_v1';
 
-interface CachedAppearance {
-  theme: ThemePresetId;
-  animation: AnimationPresetId;
-}
-
-function readBootCache(): CachedAppearance {
-  try {
-    const raw = window.localStorage.getItem(BOOT_CACHE_KEY);
-    if (!raw) {
-      return { theme: DEFAULT_THEME_PRESET, animation: DEFAULT_ANIMATION_PRESET };
-    }
-    const parsed = JSON.parse(raw) as Partial<CachedAppearance>;
-    return {
-      theme: isValidThemePreset(parsed.theme) ? parsed.theme : DEFAULT_THEME_PRESET,
-      animation: isValidAnimationPreset(parsed.animation)
-        ? parsed.animation
-        : DEFAULT_ANIMATION_PRESET,
-    };
-  } catch {
-    return { theme: DEFAULT_THEME_PRESET, animation: DEFAULT_ANIMATION_PRESET };
+function readBootCache(): ThemeStudioConfig {
+  if (typeof window === 'undefined') {
+    return normalizeThemeStudioConfig(null, DEFAULT_THEME_PRESET, DEFAULT_ANIMATION_PRESET);
   }
+  try {
+    const rawV2 = window.localStorage.getItem(BOOT_CACHE_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2) as Partial<ThemeStudioConfig>;
+      return normalizeThemeStudioConfig(parsed, DEFAULT_THEME_PRESET, DEFAULT_ANIMATION_PRESET);
+    }
+    const rawLegacy = window.localStorage.getItem(LEGACY_CACHE_KEY);
+    if (rawLegacy) {
+      const parsed = JSON.parse(rawLegacy) as {
+        theme?: ThemePresetId;
+        animation?: AnimationPresetId;
+      };
+      return normalizeThemeStudioConfig(
+        null,
+        isValidThemePreset(parsed.theme) ? parsed.theme : DEFAULT_THEME_PRESET,
+        isValidAnimationPreset(parsed.animation) ? parsed.animation : DEFAULT_ANIMATION_PRESET
+      );
+    }
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+  return normalizeThemeStudioConfig(null, DEFAULT_THEME_PRESET, DEFAULT_ANIMATION_PRESET);
 }
 
-function writeBootCache(theme: ThemePresetId, animation: AnimationPresetId): void {
+function writeBootCache(config: ThemeStudioConfig): void {
+  if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(BOOT_CACHE_KEY, JSON.stringify({ theme, animation }));
+    window.localStorage.setItem(BOOT_CACHE_KEY, JSON.stringify(config));
+    window.localStorage.setItem(
+      LEGACY_CACHE_KEY,
+      JSON.stringify({
+        theme: config.activePresetId,
+        animation: config.motion.enabled ? config.motion.preset : 'minimal-motion',
+      })
+    );
   } catch {
     // Ignore storage quota or private browsing errors
   }
@@ -52,17 +79,24 @@ interface ThemeAnimationContextValue {
   /** Authoritative saved settings persisted in Firestore */
   savedTheme: ThemePresetId;
   savedAnimation: AnimationPresetId;
+  savedThemeStudio: ThemeStudioConfig;
   /** Currently displayed settings on the storefront (preview overrides saved until exited/applied) */
   activeTheme: ThemePresetId;
   activeAnimation: AnimationPresetId;
+  activeThemeStudio: ThemeStudioConfig;
   /** Temporary non-persistent preview state (admin only) */
   isPreviewing: boolean;
   previewTheme: ThemePresetId | null;
   previewAnimation: AnimationPresetId | null;
+  previewThemeStudio: ThemeStudioConfig | null;
   savingAppearance: boolean;
   startPreview: (theme: ThemePresetId, animation: AnimationPresetId) => void;
+  startStudioPreview: (studio: ThemeStudioConfig) => void;
   clearPreview: () => void;
   applyAndSave: (theme: ThemePresetId, animation: AnimationPresetId) => Promise<void>;
+  applyThemeStudio: (studio: ThemeStudioConfig) => Promise<void>;
+  saveCustomThemesOnly: (customThemes: SavedCustomTheme[]) => Promise<void>;
+  restorePreviousTheme: () => Promise<void>;
   resetToDefault: () => Promise<void>;
 }
 
@@ -71,6 +105,7 @@ const ThemeAnimationContext = createContext<ThemeAnimationContextValue | null>(n
 interface ThemeAnimationProviderProps {
   firestoreTheme?: ThemePresetId;
   firestoreAnimation?: AnimationPresetId;
+  firestoreThemeStudio?: ThemeStudioConfig;
   hasFirestoreSnapshot: boolean;
   routeKey: string;
   children: React.ReactNode;
@@ -79,16 +114,14 @@ interface ThemeAnimationProviderProps {
 export const ThemeAnimationProvider: React.FC<ThemeAnimationProviderProps> = ({
   firestoreTheme,
   firestoreAnimation,
+  firestoreThemeStudio,
   hasFirestoreSnapshot,
   routeKey,
   children,
 }) => {
-  const initialCache = useMemo(() => readBootCache(), []);
-  const [savedTheme, setSavedTheme] = useState<ThemePresetId>(initialCache.theme);
-  const [savedAnimation, setSavedAnimation] = useState<AnimationPresetId>(initialCache.animation);
-
-  const [previewTheme, setPreviewTheme] = useState<ThemePresetId | null>(null);
-  const [previewAnimation, setPreviewAnimation] = useState<AnimationPresetId | null>(null);
+  const initialStudio = useMemo(() => readBootCache(), []);
+  const [savedThemeStudio, setSavedThemeStudio] = useState<ThemeStudioConfig>(initialStudio);
+  const [previewThemeStudio, setPreviewThemeStudio] = useState<ThemeStudioConfig | null>(null);
   const [savingAppearance, setSavingAppearance] = useState(false);
 
   // Sync authoritative Firestore site_content/branding values when loaded or updated live
@@ -100,45 +133,170 @@ export const ThemeAnimationProvider: React.FC<ThemeAnimationProviderProps> = ({
     const nextAnimation = isValidAnimationPreset(firestoreAnimation)
       ? firestoreAnimation
       : DEFAULT_ANIMATION_PRESET;
-    setSavedTheme(nextTheme);
-    setSavedAnimation(nextAnimation);
-    writeBootCache(nextTheme, nextAnimation);
-  }, [firestoreTheme, firestoreAnimation, hasFirestoreSnapshot]);
+    const normalized = normalizeThemeStudioConfig(
+      firestoreThemeStudio,
+      nextTheme,
+      nextAnimation
+    );
+    setSavedThemeStudio(normalized);
+    writeBootCache(normalized);
+  }, [firestoreTheme, firestoreAnimation, firestoreThemeStudio, hasFirestoreSnapshot]);
 
-  const isPreviewing = previewTheme !== null || previewAnimation !== null;
-  const activeTheme = previewTheme ?? savedTheme;
-  const activeAnimation = previewAnimation ?? savedAnimation;
+  const isPreviewing = previewThemeStudio !== null;
+  const activeThemeStudio = previewThemeStudio ?? savedThemeStudio;
 
-  const startPreview = useCallback((theme: ThemePresetId, animation: AnimationPresetId) => {
-    setPreviewTheme(theme);
-    setPreviewAnimation(animation);
+  const savedTheme = savedThemeStudio.activePresetId;
+  const savedAnimation: AnimationPresetId = savedThemeStudio.motion.enabled
+    ? savedThemeStudio.motion.preset
+    : 'minimal-motion';
+
+  const activeTheme = activeThemeStudio.activePresetId;
+  const activeAnimation: AnimationPresetId = activeThemeStudio.motion.enabled
+    ? activeThemeStudio.motion.preset
+    : 'minimal-motion';
+
+  const previewTheme = previewThemeStudio ? previewThemeStudio.activePresetId : null;
+  const previewAnimation = previewThemeStudio
+    ? previewThemeStudio.motion.enabled
+      ? previewThemeStudio.motion.preset
+      : 'minimal-motion'
+    : null;
+
+  const startPreview = useCallback(
+    (theme: ThemePresetId, animation: AnimationPresetId) => {
+      const snap = buildPresetSnapshot(theme, animation);
+      setPreviewThemeStudio({
+        ...savedThemeStudio,
+        ...snap,
+      });
+    },
+    [savedThemeStudio]
+  );
+
+  const startStudioPreview = useCallback((studio: ThemeStudioConfig) => {
+    setPreviewThemeStudio(
+      normalizeThemeStudioConfig(studio, studio.activePresetId, studio.motion.preset)
+    );
   }, []);
 
   const clearPreview = useCallback(() => {
-    setPreviewTheme(null);
-    setPreviewAnimation(null);
+    setPreviewThemeStudio(null);
   }, []);
+
+  const applyThemeStudio = useCallback(
+    async (nextStudio: ThemeStudioConfig) => {
+      setSavingAppearance(true);
+      try {
+        const previousSnapshot = extractThemeSnapshot(savedThemeStudio);
+        const normalized = normalizeThemeStudioConfig(
+          {
+            ...nextStudio,
+            previousTheme: previousSnapshot,
+            updatedAt: new Date().toISOString(),
+          },
+          nextStudio.activePresetId,
+          nextStudio.motion.preset
+        );
+        await saveThemeStudioConfigToFirestore(normalized);
+        setSavedThemeStudio(normalized);
+        writeBootCache(normalized);
+        setPreviewThemeStudio(null);
+      } finally {
+        setSavingAppearance(false);
+      }
+    },
+    [savedThemeStudio]
+  );
 
   const applyAndSave = useCallback(
     async (theme: ThemePresetId, animation: AnimationPresetId) => {
       setSavingAppearance(true);
       try {
+        if (previewThemeStudio && previewThemeStudio.activePresetId === theme) {
+          const previousSnapshot = extractThemeSnapshot(savedThemeStudio);
+          const normalized = normalizeThemeStudioConfig(
+            {
+              ...previewThemeStudio,
+              motion: {
+                ...previewThemeStudio.motion,
+                enabled: animation !== 'minimal-motion' && previewThemeStudio.motion.enabled,
+                preset: animation,
+              },
+              previousTheme: previousSnapshot,
+              updatedAt: new Date().toISOString(),
+            },
+            theme,
+            animation
+          );
+          await saveThemeStudioConfigToFirestore(normalized);
+          setSavedThemeStudio(normalized);
+          writeBootCache(normalized);
+          setPreviewThemeStudio(null);
+          return;
+        }
         await saveThemeAnimationSettingsToFirestore(theme, animation);
-        setSavedTheme(theme);
-        setSavedAnimation(animation);
-        writeBootCache(theme, animation);
-        setPreviewTheme(null);
-        setPreviewAnimation(null);
+        const snap = buildPresetSnapshot(theme, animation);
+        const nextStudio: ThemeStudioConfig = {
+          ...savedThemeStudio,
+          ...snap,
+          previousTheme: extractThemeSnapshot(savedThemeStudio),
+          updatedAt: new Date().toISOString(),
+        };
+        await saveThemeStudioConfigToFirestore(nextStudio);
+        setSavedThemeStudio(nextStudio);
+        writeBootCache(nextStudio);
+        setPreviewThemeStudio(null);
       } finally {
         setSavingAppearance(false);
       }
     },
-    []
+    [previewThemeStudio, savedThemeStudio]
   );
 
+  const saveCustomThemesOnly = useCallback(
+    async (customThemes: SavedCustomTheme[]) => {
+      setSavingAppearance(true);
+      try {
+        const nextStudio: ThemeStudioConfig = {
+          ...savedThemeStudio,
+          customThemes: customThemes.slice(0, 12),
+          updatedAt: new Date().toISOString(),
+        };
+        await saveThemeStudioConfigToFirestore(nextStudio);
+        setSavedThemeStudio(nextStudio);
+        writeBootCache(nextStudio);
+      } finally {
+        setSavingAppearance(false);
+      }
+    },
+    [savedThemeStudio]
+  );
+
+  const restorePreviousTheme = useCallback(async () => {
+    if (!savedThemeStudio.previousTheme) {
+      throw new Error('No previous theme snapshot is available to restore.');
+    }
+    const prev = savedThemeStudio.previousTheme;
+    const restored: ThemeStudioConfig = {
+      ...savedThemeStudio,
+      ...prev,
+      previousTheme: extractThemeSnapshot(savedThemeStudio),
+      updatedAt: new Date().toISOString(),
+    };
+    await applyThemeStudio(restored);
+  }, [savedThemeStudio, applyThemeStudio]);
+
   const resetToDefault = useCallback(async () => {
-    await applyAndSave(DEFAULT_THEME_PRESET, DEFAULT_ANIMATION_PRESET);
-  }, [applyAndSave]);
+    const defaultSnap = buildPresetSnapshot(DEFAULT_THEME_PRESET, DEFAULT_ANIMATION_PRESET);
+    const nextStudio: ThemeStudioConfig = {
+      version: 2,
+      ...defaultSnap,
+      customThemes: savedThemeStudio.customThemes,
+      previousTheme: extractThemeSnapshot(savedThemeStudio),
+      updatedAt: new Date().toISOString(),
+    };
+    await applyThemeStudio(nextStudio);
+  }, [savedThemeStudio, applyThemeStudio]);
 
   // Lightweight, accessible IntersectionObserver scroll-reveal for storefront sections & cards
   useEffect(() => {
@@ -148,7 +306,9 @@ export const ThemeAnimationProvider: React.FC<ThemeAnimationProviderProps> = ({
       typeof window.matchMedia === 'function' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    const storefrontRoot = document.querySelector<HTMLElement>('[data-cs-storefront="true"][data-cs-main-shell="true"]');
+    const storefrontRoot = document.querySelector<HTMLElement>(
+      '[data-cs-storefront="true"][data-cs-main-shell="true"]'
+    );
     if (!storefrontRoot) return;
 
     const targets = Array.from(
@@ -157,8 +317,13 @@ export const ThemeAnimationProvider: React.FC<ThemeAnimationProviderProps> = ({
 
     if (targets.length === 0) return;
 
-    // Minimal Motion or Reduced Motion: ensure everything is instantly visible without scroll animations
-    if (activeAnimation === 'minimal-motion' || prefersReduced) {
+    const motionDisabled =
+      !activeThemeStudio.motion.enabled ||
+      activeAnimation === 'minimal-motion' ||
+      activeThemeStudio.motion.sectionReveal === 'none' ||
+      prefersReduced;
+
+    if (motionDisabled) {
       targets.forEach((el) => {
         el.removeAttribute('data-cs-reveal');
         el.removeAttribute('data-cs-visible');
@@ -169,7 +334,6 @@ export const ThemeAnimationProvider: React.FC<ThemeAnimationProviderProps> = ({
 
     const viewportHeight = window.innerHeight || 800;
 
-    // Assign capped stagger indices for product cards in grids
     let cardIndex = 0;
     targets.forEach((el) => {
       const isCard = el.matches('article.cs-product-card');
@@ -183,7 +347,6 @@ export const ThemeAnimationProvider: React.FC<ThemeAnimationProviderProps> = ({
       const rect = el.getBoundingClientRect();
       el.setAttribute('data-cs-reveal', 'true');
 
-      // Elements already in viewport reveal immediately on next animation frame
       if (rect.top < viewportHeight * 0.96) {
         el.setAttribute('data-cs-visible', 'true');
       } else {
@@ -214,7 +377,6 @@ export const ThemeAnimationProvider: React.FC<ThemeAnimationProviderProps> = ({
       targets.forEach((el) => el.setAttribute('data-cs-visible', 'true'));
     }
 
-    // Failsafe guarantee: never leave any element hidden if observer skips during rapid scroll
     const failsafeTimer = window.setTimeout(() => {
       targets.forEach((el) => {
         if (el.getAttribute('data-cs-visible') === 'false') {
@@ -230,35 +392,49 @@ export const ThemeAnimationProvider: React.FC<ThemeAnimationProviderProps> = ({
       window.clearTimeout(failsafeTimer);
       observer?.disconnect();
     };
-  }, [activeAnimation, routeKey]);
+  }, [activeAnimation, activeThemeStudio.motion.enabled, activeThemeStudio.motion.sectionReveal, routeKey]);
 
   const value = useMemo<ThemeAnimationContextValue>(
     () => ({
       savedTheme,
       savedAnimation,
+      savedThemeStudio,
       activeTheme,
       activeAnimation,
+      activeThemeStudio,
       isPreviewing,
       previewTheme,
       previewAnimation,
+      previewThemeStudio,
       savingAppearance,
       startPreview,
+      startStudioPreview,
       clearPreview,
       applyAndSave,
+      applyThemeStudio,
+      saveCustomThemesOnly,
+      restorePreviousTheme,
       resetToDefault,
     }),
     [
       savedTheme,
       savedAnimation,
+      savedThemeStudio,
       activeTheme,
       activeAnimation,
+      activeThemeStudio,
       isPreviewing,
       previewTheme,
       previewAnimation,
+      previewThemeStudio,
       savingAppearance,
       startPreview,
+      startStudioPreview,
       clearPreview,
       applyAndSave,
+      applyThemeStudio,
+      saveCustomThemesOnly,
+      restorePreviousTheme,
       resetToDefault,
     ]
   );
@@ -276,4 +452,8 @@ export function useThemeAnimation(): ThemeAnimationContextValue {
     throw new Error('useThemeAnimation must be used within a ThemeAnimationProvider');
   }
   return ctx;
+}
+
+export function useOptionalThemeAnimation(): ThemeAnimationContextValue | null {
+  return useContext(ThemeAnimationContext);
 }

@@ -471,8 +471,12 @@ export interface Testimonial {
 export type ThemePresetId =
   | 'elite-black'
   | 'pure-white'
+  | 'luxury-sand'
+  | 'midnight-navy'
+  | 'editorial-grey'
   | 'luxury-gold'
-  | 'corporate-blue';
+  | 'corporate-blue'
+  | 'custom';
 
 export type AnimationPresetId =
   | 'elegant-fade'
@@ -480,6 +484,207 @@ export type AnimationPresetId =
   | 'luxury-motion'
   | 'smooth-slide'
   | 'minimal-motion';
+
+export type StudioFontId =
+  | 'outfit'
+  | 'plus-jakarta'
+  | 'dm-sans'
+  | 'manrope'
+  | 'playfair'
+  | 'cormorant'
+  | 'ibm-mono'
+  | 'georgia'
+  | 'system-sans';
+
+export type ProductAspectRatioOption = '3/4' | '4/5' | '1/1' | '4/3';
+
+export interface ThemeColorsConfig {
+  primary: string;
+  secondary: string;
+  background: string;
+  surface: string;
+  heading: string;
+  body: string;
+  muted: string;
+  border: string;
+  buttonBg: string;
+  buttonText: string;
+  accent: string;
+  link: string;
+}
+
+export interface ThemeTypographyConfig {
+  headingFont: StudioFontId;
+  bodyFont: StudioFontId;
+  navFont: StudioFontId;
+  buttonFont: StudioFontId;
+  headingWeight: '400' | '500' | '600' | '700';
+  letterSpacing: 'tight' | 'normal' | 'wide';
+  lineHeight: 'compact' | 'normal' | 'relaxed';
+  scale: number; // 0.9 - 1.15
+  sizes: {
+    heroHeadline: number; // px
+    sectionHeading: number; // px
+    productTitle: number; // px
+    productPrice: number; // px
+    bodyText: number; // px
+    navText: number; // px
+    buttonText: number; // px
+  };
+}
+
+export interface ThemeLayoutConfig {
+  densityPreset: 'compact' | 'balanced' | 'spacious';
+  contentWidth: 'narrow' | 'standard' | 'wide' | 'full';
+  sectionSpacing: number; // px vertical padding
+  containerPadding: number; // px horizontal padding
+  gridGap: number; // px
+  cardRadius: number; // px
+  buttonRadius: number; // px
+  headerHeight: number; // px
+  footerSpacing: number; // px
+  imageAspectRatio: ProductAspectRatioOption;
+}
+
+export interface ThemeHeaderConfig {
+  bg: string;
+  text: string;
+  border: string;
+  logoSize: 'sm' | 'md' | 'lg';
+  logoPosition: 'center' | 'left';
+  navSpacing: 'compact' | 'normal' | 'relaxed';
+  sticky: boolean;
+  showBorder: boolean;
+  mobileMenuStyle: 'light' | 'dark';
+  showSearch: boolean;
+  showWishlist: boolean;
+  showCart: boolean;
+  showAccount: boolean;
+}
+
+export interface ThemeProductCardConfig {
+  bg: string;
+  border: string;
+  showBorder: boolean;
+  imageRatio: ProductAspectRatioOption;
+  titleSize: 'sm' | 'md' | 'lg';
+  priceSize: 'sm' | 'md' | 'lg';
+  saleBadgeStyle: 'minimal' | 'solid' | 'outline';
+  desktopColumns: 2 | 3 | 4 | 5;
+  mobileColumns: 1 | 2;
+  cardPadding: 'none' | 'compact' | 'comfortable';
+  cardGap: 'tight' | 'normal' | 'spacious';
+  hoverAnimation: 'none' | 'lift' | 'border' | 'shadow';
+  imageHoverEffect: 'none' | 'zoom' | 'swap';
+}
+
+export interface ThemeMotionConfig {
+  enabled: boolean;
+  preset: AnimationPresetId;
+  pageTransition: 'none' | 'fade' | 'slide' | 'scale';
+  bannerTransition: 'fade' | 'slide';
+  cardHover: 'none' | 'lift' | 'zoom' | 'subtle';
+  buttonHover: 'none' | 'darken' | 'lift' | 'border';
+  sectionReveal: 'none' | 'fade' | 'stagger' | 'slide';
+  speed: 'slow' | 'normal' | 'fast';
+}
+
+export interface ThemeStudioSnapshot {
+  activePresetId: ThemePresetId;
+  activeCustomThemeId?: string | null;
+  colors: ThemeColorsConfig;
+  typography: ThemeTypographyConfig;
+  layout: ThemeLayoutConfig;
+  header: ThemeHeaderConfig;
+  productCard: ThemeProductCardConfig;
+  motion: ThemeMotionConfig;
+}
+
+export interface SavedCustomTheme {
+  id: string;
+  name: string;
+  description: string;
+  basePresetId: ThemePresetId;
+  createdAt: string;
+  updatedAt: string;
+  snapshot: ThemeStudioSnapshot;
+}
+
+export interface ThemeStudioConfig extends ThemeStudioSnapshot {
+  version: 2;
+  customThemes: SavedCustomTheme[];
+  previousTheme?: ThemeStudioSnapshot | null;
+  updatedAt?: string;
+}
+
+export type FeaturedProductsLayout =
+  | 'grid'
+  | 'carousel'
+  | 'editorial'
+  | 'hero-feature'
+  | 'minimal';
+
+export interface FeaturedProductEntry {
+  productId: string;
+  enabled: boolean;
+  sortOrder: number;
+}
+
+export interface FeaturedProductCardOptions {
+  showPrice: boolean;
+  showSalePrice: boolean;
+  showBadges: boolean;
+  showSku: boolean;
+  showCategory: boolean;
+  showQuickView: boolean;
+  showWishlist: boolean;
+  imageAspectRatio: ProductAspectRatioOption;
+  cardSpacing: 'tight' | 'normal' | 'spacious';
+  desktopColumns: 2 | 3 | 4 | 5;
+  mobileColumns: 1 | 2;
+}
+
+export interface FeaturedProductsConfig {
+  version: 1;
+  visible: boolean;
+  kicker: string;
+  title: string;
+  subtitle: string;
+  layout: FeaturedProductsLayout;
+  maxDisplay: number;
+  items: FeaturedProductEntry[];
+  cardOptions: FeaturedProductCardOptions;
+}
+
+export type HomepageSectionId =
+  | 'hero-banner'
+  | 'editorial-campaigns'
+  | 'shop-by-category'
+  | 'featured-products'
+  | 'new-arrivals'
+  | 'brand-editorial'
+  | 'bulk-enquiry'
+  | 'testimonials';
+
+export interface HomepageSectionConfig {
+  id: HomepageSectionId;
+  label: string;
+  visible: boolean;
+  sortOrder: number;
+  kicker: string;
+  title: string;
+  subtitle: string;
+  layout: string;
+  maxItems?: number;
+  selectedCategorySlugs?: string[];
+  selectedProductIds?: string[];
+}
+
+export interface HomepageLayoutConfig {
+  version: 1;
+  sections: HomepageSectionConfig[];
+  footerVisible: boolean;
+}
 
 export interface BrandSettings {
   logoDataUrl: string | null;
@@ -504,6 +709,9 @@ export interface BrandSettings {
   themePreset?: ThemePresetId;
   animationPreset?: AnimationPresetId;
   bannerCarousel?: BannerCarouselSettings;
+  themeStudio?: ThemeStudioConfig;
+  featuredProducts?: FeaturedProductsConfig;
+  homepageLayout?: HomepageLayoutConfig;
 }
 
 export type PageRoute =
@@ -527,6 +735,8 @@ export type AdminTab =
   | 'overview'
   | 'products'
   | 'categories'
+  | 'featured-products'
+  | 'homepage-layout'
   | 'orders'
   | 'enquiries'
   | 'quotations'

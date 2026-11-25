@@ -14,6 +14,8 @@ import { BrandSettings, Category, PageRoute, Product } from '../types';
 import { BrandLogo } from './BrandLogo';
 import { GarmentVisual } from './GarmentVisual';
 import { formatINR } from '../data/mockData';
+import { useOptionalThemeAnimation } from '../context/ThemeAnimationContext';
+import { hasCustomThemeOverrides } from '../config/storefrontStudio';
 
 interface HeaderProps {
   currentRoute: PageRoute;
@@ -36,6 +38,19 @@ const DESKTOP_PRIMARY_NAV: { label: string; route: PageRoute }[] = [
   { label: 'About', route: 'about' },
 ];
 
+function isDarkHex(hex?: string): boolean {
+  if (!hex || !hex.startsWith('#')) return false;
+  const clean = hex.slice(1);
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  if (full.length !== 6) return false;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  if ([r, g, b].some((n) => Number.isNaN(n))) return false;
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance < 0.45;
+}
+
 export const Header: React.FC<HeaderProps> = ({
   currentRoute,
   onNavigate,
@@ -56,6 +71,39 @@ export const Header: React.FC<HeaderProps> = ({
   const [isScrolled, setIsScrolled] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
+
+  const themeCtx = useOptionalThemeAnimation();
+  const studio = themeCtx?.activeThemeStudio;
+  const headerCfg = studio?.header;
+  const useCustomHeaderStyles = Boolean(studio && hasCustomThemeOverrides(studio));
+
+  const isSticky = headerCfg ? headerCfg.sticky : true;
+  const showBorder = headerCfg ? headerCfg.showBorder : true;
+  const logoPosition = headerCfg?.logoPosition || 'center';
+  const logoSize = headerCfg?.logoSize || 'md';
+  const navSpacing = headerCfg?.navSpacing || 'normal';
+  const mobileMenuDark = headerCfg?.mobileMenuStyle === 'dark';
+  const showSearch = headerCfg ? headerCfg.showSearch : true;
+  const showWishlist = headerCfg ? headerCfg.showWishlist : true;
+  const showCart = headerCfg ? headerCfg.showCart : true;
+  const showAccount = headerCfg ? headerCfg.showAccount : true;
+
+  const isDarkHeader = useCustomHeaderStyles && isDarkHex(headerCfg?.bg);
+  const headerHeightPx = useCustomHeaderStyles && studio?.layout.headerHeight
+    ? studio.layout.headerHeight
+    : undefined;
+
+  const navGapClass =
+    navSpacing === 'compact' ? 'gap-4' : navSpacing === 'relaxed' ? 'gap-9' : 'gap-6';
+
+  const logoScaleClass =
+    logoSize === 'sm' ? 'scale-90' : logoSize === 'lg' ? 'sm:scale-115' : 'sm:scale-105';
+
+  useEffect(() => {
+    if (!showSearch && searchOpen) {
+      setSearchOpen(false);
+    }
+  }, [showSearch, searchOpen]);
 
   useEffect(() => {
     const onScroll = () => setIsScrolled(window.scrollY > 12);
@@ -90,7 +138,7 @@ export const Header: React.FC<HeaderProps> = ({
   }, [drawerOpen, searchOpen]);
 
   const visibleCategories = useMemo(
-    () => categories.filter((c) => c.visible).sort((a, b) => a.sortOrder - b.sortOrder),
+    () => categories.filter((c) => c.visible && c.active !== false).sort((a, b) => a.sortOrder - b.sortOrder),
     [categories]
   );
 
@@ -134,18 +182,99 @@ export const Header: React.FC<HeaderProps> = ({
     ? `tel:${brandSettings.contactPhone.replace(/[^+\d]/g, '')}`
     : null;
 
+  const headerInlineStyle: React.CSSProperties | undefined = useCustomHeaderStyles && headerCfg
+    ? {
+        backgroundColor: headerCfg.bg,
+        color: headerCfg.text,
+        borderBottomColor: showBorder ? headerCfg.border : 'transparent',
+      }
+    : undefined;
+
+  const headerTextClass = isDarkHeader ? 'text-white' : 'text-black';
+  const headerMutedTextClass = isDarkHeader
+    ? 'text-white/70 hover:text-white'
+    : 'text-neutral-500 hover:text-black';
+
+  const renderPrimaryNav = () => (
+    <nav aria-label="Primary" className={`hidden lg:flex items-center ${navGapClass}`}>
+      {DESKTOP_PRIMARY_NAV.map((item) => {
+        const isActive =
+          currentRoute === item.route ||
+          (item.route === 'products' && currentRoute === 'product-detail');
+        return (
+          <button
+            key={item.route}
+            type="button"
+            onClick={() => handleGo(item.route)}
+            style={
+              useCustomHeaderStyles && headerCfg
+                ? { color: isActive ? headerCfg.text : undefined }
+                : undefined
+            }
+            className={`relative text-[12px] tracking-[0.06em] uppercase font-medium whitespace-nowrap transition-colors cursor-pointer py-1 ${
+              isActive ? headerTextClass : headerMutedTextClass
+            }`}
+          >
+            {item.label}
+            {isActive && (
+              <span
+                className={`absolute left-0 right-0 -bottom-0.5 h-[1.5px] ${
+                  isDarkHeader ? 'bg-white' : 'bg-black'
+                }`}
+              />
+            )}
+          </button>
+        );
+      })}
+    </nav>
+  );
+
+  const renderBrandButton = () => (
+    <button
+      type="button"
+      onClick={() => handleGo('home')}
+      aria-label="CHOUDHARY & SONS Home"
+      className="cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-current px-1 py-1 shrink-0"
+    >
+      <BrandLogo
+        logoDataUrl={brandSettings.logoDataUrl}
+        variant={isDarkHeader ? 'light' : 'dark'}
+        size="sm"
+        className={logoScaleClass}
+      />
+    </button>
+  );
+
   return (
     <>
       <header
-        className={`sticky top-0 z-40 w-full transition-colors duration-200 ${
-          isScrolled
-            ? 'bg-white/95 backdrop-blur-md border-b border-[#E5E5E5]'
-            : 'bg-white border-b border-[#EFEFEF]'
+        style={headerInlineStyle}
+        className={`${isSticky ? 'sticky top-0' : 'relative'} z-40 w-full transition-colors duration-200 ${
+          !useCustomHeaderStyles
+            ? isScrolled
+              ? 'bg-white/95 backdrop-blur-md'
+              : 'bg-white'
+            : ''
+        } ${
+          showBorder
+            ? isScrolled
+              ? 'border-b border-[#E5E5E5]'
+              : 'border-b border-[#EFEFEF]'
+            : 'border-b-0'
         }`}
       >
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-16 sm:h-[72px] grid grid-cols-3 items-center gap-2">
-          {/* LEFT: Always-Accessible Editorial Menu Trigger + Concise Desktop Quick Links */}
-          <div className="flex items-center gap-5 min-w-0">
+        <div
+          style={headerHeightPx ? { height: `${headerHeightPx}px` } : undefined}
+          className={`max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 ${
+            headerHeightPx ? '' : 'h-16 sm:h-[72px]'
+          } ${
+            logoPosition === 'left'
+              ? 'flex items-center justify-between gap-4'
+              : 'grid grid-cols-3 items-center gap-2'
+          }`}
+        >
+          {/* LEFT REGION */}
+          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
             <button
               type="button"
               onClick={() => {
@@ -154,7 +283,7 @@ export const Header: React.FC<HeaderProps> = ({
               }}
               aria-label="Open navigation menu"
               aria-expanded={drawerOpen}
-              className="inline-flex items-center gap-2.5 h-10 -ml-1.5 px-2 text-black hover:opacity-70 transition-opacity cursor-pointer shrink-0"
+              className={`inline-flex items-center gap-2.5 h-10 -ml-1.5 px-2 ${headerTextClass} hover:opacity-70 transition-opacity cursor-pointer shrink-0`}
             >
               <Menu className="w-5 h-5 stroke-[1.6]" />
               <span className="hidden sm:inline text-[11px] font-mono uppercase tracking-[0.18em] font-medium">
@@ -162,46 +291,16 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             </button>
 
-            <nav aria-label="Primary" className="hidden lg:flex items-center gap-6">
-              {DESKTOP_PRIMARY_NAV.map((item) => {
-                const isActive =
-                  currentRoute === item.route ||
-                  (item.route === 'products' && currentRoute === 'product-detail');
-                return (
-                  <button
-                    key={item.route}
-                    type="button"
-                    onClick={() => handleGo(item.route)}
-                    className={`relative text-[12px] tracking-[0.06em] uppercase font-medium whitespace-nowrap transition-colors cursor-pointer py-1 ${
-                      isActive ? 'text-black' : 'text-neutral-500 hover:text-black'
-                    }`}
-                  >
-                    {item.label}
-                    {isActive && (
-                      <span className="absolute left-0 right-0 -bottom-0.5 h-[1.5px] bg-black" />
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
+            {logoPosition === 'left' && renderBrandButton()}
+            {renderPrimaryNav()}
           </div>
 
-          {/* CENTER: Official Brand Wordmark / Logo */}
-          <div className="flex items-center justify-center min-w-0">
-            <button
-              type="button"
-              onClick={() => handleGo('home')}
-              aria-label="CHOUDHARY & SONS Home"
-              className="cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-black px-1 py-1"
-            >
-              <BrandLogo
-                logoDataUrl={brandSettings.logoDataUrl}
-                variant="dark"
-                size="sm"
-                className="sm:scale-105"
-              />
-            </button>
-          </div>
+          {/* CENTER REGION (only when logo is centered) */}
+          {logoPosition === 'center' && (
+            <div className="flex items-center justify-center min-w-0">
+              {renderBrandButton()}
+            </div>
+          )}
 
           {/* RIGHT: Clean Minimal Action Bar (Search, Wishlist, Bag, Account) */}
           <div className="flex items-center justify-end gap-1 sm:gap-2.5 min-w-0">
@@ -210,77 +309,97 @@ export const Header: React.FC<HeaderProps> = ({
                 type="button"
                 onClick={() => handleGo('admin')}
                 title="Admin Dashboard"
-                className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#DCDCDC] hover:border-black text-[11px] font-mono uppercase tracking-[0.12em] text-black transition-colors cursor-pointer whitespace-nowrap"
+                className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 border text-[11px] font-mono uppercase tracking-[0.12em] transition-colors cursor-pointer whitespace-nowrap ${
+                  isDarkHeader
+                    ? 'border-white/30 hover:border-white text-white'
+                    : 'border-[#DCDCDC] hover:border-black text-black'
+                }`}
               >
                 <ShieldCheck className="w-3.5 h-3.5 stroke-[1.7]" />
                 <span>Admin</span>
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setDrawerOpen(false);
-                setSearchOpen((prev) => !prev);
-              }}
-              aria-label="Search catalog"
-              aria-expanded={searchOpen}
-              className="w-9 h-9 sm:w-10 sm:h-10 inline-flex items-center justify-center text-black hover:opacity-70 transition-opacity cursor-pointer"
-            >
-              {searchOpen ? (
-                <X className="w-[18px] h-[18px] stroke-[1.7]" />
-              ) : (
-                <Search className="w-[18px] h-[18px] stroke-[1.6]" />
-              )}
-            </button>
+            {showSearch && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setSearchOpen((prev) => !prev);
+                }}
+                aria-label="Search catalog"
+                aria-expanded={searchOpen}
+                className={`w-9 h-9 sm:w-10 sm:h-10 inline-flex items-center justify-center ${headerTextClass} hover:opacity-70 transition-opacity cursor-pointer`}
+              >
+                {searchOpen ? (
+                  <X className="w-[18px] h-[18px] stroke-[1.7]" />
+                ) : (
+                  <Search className="w-[18px] h-[18px] stroke-[1.6]" />
+                )}
+              </button>
+            )}
 
-            <button
-              type="button"
-              onClick={() => handleGo(customerUser ? 'account' : 'login')}
-              aria-label={
-                wishlistCount > 0 ? `Saved products (${wishlistCount})` : 'Saved products'
-              }
-              className="relative w-9 h-9 sm:w-10 sm:h-10 hidden sm:inline-flex items-center justify-center text-black hover:opacity-70 transition-opacity cursor-pointer"
-            >
-              <Heart className="w-[18px] h-[18px] stroke-[1.6]" />
-              {wishlistCount > 0 && (
-                <span className="absolute top-1.5 right-1 min-w-[15px] h-[15px] px-1 bg-black text-white text-[9px] font-mono font-semibold flex items-center justify-center tabular-nums">
-                  {wishlistCount}
+            {showWishlist && (
+              <button
+                type="button"
+                onClick={() => handleGo(customerUser ? 'account' : 'login')}
+                aria-label={
+                  wishlistCount > 0 ? `Saved products (${wishlistCount})` : 'Saved products'
+                }
+                className={`relative w-9 h-9 sm:w-10 sm:h-10 hidden sm:inline-flex items-center justify-center ${headerTextClass} hover:opacity-70 transition-opacity cursor-pointer`}
+              >
+                <Heart className="w-[18px] h-[18px] stroke-[1.6]" />
+                {wishlistCount > 0 && (
+                  <span
+                    className={`absolute top-1.5 right-1 min-w-[15px] h-[15px] px-1 text-[9px] font-mono font-semibold flex items-center justify-center tabular-nums ${
+                      isDarkHeader ? 'bg-white text-black' : 'bg-black text-white'
+                    }`}
+                  >
+                    {wishlistCount}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {showCart && (
+              <button
+                type="button"
+                onClick={onOpenCart}
+                aria-label={`Shopping bag (${cartCount} items)`}
+                className={`relative w-9 h-9 sm:w-10 sm:h-10 inline-flex items-center justify-center ${headerTextClass} hover:opacity-70 transition-opacity cursor-pointer`}
+              >
+                <ShoppingBag className="w-[18px] h-[18px] stroke-[1.6]" />
+                {cartCount > 0 && (
+                  <span
+                    className={`absolute top-1.5 right-1 min-w-[16px] h-[16px] px-1 text-[9px] font-mono font-semibold flex items-center justify-center tabular-nums ${
+                      isDarkHeader ? 'bg-white text-black' : 'bg-black text-white'
+                    }`}
+                  >
+                    {cartCount}
+                  </span>
+                )}
+              </button>
+            )}
+
+            {showAccount && (
+              <button
+                type="button"
+                onClick={() => handleGo(customerUser ? 'account' : 'login')}
+                aria-label={customerUser ? 'My account' : 'Sign in'}
+                className={`inline-flex items-center gap-2 h-9 sm:h-10 px-1.5 sm:px-2.5 ${headerTextClass} hover:opacity-70 transition-opacity cursor-pointer`}
+              >
+                <User className="w-[18px] h-[18px] stroke-[1.6] shrink-0" />
+                <span className="hidden xl:inline text-[11px] font-mono uppercase tracking-[0.12em] max-w-[110px] truncate">
+                  {accountDisplayLabel}
                 </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenCart}
-              aria-label={`Shopping bag (${cartCount} items)`}
-              className="relative w-9 h-9 sm:w-10 sm:h-10 inline-flex items-center justify-center text-black hover:opacity-70 transition-opacity cursor-pointer"
-            >
-              <ShoppingBag className="w-[18px] h-[18px] stroke-[1.6]" />
-              {cartCount > 0 && (
-                <span className="absolute top-1.5 right-1 min-w-[16px] h-[16px] px-1 bg-black text-white text-[9px] font-mono font-semibold flex items-center justify-center tabular-nums">
-                  {cartCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleGo(customerUser ? 'account' : 'login')}
-              aria-label={customerUser ? 'My account' : 'Sign in'}
-              className="inline-flex items-center gap-2 h-9 sm:h-10 px-1.5 sm:px-2.5 text-black hover:opacity-70 transition-opacity cursor-pointer"
-            >
-              <User className="w-[18px] h-[18px] stroke-[1.6] shrink-0" />
-              <span className="hidden xl:inline text-[11px] font-mono uppercase tracking-[0.12em] max-w-[110px] truncate">
-                {accountDisplayLabel}
-              </span>
-            </button>
+              </button>
+            )}
           </div>
         </div>
 
         {/* EXPANDABLE FULL-WIDTH SEARCH OVERLAY BAR */}
-        {searchOpen && (
-          <div className="border-t border-[#E5E5E5] bg-white">
+        {showSearch && searchOpen && (
+          <div className="border-t border-[#E5E5E5] bg-white text-black">
             <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-5">
               <div className="relative flex items-center border-b border-black pb-2">
                 <Search className="w-4 h-4 text-neutral-500 mr-3 shrink-0" />
@@ -396,22 +515,38 @@ export const Header: React.FC<HeaderProps> = ({
           />
 
           {/* Spacious Editorial Panel */}
-          <aside className="relative z-10 w-full max-w-[460px] bg-white h-full flex flex-col border-r border-[#E5E5E5] shadow-2xl overflow-hidden">
+          <aside
+            className={`relative z-10 w-full max-w-[460px] h-full flex flex-col border-r shadow-2xl overflow-hidden ${
+              mobileMenuDark
+                ? 'bg-[#0B0B0B] text-white border-white/10'
+                : 'bg-white text-black border-[#E5E5E5]'
+            }`}
+          >
             {/* Drawer Header */}
-            <div className="px-6 sm:px-8 h-16 sm:h-[72px] border-b border-[#EFEFEF] flex items-center justify-between shrink-0">
+            <div
+              className={`px-6 sm:px-8 h-16 sm:h-[72px] border-b flex items-center justify-between shrink-0 ${
+                mobileMenuDark ? 'border-white/10' : 'border-[#EFEFEF]'
+              }`}
+            >
               <button
                 type="button"
                 onClick={() => handleGo('home')}
                 className="cursor-pointer text-left"
               >
-                <BrandLogo logoDataUrl={brandSettings.logoDataUrl} variant="dark" size="sm" />
+                <BrandLogo
+                  logoDataUrl={brandSettings.logoDataUrl}
+                  variant={mobileMenuDark ? 'light' : 'dark'}
+                  size="sm"
+                />
               </button>
               <button
                 ref={drawerCloseRef}
                 type="button"
                 onClick={() => setDrawerOpen(false)}
                 aria-label="Close navigation menu"
-                className="w-10 h-10 -mr-2 inline-flex items-center justify-center text-black hover:opacity-65 transition-opacity cursor-pointer"
+                className={`w-10 h-10 -mr-2 inline-flex items-center justify-center hover:opacity-65 transition-opacity cursor-pointer ${
+                  mobileMenuDark ? 'text-white' : 'text-black'
+                }`}
               >
                 <X className="w-5 h-5 stroke-[1.6]" />
               </button>
@@ -433,18 +568,31 @@ export const Header: React.FC<HeaderProps> = ({
                     { label: 'About Choudhary & Sons', route: 'about' as PageRoute },
                     { label: 'Contact & Factory Desk', route: 'contact' as PageRoute },
                   ].map((item) => {
-                    const isCurrent = currentRoute === item.route && item.label !== 'Request a Quotation';
+                    const isCurrent =
+                      currentRoute === item.route && item.label !== 'Request a Quotation';
                     return (
                       <li key={item.label}>
                         <button
                           type="button"
                           onClick={() => handleGo(item.route)}
                           className={`w-full py-2.5 flex items-center justify-between text-left font-display text-xl sm:text-2xl tracking-[-0.015em] transition-colors cursor-pointer group ${
-                            isCurrent ? 'text-black font-semibold' : 'text-neutral-800 hover:text-black font-normal'
+                            mobileMenuDark
+                              ? isCurrent
+                                ? 'text-white font-semibold'
+                                : 'text-neutral-300 hover:text-white font-normal'
+                              : isCurrent
+                                ? 'text-black font-semibold'
+                                : 'text-neutral-800 hover:text-black font-normal'
                           }`}
                         >
                           <span>{item.label}</span>
-                          <ArrowRight className="w-4 h-4 text-neutral-400 group-hover:text-black group-hover:translate-x-1 transition-all" />
+                          <ArrowRight
+                            className={`w-4 h-4 transition-all group-hover:translate-x-1 ${
+                              mobileMenuDark
+                                ? 'text-neutral-500 group-hover:text-white'
+                                : 'text-neutral-400 group-hover:text-black'
+                            }`}
+                          />
                         </button>
                       </li>
                     );
@@ -454,7 +602,11 @@ export const Header: React.FC<HeaderProps> = ({
 
               {/* Dynamic Categories Hierarchy */}
               {visibleCategories.length > 0 && (
-                <div className="pt-6 border-t border-[#EFEFEF]">
+                <div
+                  className={`pt-6 border-t ${
+                    mobileMenuDark ? 'border-white/10' : 'border-[#EFEFEF]'
+                  }`}
+                >
                   <div className="flex items-center justify-between mb-4">
                     <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-400">
                       Shop by Category
@@ -462,7 +614,9 @@ export const Header: React.FC<HeaderProps> = ({
                     <button
                       type="button"
                       onClick={() => handleGo('products')}
-                      className="text-[11px] font-mono uppercase tracking-[0.12em] text-black underline underline-offset-4 cursor-pointer"
+                      className={`text-[11px] font-mono uppercase tracking-[0.12em] underline underline-offset-4 cursor-pointer ${
+                        mobileMenuDark ? 'text-white' : 'text-black'
+                      }`}
                     >
                       View All
                     </button>
@@ -479,10 +633,16 @@ export const Header: React.FC<HeaderProps> = ({
                           key={cat.id}
                           type="button"
                           onClick={() => handleCategoryGo(cat.slug)}
-                          className="py-2.5 flex items-center justify-between text-left hover:pl-1.5 transition-all cursor-pointer group border-b border-[#F5F5F5] last:border-b-0"
+                          className={`py-2.5 flex items-center justify-between text-left hover:pl-1.5 transition-all cursor-pointer group border-b last:border-b-0 ${
+                            mobileMenuDark ? 'border-white/10' : 'border-[#F5F5F5]'
+                          }`}
                         >
                           <div>
-                            <p className="text-sm font-medium text-black group-hover:underline underline-offset-4">
+                            <p
+                              className={`text-sm font-medium group-hover:underline underline-offset-4 ${
+                                mobileMenuDark ? 'text-white' : 'text-black'
+                              }`}
+                            >
                               {cat.name}
                             </p>
                             {cat.fabricFocus && (
@@ -502,7 +662,11 @@ export const Header: React.FC<HeaderProps> = ({
               )}
 
               {/* Account & Quick Utility */}
-              <div className="pt-6 border-t border-[#EFEFEF] space-y-3">
+              <div
+                className={`pt-6 border-t space-y-3 ${
+                  mobileMenuDark ? 'border-white/10' : 'border-[#EFEFEF]'
+                }`}
+              >
                 <p className="text-[10px] font-mono uppercase tracking-[0.2em] text-neutral-400">
                   Customer Desk
                 </p>
@@ -510,7 +674,11 @@ export const Header: React.FC<HeaderProps> = ({
                   <button
                     type="button"
                     onClick={() => handleGo(customerUser ? 'account' : 'login')}
-                    className="px-4 py-3 bg-black text-white text-xs font-semibold uppercase tracking-[0.12em] hover:bg-neutral-800 transition-colors cursor-pointer text-center"
+                    className={`px-4 py-3 text-xs font-semibold uppercase tracking-[0.12em] transition-colors cursor-pointer text-center ${
+                      mobileMenuDark
+                        ? 'bg-white text-black hover:bg-neutral-200'
+                        : 'bg-black text-white hover:bg-neutral-800'
+                    }`}
                   >
                     {customerUser ? 'My Account' : 'Sign In'}
                   </button>
@@ -520,7 +688,11 @@ export const Header: React.FC<HeaderProps> = ({
                       setDrawerOpen(false);
                       onOpenCart();
                     }}
-                    className="px-4 py-3 border border-black text-black text-xs font-semibold uppercase tracking-[0.12em] hover:bg-[#F5F5F5] transition-colors cursor-pointer text-center"
+                    className={`px-4 py-3 border text-xs font-semibold uppercase tracking-[0.12em] transition-colors cursor-pointer text-center ${
+                      mobileMenuDark
+                        ? 'border-white/40 text-white hover:bg-white/10'
+                        : 'border-black text-black hover:bg-[#F5F5F5]'
+                    }`}
                   >
                     Bag ({cartCount})
                   </button>
@@ -530,7 +702,11 @@ export const Header: React.FC<HeaderProps> = ({
                   <button
                     type="button"
                     onClick={() => handleGo('admin')}
-                    className="w-full px-4 py-2.5 border border-[#DCDCDC] hover:border-black text-xs font-mono uppercase tracking-[0.14em] text-black flex items-center justify-center gap-2 cursor-pointer"
+                    className={`w-full px-4 py-2.5 border text-xs font-mono uppercase tracking-[0.14em] flex items-center justify-center gap-2 cursor-pointer ${
+                      mobileMenuDark
+                        ? 'border-white/25 hover:border-white text-white'
+                        : 'border-[#DCDCDC] hover:border-black text-black'
+                    }`}
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
                     <span>Open Admin Dashboard</span>
@@ -540,14 +716,22 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
 
             {/* Drawer Footer Contact Strip */}
-            <div className="px-6 sm:px-8 py-4 border-t border-[#EFEFEF] bg-[#FAFAFA] flex items-center justify-between gap-3 text-xs text-neutral-600 shrink-0">
+            <div
+              className={`px-6 sm:px-8 py-4 border-t flex items-center justify-between gap-3 text-xs shrink-0 ${
+                mobileMenuDark
+                  ? 'border-white/10 bg-black text-neutral-400'
+                  : 'border-[#EFEFEF] bg-[#FAFAFA] text-neutral-600'
+              }`}
+            >
               <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-neutral-500">
                 CHOUDHARY &amp; SONS
               </span>
               {cleanPhoneHref && (
                 <a
                   href={cleanPhoneHref}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-black hover:underline"
+                  className={`inline-flex items-center gap-1.5 text-xs font-medium hover:underline ${
+                    mobileMenuDark ? 'text-white' : 'text-black'
+                  }`}
                 >
                   <Phone className="w-3.5 h-3.5" />
                   <span className="tabular-nums">{brandSettings.contactPhone}</span>

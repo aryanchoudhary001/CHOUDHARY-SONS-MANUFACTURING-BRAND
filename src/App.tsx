@@ -10,6 +10,11 @@ import {
   getThemePresetById,
 } from './config/themeAndAnimation';
 import {
+  buildStorefrontCssVars,
+  hasCustomThemeOverrides,
+  normalizeHomepageLayoutConfig,
+} from './config/storefrontStudio';
+import {
   ThemeAnimationProvider,
   useThemeAnimation,
 } from './context/ThemeAnimationContext';
@@ -613,6 +618,7 @@ export default function App() {
       <ThemeAnimationProvider
         firestoreTheme={brandSettings.themePreset}
         firestoreAnimation={brandSettings.animationPreset}
+        firestoreThemeStudio={brandSettings.themeStudio}
         hasFirestoreSnapshot={hasSiteContentSnapshot}
         routeKey={pageTransitionKey}
       >
@@ -690,16 +696,18 @@ export default function App() {
             />
           }
           footer={
-            <Footer
-              categories={publicCategories}
-              brandSettings={brandSettings}
-              onNavigate={(r) => {
-                if (r === 'products') setSelectedCategory('all');
-                if (r === 'admin') setAdminInitialTab('overview');
-                navigate(r);
-              }}
-              onSelectCategory={handleSelectCategory}
-            />
+            normalizeHomepageLayoutConfig(brandSettings.homepageLayout).footerVisible ? (
+              <Footer
+                categories={publicCategories}
+                brandSettings={brandSettings}
+                onNavigate={(r) => {
+                  if (r === 'products') setSelectedCategory('all');
+                  if (r === 'admin') setAdminInitialTab('overview');
+                  navigate(r);
+                }}
+                onSelectCategory={handleSelectCategory}
+              />
+            ) : null
           }
           overlays={
             <>
@@ -877,14 +885,17 @@ function StorefrontShell({
   const {
     activeTheme,
     activeAnimation,
+    activeThemeStudio,
     isPreviewing,
     savingAppearance,
-    applyAndSave,
+    applyThemeStudio,
     clearPreview,
   } = useThemeAnimation();
 
   const themeMeta = getThemePresetById(activeTheme);
   const animMeta = getAnimationPresetById(activeAnimation);
+  const customTokensActive = hasCustomThemeOverrides(activeThemeStudio);
+  const cssVars = customTokensActive ? buildStorefrontCssVars(activeThemeStudio) : undefined;
 
   return (
     <div
@@ -892,6 +903,11 @@ function StorefrontShell({
       data-cs-main-shell="true"
       data-theme={activeTheme}
       data-animation={activeAnimation}
+      data-cs-custom-tokens={customTokensActive ? 'true' : 'false'}
+      data-btn-hover={activeThemeStudio.motion.buttonHover}
+      data-card-hover={activeThemeStudio.motion.cardHover}
+      data-motion-enabled={activeThemeStudio.motion.enabled ? 'true' : 'false'}
+      style={cssVars}
       className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-white text-black"
     >
       {header}
@@ -924,7 +940,7 @@ function StorefrontShell({
             <button
               type="button"
               disabled={savingAppearance}
-              onClick={() => void applyAndSave(activeTheme, activeAnimation)}
+              onClick={() => void applyThemeStudio(activeThemeStudio)}
               className="px-3.5 py-1.5 bg-white text-black text-[11px] font-semibold uppercase tracking-[0.1em] hover:bg-neutral-200 disabled:opacity-50 cursor-pointer"
             >
               {savingAppearance ? 'Applying...' : 'Apply Live'}

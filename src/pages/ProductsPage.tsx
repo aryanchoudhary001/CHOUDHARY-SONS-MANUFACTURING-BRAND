@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
+import { useOptionalThemeAnimation } from '../context/ThemeAnimationContext';
 import { Category, CategorySlug, Product, ProductColor } from '../types';
 
 interface ProductsPageProps {
@@ -32,6 +33,27 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
   const [selectedSize, setSelectedSize] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'name'>('featured');
   const [showFiltersMobile, setShowFiltersMobile] = useState(false);
+  const themeCtx = useOptionalThemeAnimation();
+  const cardCfg = themeCtx?.activeThemeStudio.productCard;
+
+  const catalogGridClass = (() => {
+    const mobileCls = cardCfg?.mobileColumns === 1 ? 'grid-cols-1' : 'grid-cols-1 min-[375px]:grid-cols-2';
+    const desktopCls =
+      cardCfg?.desktopColumns === 2
+        ? 'lg:grid-cols-2'
+        : cardCfg?.desktopColumns === 3
+          ? 'lg:grid-cols-3'
+          : cardCfg?.desktopColumns === 5
+            ? 'lg:grid-cols-5'
+            : 'lg:grid-cols-4';
+    const gapCls =
+      cardCfg?.cardGap === 'tight'
+        ? 'gap-x-3 gap-y-6 sm:gap-x-4 sm:gap-y-7'
+        : cardCfg?.cardGap === 'spacious'
+          ? 'gap-x-5 sm:gap-x-8 gap-y-10 sm:gap-y-14'
+          : 'gap-x-3.5 sm:gap-x-6 gap-y-8 sm:gap-y-10';
+    return `grid ${mobileCls} ${desktopCls} ${gapCls}`;
+  })();
 
   const activeCategoryObj = categories.find((c) => c.slug === initialCategory);
 
@@ -249,7 +271,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 min-[375px]:grid-cols-2 lg:grid-cols-4 gap-x-3.5 sm:gap-x-6 gap-y-8 sm:gap-y-10">
+          <div className={catalogGridClass}>
             {filteredProducts.map((product) => (
               <ProductCard
                 key={product.id}

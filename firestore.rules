@@ -249,7 +249,8 @@ service cloud.firestore {
           'contactEmail', 'contactPhone', 'officeAddress', 'workingHours',
           'privacyPolicy', 'shippingPolicy', 'returnsPolicy',
           'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent',
-          'themePreset', 'animationPreset', 'bannerCarousel', 'updatedAt'
+          'themePreset', 'animationPreset', 'bannerCarousel',
+          'themeStudio', 'featuredProducts', 'homepageLayout', 'updatedAt'
         ]) &&
         data.docId in ['branding', 'about', 'contact', 'policies', 'settings'] &&
         isOptionalString(data, 'logoUrl', 2048) &&
@@ -271,9 +272,15 @@ service cloud.firestore {
         isOptionalNumber(data, 'defaultMoq', 1, 10000) &&
         isOptionalString(data, 'defaultTaxLabel', 60) &&
         isOptionalNumber(data, 'defaultTaxPercent', 0, 100) &&
-        (!('themePreset' in data) || data.themePreset == null || data.themePreset in ['elite-black', 'pure-white', 'luxury-gold', 'corporate-blue']) &&
+        (!('themePreset' in data) || data.themePreset == null || data.themePreset in [
+          'elite-black', 'pure-white', 'luxury-sand', 'midnight-navy',
+          'editorial-grey', 'luxury-gold', 'corporate-blue', 'custom'
+        ]) &&
         (!('animationPreset' in data) || data.animationPreset == null || data.animationPreset in ['elegant-fade', 'staggered-reveal', 'luxury-motion', 'smooth-slide', 'minimal-motion']) &&
         (!('bannerCarousel' in data) || data.bannerCarousel == null || data.bannerCarousel is map) &&
+        (!('themeStudio' in data) || data.themeStudio == null || data.themeStudio is map) &&
+        (!('featuredProducts' in data) || data.featuredProducts == null || data.featuredProducts is map) &&
+        (!('homepageLayout' in data) || data.homepageLayout == null || data.homepageLayout is map) &&
         data.updatedAt is timestamp;
     }
 
@@ -558,7 +565,8 @@ service cloud.firestore {
           'contactEmail', 'contactPhone', 'officeAddress', 'workingHours',
           'privacyPolicy', 'shippingPolicy', 'returnsPolicy',
           'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent',
-          'themePreset', 'animationPreset', 'bannerCarousel', 'updatedAt'
+          'themePreset', 'animationPreset', 'bannerCarousel',
+          'themeStudio', 'featuredProducts', 'homepageLayout', 'updatedAt'
         ]);
       allow delete: if isValidId(docId) && isAdmin();
     }

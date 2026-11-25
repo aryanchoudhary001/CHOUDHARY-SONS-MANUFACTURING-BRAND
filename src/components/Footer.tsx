@@ -41,7 +41,13 @@ export const Footer: React.FC<FooterProps> = ({
 
   return (
     <footer className="bg-black text-white border-t border-white/10">
-      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 pt-16 pb-12">
+      <div
+        className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10"
+        style={{
+          paddingTop: 'var(--cs-footer-py, 64px)',
+          paddingBottom: 'calc(var(--cs-footer-py, 64px) * 0.75)',
+        }}
+      >
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-12 pb-14 border-b border-white/15">
           {/* Brand Column */}
           <div className="lg:col-span-4 space-y-5">

@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   ArrowUp,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Copy,
@@ -18,12 +19,15 @@ import {
   Image as ImageIcon,
   Layers,
   LayoutDashboard,
+  LayoutTemplate,
   LogOut,
   Mail,
   Menu,
   MessageCircle,
   Package,
   Palette,
+  PanelLeftClose,
+  PanelLeftOpen,
   Phone,
   Plus,
   RefreshCw,
@@ -33,6 +37,7 @@ import {
   Settings2,
   ShieldCheck,
   ShoppingCart,
+  Sparkles,
   Star,
   Trash2,
   Upload,
@@ -47,6 +52,9 @@ import { BannerBuilderModal, BannerSavePayload } from '../components/admin/Banne
 import { CategoryLibraryModal } from '../components/admin/CategoryLibraryModal';
 import { CustomersMarketingPanel } from '../components/admin/CustomersMarketingPanel';
 import { EmailMarketingPanel } from '../components/admin/EmailMarketingPanel';
+import { FeaturedProductsStudioPanel } from '../components/admin/FeaturedProductsStudioPanel';
+import { HomepageLayoutStudioPanel } from '../components/admin/HomepageLayoutStudioPanel';
+import { ProductMediaIntelligencePanel } from '../components/admin/ProductMediaIntelligencePanel';
 import { QuotationsPanel } from '../components/admin/QuotationsPanel';
 import { SearchableLibrarySelect, SearchableOption } from '../components/admin/SearchableLibrarySelect';
 import { SilhouetteLibraryModal } from '../components/admin/SilhouetteLibraryModal';
@@ -68,9 +76,7 @@ import {
 import {
   checkCloudinaryStatus,
   deleteImageFromCloudinary,
-  formatOrdinalPosition,
   normalizeProductImageAngle,
-  PRODUCT_IMAGE_ANGLES,
   uploadImageToCloudinary,
 } from '../lib/cloudinary';
 import {
@@ -140,24 +146,47 @@ interface AdminDashboardProps {
   onLogout: () => Promise<void>;
 }
 
-const SIDEBAR_ITEMS: {
+type SidebarGroupId =
+  | 'Overview'
+  | 'Catalog'
+  | 'Sales & B2B'
+  | 'Growth'
+  | 'Storefront Studio'
+  | 'System';
+
+interface SidebarItemDef {
   id: AdminTab;
   label: string;
+  group: SidebarGroupId;
+  keywords?: string;
   icon: React.ComponentType<{ className?: string }>;
-}[] = [
-  { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'products', label: 'Products', icon: Package },
-  { id: 'categories', label: 'Categories', icon: Layers },
-  { id: 'orders', label: 'Orders', icon: ShoppingCart },
-  { id: 'enquiries', label: 'Bulk Enquiries', icon: Mail },
-  { id: 'quotations', label: 'Quotations', icon: FileCheck },
-  { id: 'customers', label: 'Customers', icon: Users },
-  { id: 'campaigns', label: 'Email Marketing', icon: Send },
-  { id: 'banners', label: 'Homepage Banners', icon: ImageIcon },
-  { id: 'branding', label: 'Logo & Branding', icon: Palette },
-  { id: 'theme-studio', label: 'Theme & Animation Studio', icon: Wand2 },
-  { id: 'content', label: 'Website Content', icon: FileText },
-  { id: 'settings', label: 'Settings', icon: Settings },
+}
+
+const SIDEBAR_GROUPS: SidebarGroupId[] = [
+  'Overview',
+  'Catalog',
+  'Sales & B2B',
+  'Growth',
+  'Storefront Studio',
+  'System',
+];
+
+const SIDEBAR_ITEMS: SidebarItemDef[] = [
+  { id: 'overview', label: 'Dashboard', group: 'Overview', keywords: 'home kpi stats analytics', icon: LayoutDashboard },
+  { id: 'products', label: 'Products', group: 'Catalog', keywords: 'sku inventory garments stock', icon: Package },
+  { id: 'categories', label: 'Categories', group: 'Catalog', keywords: 'collections divisions silhouettes', icon: Layers },
+  { id: 'featured-products', label: 'Featured Products', group: 'Catalog', keywords: 'curated spotlight trending layout', icon: Sparkles },
+  { id: 'orders', label: 'Orders', group: 'Sales & B2B', keywords: 'fulfillment dispatch payment', icon: ShoppingCart },
+  { id: 'enquiries', label: 'Bulk Enquiries', group: 'Sales & B2B', keywords: 'b2b leads corporate quotes', icon: Mail },
+  { id: 'quotations', label: 'Quotations', group: 'Sales & B2B', keywords: 'pdf estimate proforma invoice', icon: FileCheck },
+  { id: 'customers', label: 'Customers', group: 'Growth', keywords: 'accounts profiles crm', icon: Users },
+  { id: 'campaigns', label: 'Email Marketing', group: 'Growth', keywords: 'newsletter brevo broadcast', icon: Send },
+  { id: 'theme-studio', label: 'Theme & Animation Studio', group: 'Storefront Studio', keywords: 'colors typography fonts spacing header cards motion', icon: Wand2 },
+  { id: 'homepage-layout', label: 'Homepage Layout', group: 'Storefront Studio', keywords: 'sections order visibility page builder', icon: LayoutTemplate },
+  { id: 'banners', label: 'Homepage Banners', group: 'Storefront Studio', keywords: 'hero slider campaign images', icon: ImageIcon },
+  { id: 'branding', label: 'Logo & Branding', group: 'Storefront Studio', keywords: 'logo tagline footer', icon: Palette },
+  { id: 'content', label: 'Website Content', group: 'Storefront Studio', keywords: 'about contact policies', icon: FileText },
+  { id: 'settings', label: 'Settings', group: 'System', keywords: 'admins firebase cloudinary security', icon: Settings },
 ];
 
 const ENQUIRY_STATUSES: EnquiryStatus[] = [
@@ -243,8 +272,57 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
   const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('cs_admin_sidebar_collapsed') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [quickJumpOpen, setQuickJumpOpen] = useState(false);
+  const [quickJumpQuery, setQuickJumpQuery] = useState('');
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [studioDirty, setStudioDirty] = useState(false);
+  const [pendingTabSwitch, setPendingTabSwitch] = useState<AdminTab | null>(null);
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('cs_admin_sidebar_collapsed', String(sidebarCollapsed));
+    } catch {
+      // ignore storage errors
+    }
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickJumpOpen((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        setQuickJumpOpen(false);
+        setProfileMenuOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const requestTabChange = (nextTab: AdminTab) => {
+    if (nextTab === activeTab) {
+      setSidebarOpenMobile(false);
+      return;
+    }
+    if (studioDirty) {
+      setPendingTabSwitch(nextTab);
+      setSidebarOpenMobile(false);
+      return;
+    }
+    setActiveTab(nextTab);
+    setSidebarOpenMobile(false);
+  };
 
   // Filters & search
   const [productSearch, setProductSearch] = useState('');
@@ -262,22 +340,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setEnquiryNoteDraft(selectedEnquiry?.internalNotes || '');
   }, [selectedEnquiry?.id, selectedEnquiry?.internalNotes]);
 
-  // Product editor modal + horizontal gallery & upload state
+  // Product editor modal state
   const [productModal, setProductModal] = useState<ProductFormState | null>(null);
-  const [newColourName, setNewColourName] = useState('');
-  const [newColourHex, setNewColourHex] = useState('#141414');
-  const [selectedPhotoIdx, setSelectedPhotoIdx] = useState(0);
-  const [draggedPhotoIdx, setDraggedPhotoIdx] = useState<number | null>(null);
-  const [dragOverPhotoIdx, setDragOverPhotoIdx] = useState<number | null>(null);
-  const [failedUploadFiles, setFailedUploadFiles] = useState<File[]>([]);
   const [galleryDirty, setGalleryDirty] = useState(false);
   const [productUploadStatus, setProductUploadStatus] = useState<{
     type: 'idle' | 'uploading' | 'success' | 'error';
     message: string;
     progress?: string;
   }>({ type: 'idle', message: '' });
-  const uploadInProgressRef = useRef(false);
-  const adminGalleryScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Dynamic library manager modals & Categories tab search/confirmation
   const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
@@ -494,10 +564,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const openAddProductModal = () => {
     const defaultCat = getDefaultCategory(categories);
     const defaultSil = getDefaultSilhouette(silhouettes, defaultCat?.silhouette);
-    setSelectedPhotoIdx(0);
-    setDraggedPhotoIdx(null);
-    setDragOverPhotoIdx(null);
-    setFailedUploadFiles([]);
     setGalleryDirty(false);
     setProductUploadStatus({ type: 'idle', message: '' });
     setProductModal({
@@ -539,10 +605,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       angle: normalizeProductImageAngle(prod.imageAngles?.[idx], idx),
     }));
 
-    setSelectedPhotoIdx(0);
-    setDraggedPhotoIdx(null);
-    setDragOverPhotoIdx(null);
-    setFailedUploadFiles([]);
     setGalleryDirty(false);
     setProductUploadStatus({ type: 'idle', message: '' });
     setProductModal({
@@ -662,191 +724,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handleSaveProductForm = async (e: React.FormEvent) => {
     e.preventDefault();
     await persistProductModal();
-  };
-
-  const handleProductMultiImageUpload = async (filesInput: FileList | File[] | null) => {
-    if (!filesInput || !productModal) return;
-    const rawFiles = Array.isArray(filesInput) ? filesInput : Array.from(filesInput);
-    if (!rawFiles.length) return;
-
-    // Prevent duplicate uploads caused by rapid or repeated clicks
-    if (uploadInProgressRef.current) return;
-
-    const currentCount = productModal.photos.length;
-    const remainingSlots = Math.max(0, 10 - currentCount);
-    if (remainingSlots === 0) {
-      const limitMsg = 'Maximum 10 original photographs allowed per product.';
-      setProductUploadStatus({ type: 'error', message: limitMsg });
-      notify(limitMsg);
-      return;
-    }
-
-    uploadInProgressRef.current = true;
-    setBusyAction('upload-product-images');
-    setFailedUploadFiles([]);
-
-    const selectedFiles = rawFiles.slice(0, remainingSlots);
-    const failedFiles: File[] = [];
-    const errorMessages: string[] = [];
-    let uploadedCount = 0;
-    let runningPhotoCount = currentCount;
-
-    try {
-      for (let i = 0; i < selectedFiles.length; i++) {
-        const file = selectedFiles[i];
-        const fileCounter = `${i + 1} / ${selectedFiles.length}`;
-        setProductUploadStatus({
-          type: 'uploading',
-          message: `Preparing "${file.name}" (${fileCounter})...`,
-          progress: fileCounter,
-        });
-
-        try {
-          const asset = await uploadImageToCloudinary('products', file, (info) => {
-            const pctSuffix =
-              typeof info.percent === 'number' ? ` · ${info.percent}%` : '';
-            setProductUploadStatus({
-              type: 'uploading',
-              message: info.label,
-              progress: `${fileCounter}${pctSuffix}`,
-            });
-          });
-          if (!asset.url || !asset.publicId) {
-            throw new Error(`Cloudinary did not return a valid image URL for "${file.name}".`);
-          }
-
-          uploadedCount += 1;
-          runningPhotoCount = Math.min(10, runningPhotoCount + 1);
-          const nextSelectedIdx = Math.max(0, runningPhotoCount - 1);
-
-          setProductModal((prev) => {
-            if (!prev) return prev;
-            if (prev.photos.length >= 10) return prev;
-            const defaultAngle =
-              prev.photos.length === 0 ? 'Front View' : 'Other';
-            const nextPhotos = [
-              ...prev.photos,
-              {
-                url: asset.url,
-                publicId: asset.publicId,
-                angle: defaultAngle,
-              },
-            ].slice(0, 10);
-            return {
-              ...prev,
-              photos: nextPhotos,
-            };
-          });
-          setSelectedPhotoIdx(nextSelectedIdx);
-          setGalleryDirty(true);
-        } catch (fileErr) {
-          failedFiles.push(file);
-          const errMsg =
-            fileErr instanceof Error
-              ? fileErr.message
-              : `Upload failed for "${file.name}".`;
-          errorMessages.push(errMsg);
-          console.error('[Product Image Upload Error]', errMsg);
-        }
-      }
-
-      if (failedFiles.length > 0) {
-        setFailedUploadFiles(failedFiles);
-        const combinedError =
-          uploadedCount > 0
-            ? `Uploaded ${uploadedCount} photo(s), but ${failedFiles.length} failed: ${errorMessages[0]}`
-            : errorMessages[0] || 'Cloudinary upload failed.';
-        setProductUploadStatus({ type: 'error', message: combinedError });
-        notify(combinedError);
-      } else if (uploadedCount > 0) {
-        const successMsg = `Uploaded ${uploadedCount} original photograph${
-          uploadedCount === 1 ? '' : 's'
-        } to Cloudinary. Click "Save to Firestore" to persist.`;
-        setProductUploadStatus({ type: 'success', message: successMsg });
-        notify(successMsg);
-      }
-    } finally {
-      uploadInProgressRef.current = false;
-      setBusyAction(null);
-    }
-  };
-
-  const handleRemoveProductPhoto = async (index: number) => {
-    if (!productModal) return;
-    const target = productModal.photos[index];
-    if (!target) return;
-    const nextLength = Math.max(0, productModal.photos.length - 1);
-    setBusyAction(`delete-photo-${index}`);
-    try {
-      if (target.publicId) {
-        await deleteImageFromCloudinary(target.publicId);
-      }
-      setProductModal((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          photos: prev.photos.filter((_, i) => i !== index),
-        };
-      });
-      setSelectedPhotoIdx((curr) => {
-        if (nextLength === 0) return 0;
-        if (curr >= nextLength) return nextLength - 1;
-        if (curr > index) return curr - 1;
-        return curr;
-      });
-      setGalleryDirty(true);
-      const removedMsg = target.publicId
-        ? 'Photograph removed and deleted from Cloudinary.'
-        : 'Photograph removed from product.';
-      setProductUploadStatus({ type: 'success', message: removedMsg });
-      notify(removedMsg);
-    } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Failed to delete photograph from Cloudinary.';
-      setProductUploadStatus({ type: 'error', message: msg });
-      notify(msg);
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleReorderProductPhoto = (fromIndex: number, toIndex: number) => {
-    if (!productModal) return;
-    if (
-      fromIndex === toIndex ||
-      fromIndex < 0 ||
-      toIndex < 0 ||
-      fromIndex >= productModal.photos.length ||
-      toIndex >= productModal.photos.length
-    ) {
-      return;
-    }
-    const copy = [...productModal.photos];
-    const [moved] = copy.splice(fromIndex, 1);
-    copy.splice(toIndex, 0, moved);
-    setProductModal({ ...productModal, photos: copy });
-    setSelectedPhotoIdx(toIndex);
-    setGalleryDirty(true);
-  };
-
-  const handleMoveProductPhoto = (index: number, direction: -1 | 1) => {
-    handleReorderProductPhoto(index, index + direction);
-  };
-
-  const handleSetMainProductPhoto = (index: number) => {
-    if (index <= 0) return;
-    handleReorderProductPhoto(index, 0);
-    setProductUploadStatus({
-      type: 'success',
-      message: 'Updated 1st (Main) product photograph. Click Save to persist order.',
-    });
-  };
-
-  const scrollAdminGallery = (direction: -1 | 1) => {
-    if (!adminGalleryScrollRef.current) return;
-    adminGalleryScrollRef.current.scrollBy({ left: direction * 260, behavior: 'smooth' });
   };
 
   const handleDeleteProduct = async (prod: Product) => {
@@ -1212,142 +1089,227 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const currentTabLabel =
-    SIDEBAR_ITEMS.find((s) => s.id === activeTab)?.label || 'Dashboard';
+  const currentTabMeta =
+    SIDEBAR_ITEMS.find((s) => s.id === activeTab) || SIDEBAR_ITEMS[0];
+  const currentTabLabel = currentTabMeta.label;
+  const currentTabGroup = currentTabMeta.group;
+
+  const quickJumpResults = useMemo(() => {
+    const q = quickJumpQuery.trim().toLowerCase();
+    if (!q) return SIDEBAR_ITEMS;
+    return SIDEBAR_ITEMS.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        item.group.toLowerCase().includes(q) ||
+        (item.keywords && item.keywords.toLowerCase().includes(q))
+    );
+  }, [quickJumpQuery]);
 
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#F5F5F5] text-black flex">
-      {/* Dark Monochrome Admin Sidebar */}
-      <aside className="hidden lg:flex w-64 bg-[#0A0A0A] text-white flex-col justify-between shrink-0 border-r border-white/10">
-        <div>
-          <div className="h-16 px-6 flex items-center border-b border-white/10">
-            <BrandLogo logoDataUrl={brandSettings.logoDataUrl} variant="light" size="sm" />
+      {/* Collapsible Monochrome Admin Studio Sidebar (Desktop) */}
+      <aside
+        className={`hidden lg:flex ${
+          sidebarCollapsed ? 'w-[72px]' : 'w-64'
+        } bg-[#0A0A0A] text-white flex-col justify-between shrink-0 border-r border-white/10 transition-[width] duration-200 sticky top-0 h-screen`}
+      >
+        <div className="flex flex-col min-h-0 flex-1">
+          {/* Brand & Collapse Header */}
+          <div
+            className={`h-16 ${
+              sidebarCollapsed ? 'px-3 justify-center' : 'px-5 justify-between'
+            } flex items-center border-b border-white/10 shrink-0 gap-2`}
+          >
+            {!sidebarCollapsed && (
+              <BrandLogo logoDataUrl={brandSettings.logoDataUrl} variant="light" size="sm" />
+            )}
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((c) => !c)}
+              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              className="w-8 h-8 inline-flex items-center justify-center text-neutral-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="w-4 h-4" />
+              ) : (
+                <PanelLeftClose className="w-4 h-4" />
+              )}
+            </button>
           </div>
-          <div className="px-3.5 py-5">
-            <p className="px-3 mb-2 text-[10px] font-mono uppercase tracking-[0.16em] text-neutral-500">
-              CHOUDHARY &amp; SONS · Admin
-            </p>
-            <nav className="space-y-0.5">
-              {SIDEBAR_ITEMS.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveTab(item.id)}
-                    className={`w-full flex items-center justify-between px-3 py-2.5 text-xs font-medium transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-white text-black'
-                        : 'text-neutral-400 hover:text-white hover:bg-white/5'
-                    }`}
-                  >
-                    <span className="flex items-center gap-3 whitespace-nowrap">
-                      <Icon className="w-4 h-4 stroke-[1.75]" />
-                      {item.label}
-                    </span>
-                    {item.id === 'enquiries' && newEnquiriesCount > 0 && (
-                      <span
-                        className={`font-mono text-[10px] tabular-nums ${
-                          active ? 'text-black font-semibold' : 'text-white'
-                        }`}
-                      >
-                        {newEnquiriesCount}
-                      </span>
-                    )}
-                    {item.id === 'orders' && pendingOrdersCount > 0 && (
-                      <span
-                        className={`font-mono text-[10px] tabular-nums ${
-                          active ? 'text-black font-semibold' : 'text-white'
-                        }`}
-                      >
-                        {pendingOrdersCount}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
+
+          {/* Grouped Scrollable Navigation */}
+          <div className="flex-1 overflow-y-auto px-2.5 py-4 space-y-5 cs-scrollbar-hide">
+            {SIDEBAR_GROUPS.map((group) => {
+              const items = SIDEBAR_ITEMS.filter((i) => i.group === group);
+              return (
+                <div key={group}>
+                  {!sidebarCollapsed && (
+                    <p className="px-3 mb-1.5 text-[10px] font-mono uppercase tracking-[0.16em] text-neutral-500">
+                      {group}
+                    </p>
+                  )}
+                  <nav className="space-y-0.5" aria-label={group}>
+                    {items.map((item) => {
+                      const Icon = item.icon;
+                      const active = activeTab === item.id;
+                      const badgeCount =
+                        item.id === 'enquiries'
+                          ? newEnquiriesCount
+                          : item.id === 'orders'
+                            ? pendingOrdersCount
+                            : 0;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => requestTabChange(item.id)}
+                          title={sidebarCollapsed ? `${item.label} (${item.group})` : undefined}
+                          className={`relative w-full flex items-center ${
+                            sidebarCollapsed ? 'justify-center px-0' : 'justify-between px-3'
+                          } py-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-white text-black'
+                              : 'text-neutral-400 hover:text-white hover:bg-white/5'
+                          }`}
+                        >
+                          <span className="flex items-center gap-3 min-w-0">
+                            <Icon className="w-4 h-4 stroke-[1.75] shrink-0" />
+                            {!sidebarCollapsed && (
+                              <span className="truncate">{item.label}</span>
+                            )}
+                          </span>
+                          {!sidebarCollapsed && badgeCount > 0 && (
+                            <span
+                              className={`font-mono text-[10px] tabular-nums shrink-0 ${
+                                active ? 'text-black font-semibold' : 'text-white'
+                              }`}
+                            >
+                              {badgeCount}
+                            </span>
+                          )}
+                          {sidebarCollapsed && badgeCount > 0 && (
+                            <span className="absolute top-1.5 right-2 w-1.5 h-1.5 bg-white rounded-full" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </nav>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        <div className="p-4 border-t border-white/10 space-y-2.5">
-          <div className="px-2 pb-1">
-            <p className="text-[10px] font-mono uppercase tracking-[0.12em] text-neutral-500">
-              Signed in as Admin
-            </p>
-            <p className="mt-0.5 text-[11px] text-neutral-300 truncate">{adminEmail}</p>
-          </div>
+        {/* Sidebar Footer */}
+        <div className="p-3 border-t border-white/10 space-y-2 shrink-0">
+          {!sidebarCollapsed && (
+            <div className="px-2 pb-1">
+              <p className="text-[10px] font-mono uppercase tracking-[0.12em] text-neutral-500">
+                Verified Admin
+              </p>
+              <p className="mt-0.5 text-[11px] text-neutral-300 truncate">{adminEmail}</p>
+            </div>
+          )}
           <button
             type="button"
             onClick={onExitAdmin}
-            className="w-full py-2.5 px-3 border border-white/20 text-xs font-medium text-white hover:bg-white/10 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+            title={sidebarCollapsed ? 'View Storefront' : undefined}
+            className={`w-full py-2.5 ${
+              sidebarCollapsed ? 'px-0' : 'px-3'
+            } border border-white/20 text-xs font-medium text-white hover:bg-white/10 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer`}
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>View Storefront</span>
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+            {!sidebarCollapsed && <span>View Storefront</span>}
           </button>
           <button
             type="button"
             onClick={() => void onLogout()}
-            className="w-full py-2.5 px-3 bg-white/10 text-xs font-medium text-neutral-200 hover:bg-white hover:text-black transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+            title={sidebarCollapsed ? 'Logout' : undefined}
+            className={`w-full py-2.5 ${
+              sidebarCollapsed ? 'px-0' : 'px-3'
+            } bg-white/10 text-xs font-medium text-neutral-200 hover:bg-white hover:text-black transition-colors inline-flex items-center justify-center gap-2 cursor-pointer`}
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Logout</span>
+            <LogOut className="w-3.5 h-3.5 shrink-0" />
+            {!sidebarCollapsed && <span>Logout</span>}
           </button>
         </div>
       </aside>
 
-      {/* Mobile Sidebar Drawer */}
+      {/* Mobile / Tablet Slide-Over Drawer */}
       {sidebarOpenMobile && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="fixed inset-0 bg-black/50" onClick={() => setSidebarOpenMobile(false)} />
-          <aside className="relative z-10 w-64 bg-[#0A0A0A] text-white h-full flex flex-col justify-between p-5 overflow-y-auto">
-            <div>
-              <div className="flex items-center justify-between pb-4 border-b border-white/10">
-                <BrandLogo logoDataUrl={brandSettings.logoDataUrl} variant="light" size="sm" />
-                <button
-                  type="button"
-                  onClick={() => setSidebarOpenMobile(false)}
-                  aria-label="Close admin menu"
-                  className="p-1.5 text-neutral-400 hover:text-white"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <nav className="mt-4 space-y-1">
-                {SIDEBAR_ITEMS.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveTab(item.id);
-                        setSidebarOpenMobile(false);
-                      }}
-                      className={`w-full flex items-center gap-3 px-3 py-2.5 text-xs font-medium ${
-                        activeTab === item.id ? 'bg-white text-black' : 'text-neutral-400'
-                      }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </nav>
+        <div
+          className="fixed inset-0 z-50 lg:hidden flex"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Admin navigation"
+        >
+          <div
+            className="fixed inset-0 bg-black/55 backdrop-blur-[1px]"
+            onClick={() => setSidebarOpenMobile(false)}
+          />
+          <aside className="relative z-10 w-72 max-w-[85vw] bg-[#0A0A0A] text-white h-full flex flex-col justify-between overflow-hidden shadow-2xl">
+            <div className="px-5 h-16 flex items-center justify-between border-b border-white/10 shrink-0">
+              <BrandLogo logoDataUrl={brandSettings.logoDataUrl} variant="light" size="sm" />
+              <button
+                type="button"
+                onClick={() => setSidebarOpenMobile(false)}
+                aria-label="Close admin menu"
+                className="w-9 h-9 inline-flex items-center justify-center text-neutral-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
-            <div className="pt-4 border-t border-white/10 space-y-2">
+
+            <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-5">
+              {SIDEBAR_GROUPS.map((group) => {
+                const items = SIDEBAR_ITEMS.filter((i) => i.group === group);
+                return (
+                  <div key={group}>
+                    <p className="px-3 mb-1.5 text-[10px] font-mono uppercase tracking-[0.16em] text-neutral-500">
+                      {group}
+                    </p>
+                    <nav className="space-y-0.5">
+                      {items.map((item) => {
+                        const Icon = item.icon;
+                        const active = activeTab === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => requestTabChange(item.id)}
+                            className={`w-full flex items-center justify-between px-3 py-2.5 text-xs font-medium cursor-pointer ${
+                              active
+                                ? 'bg-white text-black'
+                                : 'text-neutral-400 hover:text-white hover:bg-white/5'
+                            }`}
+                          >
+                            <span className="flex items-center gap-3">
+                              <Icon className="w-4 h-4" />
+                              <span>{item.label}</span>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </nav>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="p-4 border-t border-white/10 space-y-2 shrink-0">
+              <p className="text-[11px] text-neutral-400 truncate pb-1">{adminEmail}</p>
               <button
                 type="button"
                 onClick={onExitAdmin}
-                className="w-full py-2.5 border border-white/25 text-xs text-white"
+                className="w-full py-2.5 border border-white/25 text-xs text-white cursor-pointer"
               >
                 View Storefront
               </button>
               <button
                 type="button"
                 onClick={() => void onLogout()}
-                className="w-full py-2.5 bg-white text-black text-xs font-semibold"
+                className="w-full py-2.5 bg-white text-black text-xs font-semibold cursor-pointer"
               >
                 Logout
               </button>
@@ -1358,24 +1320,54 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-14 sm:h-16 bg-white border-b border-[#E5E5E5] px-3 sm:px-8 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-md border-b border-[#E5E5E5] px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
+          {/* Left: Mobile Drawer Trigger + Breadcrumb & Title */}
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpenMobile(true)}
               aria-label="Open admin menu"
-              className="lg:hidden w-9 h-9 shrink-0 inline-flex items-center justify-center border border-[#E5E5E5]"
+              className="lg:hidden w-9 h-9 shrink-0 inline-flex items-center justify-center border border-[#E5E5E5] hover:border-black cursor-pointer"
             >
               <Menu className="w-4 h-4" />
             </button>
-            <div className="flex items-center gap-2 text-xs text-neutral-500 min-w-0 truncate">
-              <span className="hidden sm:inline font-mono uppercase tracking-[0.12em]">/admin</span>
-              <span className="hidden sm:inline" aria-hidden="true">/</span>
-              <span className="font-semibold text-black truncate">{currentTabLabel}</span>
+            <div className="min-w-0">
+              <div className="hidden sm:flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-[0.12em] text-neutral-400">
+                <span>Admin Studio</span>
+                <span aria-hidden="true">/</span>
+                <span>{currentTabGroup}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="font-display text-sm sm:text-base font-semibold text-black truncate">
+                  {currentTabLabel}
+                </span>
+                {studioDirty && (
+                  <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 bg-amber-50 border border-amber-300 text-amber-800 whitespace-nowrap">
+                    Unsaved
+                  </span>
+                )}
+              </div>
             </div>
           </div>
 
+          {/* Right: Quick Search + Contextual Primary Action + Storefront + Admin Profile Menu */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setQuickJumpQuery('');
+                setQuickJumpOpen(true);
+              }}
+              aria-label="Quick jump search"
+              className="hidden md:inline-flex items-center gap-2 px-3 py-2 border border-[#E0E0E0] hover:border-black bg-[#FAFAFA] text-xs text-neutral-500 hover:text-black transition-colors cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>Jump to section...</span>
+              <kbd className="ml-1 px-1.5 py-0.5 text-[10px] font-mono bg-white border border-[#DCDCDC] text-neutral-500">
+                Ctrl K
+              </kbd>
+            </button>
+
             {activeTab === 'products' && (
               <>
                 <button
@@ -1443,15 +1435,203 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <span>Add Banner</span>
               </button>
             )}
+
             <button
               type="button"
               onClick={onExitAdmin}
-              className="px-2.5 sm:px-4 py-2 border border-black/20 text-[11px] sm:text-xs font-medium text-black hover:border-black whitespace-nowrap cursor-pointer"
+              className="px-2.5 sm:px-3.5 py-2 border border-black/20 text-[11px] sm:text-xs font-medium text-black hover:border-black whitespace-nowrap cursor-pointer"
             >
               <span className="hidden sm:inline">View </span>Storefront
             </button>
+
+            {/* Admin Profile Menu */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((v) => !v)}
+                aria-label="Admin profile menu"
+                aria-expanded={profileMenuOpen}
+                className="h-9 px-2.5 border border-[#E0E0E0] hover:border-black bg-white inline-flex items-center gap-1.5 text-xs font-medium text-black cursor-pointer"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <ChevronDown className="w-3 h-3 text-neutral-500" />
+              </button>
+
+              {profileMenuOpen && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setProfileMenuOpen(false)}
+                  />
+                  <div className="absolute right-0 mt-1.5 w-60 bg-white border border-black/15 shadow-xl z-50 py-1.5">
+                    <div className="px-3.5 py-2 border-b border-[#EFEFEF]">
+                      <p className="text-[10px] font-mono uppercase tracking-[0.12em] text-neutral-400">
+                        Signed In Admin
+                      </p>
+                      <p className="text-xs font-medium text-black truncate mt-0.5">
+                        {adminEmail}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        requestTabChange('theme-studio');
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs text-neutral-700 hover:bg-[#F5F5F5] hover:text-black flex items-center gap-2 cursor-pointer"
+                    >
+                      <Wand2 className="w-3.5 h-3.5" />
+                      <span>Theme &amp; Animation Studio</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        requestTabChange('settings');
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs text-neutral-700 hover:bg-[#F5F5F5] hover:text-black flex items-center gap-2 cursor-pointer"
+                    >
+                      <Settings className="w-3.5 h-3.5" />
+                      <span>Admin Settings</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        onExitAdmin();
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs text-neutral-700 hover:bg-[#F5F5F5] hover:text-black flex items-center gap-2 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>View Live Storefront</span>
+                    </button>
+                    <div className="border-t border-[#EFEFEF] mt-1 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileMenuOpen(false);
+                          void onLogout();
+                        }}
+                        className="w-full px-3.5 py-2 text-left text-xs text-red-700 hover:bg-red-50 flex items-center gap-2 cursor-pointer"
+                      >
+                        <LogOut className="w-3.5 h-3.5" />
+                        <span>Sign Out</span>
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </header>
+
+        {/* Quick Jump Command Modal (Ctrl+K) */}
+        {quickJumpOpen && (
+          <div
+            className="fixed inset-0 z-[75] bg-black/50 flex items-start justify-center pt-20 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Quick navigation search"
+            onClick={() => setQuickJumpOpen(false)}
+          >
+            <div
+              className="bg-white max-w-lg w-full border border-black/20 shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-4 py-3 border-b border-[#EFEFEF] flex items-center gap-2.5">
+                <Search className="w-4 h-4 text-neutral-400 shrink-0" />
+                <input
+                  type="text"
+                  autoFocus
+                  value={quickJumpQuery}
+                  onChange={(e) => setQuickJumpQuery(e.target.value)}
+                  placeholder="Jump to Products, Theme Studio, Featured Products, Homepage Layout..."
+                  className="w-full text-sm text-black placeholder:text-neutral-400 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setQuickJumpOpen(false)}
+                  className="p-1 text-neutral-400 hover:text-black cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="max-h-80 overflow-y-auto divide-y divide-[#F4F4F4]">
+                {quickJumpResults.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setQuickJumpOpen(false);
+                        requestTabChange(item.id);
+                      }}
+                      className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-[#FAFAFA] cursor-pointer"
+                    >
+                      <span className="flex items-center gap-3 text-xs font-medium text-black">
+                        <Icon className="w-4 h-4 text-neutral-500" />
+                        <span>{item.label}</span>
+                      </span>
+                      <span className="text-[10px] font-mono uppercase text-neutral-400">
+                        {item.group}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Unsaved Studio Changes Guard Modal */}
+        {pendingTabSwitch && (
+          <div
+            className="fixed inset-0 z-[75] bg-black/60 flex items-center justify-center p-4"
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="bg-white max-w-md w-full border border-black/20 p-6 space-y-4 shadow-2xl">
+              <div className="flex items-center justify-between border-b border-[#EFEFEF] pb-3">
+                <h3 className="font-display text-base font-semibold text-black">
+                  Leave With Unsaved Changes?
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setPendingTabSwitch(null)}
+                  className="p-1 text-neutral-500 hover:text-black cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs text-neutral-600 leading-relaxed">
+                You have unsaved changes in <strong>{currentTabLabel}</strong>. Leaving this
+                section will discard unpublished edits.
+              </p>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingTabSwitch(null)}
+                  className="px-4 py-2 border border-[#D4D4D4] text-xs font-medium text-black cursor-pointer"
+                >
+                  Stay &amp; Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = pendingTabSwitch;
+                    setPendingTabSwitch(null);
+                    setStudioDirty(false);
+                    setActiveTab(target);
+                  }}
+                  className="px-4 py-2 bg-black text-white text-xs font-semibold uppercase tracking-[0.1em] cursor-pointer"
+                >
+                  Discard &amp; Switch
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Floating Live Action Feedback Toast (always visible above modals) */}
         {statusToast && (
@@ -2931,8 +3111,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <ThemeAnimationStudioPanel
               brandSettings={brandSettings}
               products={products}
+              banners={banners}
               onPreviewLiveStorefront={onExitAdmin}
               onNotify={notify}
+              onDirtyChange={setStudioDirty}
+            />
+          )}
+
+          {/* 8C. FEATURED PRODUCTS STUDIO */}
+          {activeTab === 'featured-products' && (
+            <FeaturedProductsStudioPanel
+              brandSettings={brandSettings}
+              products={products}
+              categories={categories}
+              onNotify={notify}
+              onDirtyChange={setStudioDirty}
+            />
+          )}
+
+          {/* 8D. HOMEPAGE LAYOUT STUDIO */}
+          {activeTab === 'homepage-layout' && (
+            <HomepageLayoutStudioPanel
+              brandSettings={brandSettings}
+              banners={banners}
+              categories={categories}
+              products={products}
+              onNavigateTab={requestTabChange}
+              onNotify={notify}
+              onDirtyChange={setStudioDirty}
             />
           )}
 
@@ -3594,395 +3800,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   />
                 </div>
 
-                {/* Multi-Image Signed Upload + Horizontal Draggable Gallery (choudhary-sons/products/) */}
-                <div className="sm:col-span-2 space-y-3 border border-[#E5E5E5] bg-[#FAFAFA] p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <label className="block font-semibold text-black">
-                        Original Product Photography (Cloudinary Signed · choudhary-sons/products/)
-                      </label>
-                      <p className="mt-0.5 text-[11px] text-neutral-500">
-                        Upload up to 10 original photographs. Drag thumbnails or use Move Left / Right to reorder — the 1st photo is always the main storefront image.
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {galleryDirty && (
-                        <span className="px-2 py-0.5 bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-mono uppercase">
-                          Unsaved Changes
-                        </span>
-                      )}
-                      <span className="text-[11px] font-mono font-semibold text-black px-2 py-0.5 bg-white border border-[#DCDCDC]">
-                        {productModal.photos.length} / 10
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Upload Controls */}
-                  <div className="flex flex-wrap items-center gap-3">
-                    <label
-                      className={`inline-flex items-center gap-2 px-4 py-2 bg-black text-white cursor-pointer transition-colors ${
-                        productModal.photos.length >= 10 || busyAction === 'upload-product-images'
-                          ? 'opacity-50 pointer-events-none'
-                          : 'hover:bg-neutral-800'
-                      }`}
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>
-                        {busyAction === 'upload-product-images'
-                          ? `Uploading Original Photos (${productUploadStatus.progress || '...'})`
-                          : 'Upload Original Photographs'}
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        disabled={
-                          productModal.photos.length >= 10 || busyAction === 'upload-product-images'
-                        }
-                        className="hidden"
-                        onChange={(e) => {
-                          const pickedFiles = e.target.files ? Array.from(e.target.files) : [];
-                          e.target.value = '';
-                          void handleProductMultiImageUpload(pickedFiles);
-                        }}
-                      />
-                    </label>
-
-                    {failedUploadFiles.length > 0 && busyAction !== 'upload-product-images' && (
-                      <button
-                        type="button"
-                        onClick={() => void handleProductMultiImageUpload(failedUploadFiles)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-red-700 bg-white text-red-800 font-medium hover:bg-red-50 cursor-pointer"
-                      >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                        <span>Retry Failed Upload ({failedUploadFiles.length})</span>
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Dedicated In-Modal Upload Status & Error Banner (never hidden behind modal) */}
-                  {productUploadStatus.type !== 'idle' && (
-                    <div
-                      role={productUploadStatus.type === 'error' ? 'alert' : 'status'}
-                      className={`p-3 border text-[11px] leading-relaxed flex items-start justify-between gap-3 ${
-                        productUploadStatus.type === 'error'
-                          ? 'bg-red-50 border-red-300 text-red-900'
-                          : productUploadStatus.type === 'success'
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                            : 'bg-white border-black/20 text-black'
-                      }`}
-                    >
-                      <div className="flex items-start gap-2">
-                        {productUploadStatus.type === 'error' ? (
-                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
-                        ) : (
-                          <Check className="w-4 h-4 shrink-0 mt-0.5" />
-                        )}
-                        <span className="break-words">{productUploadStatus.message}</span>
-                      </div>
-                      {productUploadStatus.type !== 'uploading' && (
-                        <button
-                          type="button"
-                          onClick={() => setProductUploadStatus({ type: 'idle', message: '' })}
-                          aria-label="Dismiss upload message"
-                          className="shrink-0 opacity-70 hover:opacity-100 cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Selected Large Preview + Horizontal Scrollable Draggable Gallery */}
-                  {productModal.photos.length > 0 && (() => {
-                    const safePreviewIdx = Math.min(
-                      selectedPhotoIdx,
-                      productModal.photos.length - 1
-                    );
-                    const previewPhoto = productModal.photos[safePreviewIdx];
-                    return (
-                      <div className="space-y-3 pt-1">
-                        {/* Large Selected Image Preview */}
-                        {previewPhoto && (
-                          <div className="bg-white border border-[#E0E0E0] p-3 flex flex-col sm:flex-row gap-4 items-center sm:items-start">
-                            <div className="relative w-full sm:w-44 aspect-[3/4] bg-[#F4F4F4] border border-[#E5E5E5] overflow-hidden shrink-0">
-                              <img
-                                src={previewPhoto.url}
-                                alt={`${productModal.name || 'Product'} — ${previewPhoto.angle}`}
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover object-center"
-                              />
-                              <span className="absolute top-2 left-2 px-2 py-0.5 bg-black text-white text-[10px] font-mono uppercase">
-                                {formatOrdinalPosition(safePreviewIdx)}
-                                {safePreviewIdx === 0 ? ' · Main' : ''}
-                              </span>
-                            </div>
-
-                            <div className="flex-1 w-full space-y-2.5">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <div>
-                                  <p className="text-[10px] font-mono uppercase tracking-[0.12em] text-neutral-500">
-                                    Selected Preview ({safePreviewIdx + 1} of{' '}
-                                    {productModal.photos.length})
-                                  </p>
-                                  <p className="mt-0.5 text-sm font-semibold text-black">
-                                    {formatOrdinalPosition(safePreviewIdx)} Photograph —{' '}
-                                    {previewPhoto.angle}
-                                  </p>
-                                </div>
-                                {safePreviewIdx > 0 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleSetMainProductPhoto(safePreviewIdx)}
-                                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-black text-black text-[11px] font-medium hover:bg-black hover:text-white transition-colors cursor-pointer"
-                                  >
-                                    <Star className="w-3 h-3" />
-                                    <span>Set as 1st (Main Image)</span>
-                                  </button>
-                                )}
-                              </div>
-
-                              <div>
-                                <label className="block text-[11px] font-medium text-neutral-700 mb-1">
-                                  Angle / View Label
-                                </label>
-                                <select
-                                  aria-label="Selected photograph angle label"
-                                  value={previewPhoto.angle}
-                                  onChange={(e) => {
-                                    const nextAngle = e.target.value;
-                                    setProductModal({
-                                      ...productModal,
-                                      photos: productModal.photos.map((p, i) =>
-                                        i === safePreviewIdx ? { ...p, angle: nextAngle } : p
-                                      ),
-                                    });
-                                    setGalleryDirty(true);
-                                  }}
-                                  className="w-full sm:max-w-xs px-2.5 py-1.5 text-xs border border-[#D4D4D4] bg-white focus:border-black focus:outline-none"
-                                >
-                                  {PRODUCT_IMAGE_ANGLES.map((angle) => (
-                                    <option key={angle} value={angle}>
-                                      {angle}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-2 pt-1">
-                                <button
-                                  type="button"
-                                  disabled={safePreviewIdx === 0}
-                                  onClick={() => setSelectedPhotoIdx((i) => Math.max(0, i - 1))}
-                                  className="px-2.5 py-1 border border-[#D4D4D4] bg-white text-[11px] disabled:opacity-35 hover:border-black inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  <ChevronLeft className="w-3.5 h-3.5" />
-                                  <span>Prev Preview</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={safePreviewIdx === productModal.photos.length - 1}
-                                  onClick={() =>
-                                    setSelectedPhotoIdx((i) =>
-                                      Math.min(productModal.photos.length - 1, i + 1)
-                                    )
-                                  }
-                                  className="px-2.5 py-1 border border-[#D4D4D4] bg-white text-[11px] disabled:opacity-35 hover:border-black inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  <span>Next Preview</span>
-                                  <ChevronRight className="w-3.5 h-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Horizontal Scrollable Thumbnail Strip with Left / Right Arrows + Drag-and-Drop */}
-                        <div className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-mono uppercase tracking-[0.08em] text-neutral-600">
-                              Horizontal Gallery — Drag to Reorder or Use Arrows
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => scrollAdminGallery(-1)}
-                                aria-label="Scroll gallery left"
-                                className="w-7 h-7 border border-[#D4D4D4] bg-white inline-flex items-center justify-center hover:border-black cursor-pointer"
-                              >
-                                <ChevronLeft className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => scrollAdminGallery(1)}
-                                aria-label="Scroll gallery right"
-                                className="w-7 h-7 border border-[#D4D4D4] bg-white inline-flex items-center justify-center hover:border-black cursor-pointer"
-                              >
-                                <ChevronRight className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-
-                          <div
-                            ref={adminGalleryScrollRef}
-                            className="flex items-stretch gap-3 overflow-x-auto scroll-smooth pb-2 pt-0.5"
-                          >
-                            {productModal.photos.map((photo, idx) => {
-                              const isSelected = safePreviewIdx === idx;
-                              const isDragOver =
-                                dragOverPhotoIdx === idx && draggedPhotoIdx !== idx;
-                              return (
-                                <div
-                                  key={`${photo.url}-${idx}`}
-                                  draggable
-                                  onDragStart={() => setDraggedPhotoIdx(idx)}
-                                  onDragOver={(e) => {
-                                    e.preventDefault();
-                                    if (dragOverPhotoIdx !== idx) {
-                                      setDragOverPhotoIdx(idx);
-                                    }
-                                  }}
-                                  onDragLeave={() => {
-                                    if (dragOverPhotoIdx === idx) {
-                                      setDragOverPhotoIdx(null);
-                                    }
-                                  }}
-                                  onDrop={(e) => {
-                                    e.preventDefault();
-                                    if (draggedPhotoIdx !== null) {
-                                      handleReorderProductPhoto(draggedPhotoIdx, idx);
-                                    }
-                                    setDraggedPhotoIdx(null);
-                                    setDragOverPhotoIdx(null);
-                                  }}
-                                  onDragEnd={() => {
-                                    setDraggedPhotoIdx(null);
-                                    setDragOverPhotoIdx(null);
-                                  }}
-                                  className={`w-40 sm:w-44 shrink-0 bg-white flex flex-col transition-all ${
-                                    isSelected
-                                      ? 'border-2 border-black shadow-sm'
-                                      : 'border border-[#DCDCDC] hover:border-neutral-500'
-                                  } ${isDragOver ? 'ring-2 ring-black ring-offset-2' : ''} ${
-                                    draggedPhotoIdx === idx ? 'opacity-50' : ''
-                                  }`}
-                                >
-                                  {/* Drag Handle + Position Bar */}
-                                  <div className="px-2 py-1 bg-[#F8F8F8] border-b border-[#EFEFEF] flex items-center justify-between gap-1 cursor-grab active:cursor-grabbing">
-                                    <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold text-black">
-                                      <GripVertical className="w-3 h-3 text-neutral-400" />
-                                      <span>{formatOrdinalPosition(idx)}</span>
-                                      {idx === 0 && (
-                                        <span className="ml-0.5 px-1 py-0.2 bg-black text-white text-[9px] uppercase">
-                                          Main
-                                        </span>
-                                      )}
-                                    </span>
-                                    <button
-                                      type="button"
-                                      disabled={busyAction === `delete-photo-${idx}`}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        void handleRemoveProductPhoto(idx);
-                                      }}
-                                      className="w-5 h-5 text-neutral-500 hover:bg-black hover:text-white flex items-center justify-center cursor-pointer transition-colors"
-                                      aria-label={`Remove ${formatOrdinalPosition(idx)} photograph`}
-                                    >
-                                      <X className="w-3 h-3" />
-                                    </button>
-                                  </div>
-
-                                  {/* Clickable Thumbnail */}
-                                  <button
-                                    type="button"
-                                    onClick={() => setSelectedPhotoIdx(idx)}
-                                    className="relative aspect-[3/4] w-full bg-[#F4F4F4] overflow-hidden cursor-pointer text-left"
-                                  >
-                                    <img
-                                      src={photo.url}
-                                      alt={`${productModal.name || 'Product'} — ${photo.angle}`}
-                                      referrerPolicy="no-referrer"
-                                      draggable={false}
-                                      className="w-full h-full object-cover object-center"
-                                    />
-                                  </button>
-
-                                  {/* Angle Label + Reorder Controls */}
-                                  <div className="p-2 space-y-1.5 bg-white border-t border-[#EFEFEF]">
-                                    <p
-                                      className="text-[10px] font-medium text-black truncate"
-                                      title={photo.angle}
-                                    >
-                                      {photo.angle}
-                                    </p>
-                                    <select
-                                      aria-label={`Angle label for ${formatOrdinalPosition(idx)} photograph`}
-                                      value={photo.angle}
-                                      onChange={(e) => {
-                                        const nextAngle = e.target.value;
-                                        setProductModal({
-                                          ...productModal,
-                                          photos: productModal.photos.map((p, i) =>
-                                            i === idx ? { ...p, angle: nextAngle } : p
-                                          ),
-                                        });
-                                        setGalleryDirty(true);
-                                      }}
-                                      className="w-full px-1.5 py-1 text-[10px] font-mono border border-[#DCDCDC] bg-white focus:border-black focus:outline-none"
-                                    >
-                                      {PRODUCT_IMAGE_ANGLES.map((angle) => (
-                                        <option key={angle} value={angle}>
-                                          {angle}
-                                        </option>
-                                      ))}
-                                    </select>
-
-                                    <div className="flex items-center justify-between gap-1">
-                                      <button
-                                        type="button"
-                                        disabled={idx === 0}
-                                        onClick={() => handleMoveProductPhoto(idx, -1)}
-                                        aria-label="Move photo left"
-                                        title="Move Left"
-                                        className="flex-1 py-1 border border-[#E0E0E0] flex items-center justify-center disabled:opacity-30 hover:border-black cursor-pointer"
-                                      >
-                                        <ChevronLeft className="w-3 h-3" />
-                                      </button>
-                                      {idx > 0 ? (
-                                        <button
-                                          type="button"
-                                          onClick={() => handleSetMainProductPhoto(idx)}
-                                          title="Make 1st (Main Image)"
-                                          className="px-1.5 py-1 border border-[#E0E0E0] text-[9px] font-mono uppercase hover:border-black hover:bg-black hover:text-white cursor-pointer"
-                                        >
-                                          1st
-                                        </button>
-                                      ) : (
-                                        <span className="px-1.5 py-1 text-[9px] font-mono uppercase text-neutral-500">
-                                          Cover
-                                        </span>
-                                      )}
-                                      <button
-                                        type="button"
-                                        disabled={idx === productModal.photos.length - 1}
-                                        onClick={() => handleMoveProductPhoto(idx, 1)}
-                                        aria-label="Move photo right"
-                                        title="Move Right"
-                                        className="flex-1 py-1 border border-[#E0E0E0] flex items-center justify-center disabled:opacity-30 hover:border-black cursor-pointer"
-                                      >
-                                        <ChevronRight className="w-3 h-3" />
-                                      </button>
-                                    </div>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </div>
+                {/* Intelligent Product Photography (Original + PDF + ZIP) & Auto Pixel Colour Swatches */}
+                <ProductMediaIntelligencePanel
+                  key={productModal.productId || 'new-product'}
+                  productName={productModal.name}
+                  photos={productModal.photos}
+                  colours={productModal.colours}
+                  galleryDirty={galleryDirty}
+                  busyAction={busyAction}
+                  onBusyChange={setBusyAction}
+                  onUpdatePhotos={(updater) =>
+                    setProductModal((prev) =>
+                      prev ? { ...prev, photos: updater(prev.photos) } : prev
+                    )
+                  }
+                  onUpdateColours={(updater) =>
+                    setProductModal((prev) =>
+                      prev ? { ...prev, colours: updater(prev.colours) } : prev
+                    )
+                  }
+                  onMarkGalleryDirty={() => setGalleryDirty(true)}
+                  onNotify={notify}
+                />
 
                 {/* Sizes */}
                 <div className="sm:col-span-2">
@@ -4012,71 +3851,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </button>
                       );
                     })}
-                  </div>
-                </div>
-
-                {/* Colours */}
-                <div className="sm:col-span-2 space-y-2">
-                  <label className="block font-medium text-black">Colour Swatches</label>
-                  <div className="flex flex-wrap gap-2">
-                    {productModal.colours.map((col, idx) => (
-                      <div
-                        key={`${col.name}-${idx}`}
-                        className="inline-flex items-center gap-2 px-2.5 py-1 border border-[#DCDCDC]"
-                      >
-                        <span
-                          className="w-3.5 h-3.5 rounded-full border border-black/20"
-                          style={{ backgroundColor: col.hex }}
-                        />
-                        <span>{col.name}</span>
-                        {productModal.colours.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setProductModal({
-                                ...productModal,
-                                colours: productModal.colours.filter((_, i) => i !== idx),
-                              })
-                            }
-                            className="text-neutral-400 hover:text-black cursor-pointer"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="color"
-                      value={newColourHex}
-                      onChange={(e) => setNewColourHex(e.target.value)}
-                      className="w-9 h-8 border border-[#D4D4D4] cursor-pointer"
-                    />
-                    <input
-                      type="text"
-                      value={newColourName}
-                      onChange={(e) => setNewColourName(e.target.value)}
-                      placeholder="Colour name (e.g., Charcoal Slate)"
-                      className="flex-1 px-3 py-1.5 border border-[#D4D4D4]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!newColourName.trim()) return;
-                        setProductModal({
-                          ...productModal,
-                          colours: [
-                            ...productModal.colours,
-                            { name: newColourName.trim(), hex: newColourHex },
-                          ],
-                        });
-                        setNewColourName('');
-                      }}
-                      className="px-3 py-1.5 border border-black text-black cursor-pointer"
-                    >
-                      Add Colour
-                    </button>
                   </div>
                 </div>
 
@@ -4132,6 +3906,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </label>
                 </div>
               </div>
+
+              {productUploadStatus.type !== 'idle' && (
+                <div
+                  role={productUploadStatus.type === 'error' ? 'alert' : 'status'}
+                  className={`p-3 border text-[11px] flex items-start justify-between gap-2 ${
+                    productUploadStatus.type === 'error'
+                      ? 'bg-red-50 border-red-300 text-red-900'
+                      : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                  }`}
+                >
+                  <div className="flex items-start gap-2">
+                    {productUploadStatus.type === 'error' ? (
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-700" />
+                    ) : (
+                      <Check className="w-4 h-4 shrink-0 mt-0.5" />
+                    )}
+                    <span>{productUploadStatus.message}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setProductUploadStatus({ type: 'idle', message: '' })}
+                    aria-label="Dismiss save status"
+                    className="shrink-0 opacity-70 hover:opacity-100 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
 
               <div className="pt-4 border-t border-[#EFEFEF] flex flex-wrap justify-end gap-2.5">
                 <button
