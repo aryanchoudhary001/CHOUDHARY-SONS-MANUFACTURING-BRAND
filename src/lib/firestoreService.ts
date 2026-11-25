@@ -19,7 +19,12 @@ import {
   INITIAL_PRODUCTS,
 } from '../data/mockData';
 import {
+  isValidAnimationPreset,
+  isValidThemePreset,
+} from '../config/themeAndAnimation';
+import {
   AdminUserRecord,
+  AnimationPresetId,
   BrandSettings,
   CampaignStatus,
   CampaignType,
@@ -37,9 +42,10 @@ import {
   QuotationItem,
   QuotationStatus,
   SavedAddress,
+  ThemePresetId,
   UnsubscribeEvent,
 } from '../types';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { auth, db, handleFirestoreError, OperationType } from './firebase';
 
 export function generateUnsubscribeToken(): string {
   const bytes = new Uint8Array(16);
@@ -204,6 +210,8 @@ function mapDocToEnquiry(id: string, data: Record<string, unknown>): Enquiry {
     timeline: (data.timeline as string) || '',
     notes: msg,
     message: msg,
+    internalNotes: typeof data.internalNotes === 'string' ? data.internalNotes : '',
+    customerUid: typeof data.customerUid === 'string' && data.customerUid ? data.customerUid : undefined,
     status: (data.status as EnquiryStatus) || 'New',
     createdAt: formatTimestamp(data.createdAt),
     updatedAt: formatTimestamp(data.updatedAt),
@@ -300,6 +308,7 @@ function mapDocToQuotation(id: string, data: Record<string, unknown>): Quotation
     quotationId: (data.quotationId as string) || id,
     quoteNumber: (data.quoteNumber as string) || id,
     enquiryId: typeof data.enquiryId === 'string' && data.enquiryId ? data.enquiryId : undefined,
+    customerUid: typeof data.customerUid === 'string' && data.customerUid ? data.customerUid : undefined,
     customerName: (data.customerName as string) || '',
     companyName: (data.companyName as string) || '',
     customerEmail: (data.customerEmail as string) || '',
@@ -437,6 +446,10 @@ export function subscribePublicSiteContent(onData: (settings: Partial<BrandSetti
           }
           if (typeof data.brandTagline === 'string') merged.brandTagline = data.brandTagline;
           if (typeof data.footerNote === 'string') merged.footerNote = data.footerNote;
+          if (isValidThemePreset(data.themePreset)) merged.themePreset = data.themePreset;
+          if (isValidAnimationPreset(data.animationPreset)) {
+            merged.animationPreset = data.animationPreset;
+          }
         } else if (d.id === 'about') {
           if (typeof data.aboutTitle === 'string') merged.aboutTitle = data.aboutTitle;
           if (typeof data.aboutLead === 'string') merged.aboutLead = data.aboutLead;
@@ -545,6 +558,77 @@ export function subscribeAllEnquiriesAdmin(onData: (enquiries: Enquiry[]) => voi
       handleFirestoreError(error, OperationType.LIST, 'enquiries', false);
     }
   );
+}
+
+export function subscribeCustomerEnquiries(uid: string, onData: (enquiries: Enquiry[]) => void) {
+  const safeUid = sanitizeId(uid);
+  const q = query(collection(db, 'enquiries'), where('customerUid', '==', safeUid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapDocToEnquiry(d.id, d.data()))
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'enquiries', false);
+      onData([]);
+    }
+  );
+}
+
+export function subscribeCustomerQuotations(
+  uid: string,
+  email: string | null | undefined,
+  emailVerified: boolean,
+  onData: (quotations: Quotation[]) => void
+) {
+  const safeUid = sanitizeId(uid);
+  const byUid = new Map<string, Quotation>();
+  const byEmail = new Map<string, Quotation>();
+
+  const emitMerged = () => {
+    const merged = new Map<string, Quotation>();
+    byUid.forEach((v, k) => merged.set(k, v));
+    byEmail.forEach((v, k) => merged.set(k, v));
+    const sorted = Array.from(merged.values()).sort((a, b) =>
+      (b.createdAt || '').localeCompare(a.createdAt || '')
+    );
+    onData(sorted);
+  };
+
+  const unsubUid = onSnapshot(
+    query(collection(db, 'quotations'), where('customerUid', '==', safeUid)),
+    (snap) => {
+      byUid.clear();
+      snap.docs.forEach((d) => byUid.set(d.id, mapDocToQuotation(d.id, d.data())));
+      emitMerged();
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'quotations', false);
+    }
+  );
+
+  let unsubEmail: (() => void) | null = null;
+  if (emailVerified && email && email.trim()) {
+    unsubEmail = onSnapshot(
+      query(collection(db, 'quotations'), where('customerEmail', '==', email.trim())),
+      (snap) => {
+        byEmail.clear();
+        snap.docs.forEach((d) => byEmail.set(d.id, mapDocToQuotation(d.id, d.data())));
+        emitMerged();
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.LIST, 'quotations', false);
+      }
+    );
+  }
+
+  return () => {
+    unsubUid();
+    if (unsubEmail) unsubEmail();
+  };
 }
 
 export function subscribeAllCustomersAdmin(onData: (customers: CustomerProfile[]) => void) {
@@ -874,6 +958,19 @@ export async function saveSiteContentDoc(
   }
 }
 
+export async function saveThemeAnimationSettingsToFirestore(
+  themePreset: ThemePresetId,
+  animationPreset: AnimationPresetId
+): Promise<void> {
+  if (!isValidThemePreset(themePreset) || !isValidAnimationPreset(animationPreset)) {
+    throw new Error('Invalid theme or animation preset.');
+  }
+  await saveSiteContentDoc('branding', {
+    themePreset,
+    animationPreset,
+  });
+}
+
 export async function submitEnquiryToFirestore(input: {
   source: 'Bulk Orders' | 'Contact';
   companyName: string;
@@ -886,8 +983,15 @@ export async function submitEnquiryToFirestore(input: {
   customisationDetails: string;
   timeline: string;
   message: string;
+  customerUid?: string | null;
 }): Promise<string> {
   const enquiryId = sanitizeId(`ENQ-${Date.now()}`);
+  const activeUid =
+    input.customerUid !== undefined
+      ? input.customerUid
+      : auth.currentUser?.uid
+        ? sanitizeId(auth.currentUser.uid)
+        : null;
   try {
     await setDoc(doc(db, 'enquiries', enquiryId), {
       enquiryId,
@@ -902,6 +1006,7 @@ export async function submitEnquiryToFirestore(input: {
       customisationDetails: (input.customisationDetails || 'Standard').trim().slice(0, 240),
       timeline: (input.timeline || 'Flexible').trim().slice(0, 120),
       message: (input.message || 'Quotation requested').trim().slice(0, 2000),
+      customerUid: activeUid ? sanitizeId(activeUid) : null,
       status: 'New',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -920,6 +1025,20 @@ export async function updateEnquiryStatusInFirestore(
   try {
     await updateDoc(doc(db, 'enquiries', enquiryId), {
       status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `enquiries/${enquiryId}`);
+  }
+}
+
+export async function updateEnquiryNotesInFirestore(
+  enquiryId: string,
+  internalNotes: string
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'enquiries', enquiryId), {
+      internalNotes: internalNotes.trim().slice(0, 2000),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -1041,6 +1160,7 @@ export async function updateCustomerProfileInFirestore(
   uid: string,
   updates: {
     name?: string;
+    email?: string;
     phone?: string;
     addresses?: SavedAddress[];
     wishlist?: string[];
@@ -1051,6 +1171,9 @@ export async function updateCustomerProfileInFirestore(
     updatedAt: serverTimestamp(),
   };
   if (updates.name !== undefined) payload.name = updates.name.trim().slice(0, 120);
+  if (updates.email !== undefined && updates.email.trim()) {
+    payload.email = updates.email.trim().slice(0, 160);
+  }
   if (updates.phone !== undefined) payload.phone = updates.phone.trim().slice(0, 40);
   if (updates.addresses !== undefined) payload.addresses = updates.addresses.slice(0, 10);
   if (updates.wishlist !== undefined) payload.wishlist = updates.wishlist.slice(0, 100);
@@ -1193,6 +1316,7 @@ export async function saveQuotationToFirestore(
     quotationId?: string;
     quoteNumber: string;
     enquiryId?: string;
+    customerUid?: string | null;
     customerName: string;
     companyName: string;
     customerEmail: string;
@@ -1215,6 +1339,7 @@ export async function saveQuotationToFirestore(
   const payload = {
     quoteNumber: input.quoteNumber.trim().slice(0, 64),
     enquiryId: input.enquiryId ? sanitizeId(input.enquiryId) : null,
+    customerUid: input.customerUid ? sanitizeId(input.customerUid) : null,
     customerName: input.customerName.trim().slice(0, 120),
     companyName: input.companyName.trim().slice(0, 160),
     customerEmail: input.customerEmail.trim().slice(0, 160),

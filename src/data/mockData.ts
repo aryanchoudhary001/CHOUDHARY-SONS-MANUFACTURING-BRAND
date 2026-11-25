@@ -11,12 +11,12 @@ import {
 
 export const INITIAL_BRAND_SETTINGS: BrandSettings = {
   logoDataUrl: null,
-  brandTagline: 'Fashion-grade uniform manufacturing built for fit consistency and repeat-batch precision.',
+  brandTagline: 'Your Trusted Uniform Manufacturer — tailored uniforms built for fit consistency and repeat-batch precision.',
   aboutTitle: 'Tailored Uniform Manufacturing Grounded in Textile Precision',
   aboutLead:
-    'Choudhary & Sons designs and manufactures contemporary formal, corporate, industrial, technical, hospitality, healthcare, and bespoke institutional uniforms.',
+    'CHOUDHARY & SONS designs and manufactures contemporary formal, corporate, industrial, technical, hospitality, healthcare, and bespoke institutional uniforms.',
   aboutParagraph1:
-    'Choudhary & Sons approaches uniform manufacturing with the precision of contemporary fashion production. Every garment—whether a single-breasted executive blazer, a heavy-duty plant coverall, or a clinical stretch scrub set—is developed around balanced silhouettes, tested fabrics, and repeatable construction tolerances.',
+    'CHOUDHARY & SONS approaches uniform manufacturing with the precision of contemporary fashion production. Every garment—whether a single-breasted executive blazer, a heavy-duty plant coverall, or a clinical stretch scrub set—is developed around balanced silhouettes, tested fabrics, and repeatable construction tolerances.',
   aboutParagraph2:
     'We partner with corporate offices, industrial operations, technical service teams, hospitality groups, and healthcare institutions to simplify uniform standardisation from initial sampling through recurring bulk replenishment.',
   contactEmail: '',
@@ -25,6 +25,8 @@ export const INITIAL_BRAND_SETTINGS: BrandSettings = {
   workingHours: 'Monday to Saturday — By Appointment & Direct Enquiry',
   currencySymbol: '₹',
   defaultMoq: 25,
+  themePreset: 'elite-black',
+  animationPreset: 'minimal-motion',
 };
 
 export const INITIAL_CATEGORIES: Category[] = [

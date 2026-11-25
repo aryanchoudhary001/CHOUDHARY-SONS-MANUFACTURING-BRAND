@@ -171,6 +171,20 @@
         "defaultMoq": { "type": "number" },
         "defaultTaxLabel": { "type": "string", "maxLength": 60 },
         "defaultTaxPercent": { "type": "number" },
+        "themePreset": {
+          "type": "string",
+          "enum": ["elite-black", "pure-white", "luxury-gold", "corporate-blue"]
+        },
+        "animationPreset": {
+          "type": "string",
+          "enum": [
+            "elegant-fade",
+            "staggered-reveal",
+            "luxury-motion",
+            "smooth-slide",
+            "minimal-motion"
+          ]
+        },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["docId", "updatedAt"]
@@ -251,6 +265,8 @@
         "customisationDetails": { "type": "string", "maxLength": 240 },
         "timeline": { "type": "string", "maxLength": 120 },
         "message": { "type": "string", "maxLength": 2000 },
+        "internalNotes": { "type": "string", "maxLength": 2000 },
+        "customerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "status": {
           "type": "string",
           "enum": ["New", "Contacted", "Quotation Sent", "Negotiation", "Confirmed", "Completed", "Cancelled"]
@@ -353,6 +369,7 @@
         "quotationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "quoteNumber": { "type": "string", "maxLength": 64 },
         "enquiryId": { "type": "string", "maxLength": 128 },
+        "customerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "companyName": { "type": "string", "maxLength": 160 },
         "customerEmail": { "type": "string", "format": "email", "maxLength": 160 },
@@ -424,7 +441,7 @@
     },
     "/enquiries/{enquiryId}": {
       "schema": { "$ref": "#/entities/BulkEnquiry" },
-      "description": "B2B bulk quotation and contact enquiries creatable by visitors, readable and manageable strictly by admins."
+      "description": "B2B bulk quotation and contact enquiries creatable by visitors; readable by owning signed-in customer (via customerUid) and admins; managed strictly by admins."
     },
     "/campaigns/{campaignId}": {
       "schema": { "$ref": "#/entities/EmailCampaign" },
@@ -436,7 +453,7 @@
     },
     "/quotations/{quotationId}": {
       "schema": { "$ref": "#/entities/Quotation" },
-      "description": "Owner B2B quotations managed strictly by admins."
+      "description": "Owner B2B quotations readable by owning customer (via customerUid or verified email) and managed strictly by admins."
     }
   }
 }

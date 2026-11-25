@@ -12,11 +12,27 @@
 }
 
 @layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     background-color: #ffffff;
     color: #000000;
+  }
+
+  #root {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -73,11 +89,753 @@
   transform-origin: left;
 }
 
+/* ============================================================================
+   CHOUDHARY & SONS — GLOBAL STOREFRONT THEME TOKENS
+   Scoped strictly to customer-facing storefront ([data-cs-storefront="true"]).
+   Theme 1 ("elite-black") is the default and preserves the original design 1:1.
+   ============================================================================ */
+
+[data-cs-storefront="true"] {
+  --cs-page-bg: #FFFFFF;
+  --cs-surface: #FFFFFF;
+  --cs-surface-subtle: #F8F8F8;
+  --cs-text: #000000;
+  --cs-text-muted: #525252;
+  --cs-border: #E5E5E5;
+  --cs-accent: #000000;
+  --cs-accent-hover: #262626;
+  --cs-accent-text: #FFFFFF;
+  --cs-dark-bg: #000000;
+  --cs-dark-surface: #0A0A0A;
+  --cs-dark-text: #FFFFFF;
+  --cs-dark-muted: #D4D4D4;
+  --cs-dark-border: rgba(255, 255, 255, 0.14);
+}
+
+/* ----------------------------------------------------------------------------
+   THEME 2: PURE WHITE — Clean daylight gallery, dark ink, minimal borders
+   ---------------------------------------------------------------------------- */
+[data-cs-storefront="true"][data-theme="pure-white"] {
+  --cs-page-bg: #FFFFFF;
+  --cs-surface: #FFFFFF;
+  --cs-surface-subtle: #FAFAFA;
+  --cs-text: #111111;
+  --cs-text-muted: #5A5A5F;
+  --cs-border: #ECECEC;
+  --cs-accent: #18181B;
+  --cs-accent-hover: #27272A;
+  --cs-accent-text: #FFFFFF;
+  --cs-dark-bg: #FFFFFF;
+  --cs-dark-surface: #F7F7F8;
+  --cs-dark-text: #111111;
+  --cs-dark-muted: #5A5A5F;
+  --cs-dark-border: #E8E8EC;
+
+  background-color: var(--cs-page-bg);
+  color: var(--cs-text);
+}
+
+[data-cs-storefront="true"][data-theme="pure-white"] header {
+  background-color: rgba(255, 255, 255, 0.98);
+  border-bottom-color: #EFEFEF;
+}
+
+/* Convert black editorial bands (hero, industries, footer, B2B card) to crisp white gallery surfaces */
+[data-cs-storefront="true"][data-theme="pure-white"] section.bg-black,
+[data-cs-storefront="true"][data-theme="pure-white"] footer.bg-black,
+[data-cs-storefront="true"][data-theme="pure-white"] div.bg-black,
+[data-cs-storefront="true"][data-theme="pure-white"] .bg-\[\#0A0A0A\],
+[data-cs-storefront="true"][data-theme="pure-white"] .bg-\[\#0D0D0D\],
+[data-cs-storefront="true"][data-theme="pure-white"] .bg-\[\#111111\] {
+  background-color: #FFFFFF;
+  color: #111111;
+  border-color: #EAEAEF;
+}
+
+[data-cs-storefront="true"][data-theme="pure-white"] section.bg-black .bg-atelier-grid-dark,
+[data-cs-storefront="true"][data-theme="pure-white"] .bg-atelier-grid-dark {
+  background-image:
+    linear-gradient(to right, rgba(0, 0, 0, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 0, 0, 0.035) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+[data-cs-storefront="true"][data-theme="pure-white"] section.bg-black .text-white,
+[data-cs-storefront="true"][data-theme="pure-white"] footer.bg-black .text-white,
+[data-cs-storefront="true"][data-theme="pure-white"] div.bg-black .text-white,
+[data-cs-storefront="true"][data-theme="pure-white"] section.bg-black .text-neutral-200,
+[data-cs-storefront="true"][data-theme="pure-white"] footer.bg-black .text-neutral-200,
+[data-cs-storefront="true"][data-theme="pure-white"] section.bg-black .text-neutral-300,
+[data-cs-storefront="true"][data-theme="pure-white"] footer.bg-black .text-neutral-300 {
+  color: #18181B;
+}
+
+[data-cs-storefront="true"][data-theme="pure-white"] section.bg-black .text-neutral-400,
+[data-cs-storefront="true"][data-theme="pure-white"] footer.bg-black .text-neutral-400,
+[data-cs-storefront="true"][data-theme="pure-white"] div.bg-black .text-neutral-400,
+[data-cs-storefront="true"][data-theme="pure-white"] footer.bg-black .text-neutral-500 {
+  color: #5A5A5F;
+}
+
+[data-cs-storefront="true"][data-theme="pure-white"] section.bg-black .border-white\/10,
+[data-cs-storefront="true"][data-theme="pure-white"] section.bg-black .border-white\/15,
+[data-cs-storefront="true"][data-theme="pure-white"] section.bg-black .border-white\/20,
+[data-cs-storefront="true"][data-theme="pure-white"] section.bg-black .border-white\/25,
+[data-cs-storefront="true"][data-theme="pure-white"] section.bg-black .border-white\/35,
+[data-cs-storefront="true"][data-theme="pure-white"] footer.bg-black .border-white\/10,
+[data-cs-storefront="true"][data-theme="pure-white"] footer.bg-black .border-white\/15,
+[data-cs-storefront="true"][data-theme="pure-white"] footer.bg-black .border-white\/25 {
+  border-color: #E4E4E8;
+}
+
+/* Primary buttons on Pure White use crisp minimal charcoal */
+[data-cs-storefront="true"][data-theme="pure-white"] main button.bg-black:not(.flex-col),
+[data-cs-storefront="true"][data-theme="pure-white"] aside button.bg-black,
+[data-cs-storefront="true"][data-theme="pure-white"] [role="dialog"] button.bg-black,
+[data-cs-storefront="true"][data-theme="pure-white"] button.bg-neutral-950 {
+  background-color: #18181B;
+  color: #FFFFFF;
+}
+
+/* Primary white-on-dark buttons inside converted dark bands become sharp charcoal buttons */
+[data-cs-storefront="true"][data-theme="pure-white"] section.bg-black button.bg-white,
+[data-cs-storefront="true"][data-theme="pure-white"] footer.bg-black button.bg-white,
+[data-cs-storefront="true"][data-theme="pure-white"] div.bg-black button.bg-white {
+  background-color: #18181B;
+  color: #FFFFFF;
+}
+[data-cs-storefront="true"][data-theme="pure-white"] section.bg-black button.bg-white:hover,
+[data-cs-storefront="true"][data-theme="pure-white"] footer.bg-black button.bg-white:hover {
+  background-color: #27272A;
+}
+
+/* B2B Category CTA card inside pure white keeps clean light outline surface */
+[data-cs-storefront="true"][data-theme="pure-white"] button.bg-black.flex-col {
+  background-color: #F7F7F9;
+  color: #111111;
+  border-color: #E2E2E7;
+}
+[data-cs-storefront="true"][data-theme="pure-white"] button.bg-black.flex-col .text-neutral-400 {
+  color: #5A5A5F;
+}
+
+/* Footer brand logo stays dark-ink on white Pure White footer */
+[data-cs-storefront="true"][data-theme="pure-white"] footer img {
+  filter: none;
+}
+
+[data-cs-storefront="true"][data-theme="pure-white"] .bg-\[\#F8F8F8\],
+[data-cs-storefront="true"][data-theme="pure-white"] .bg-\[\#FAFAFA\] {
+  background-color: #FAFAFA;
+}
+
+[data-cs-storefront="true"][data-theme="pure-white"] .border-\[\#E5E5E5\],
+[data-cs-storefront="true"][data-theme="pure-white"] .border-\[\#EFEFEF\] {
+  border-color: #EFEFEF;
+}
+
+[data-cs-storefront="true"][data-theme="pure-white"] input,
+[data-cs-storefront="true"][data-theme="pure-white"] select,
+[data-cs-storefront="true"][data-theme="pure-white"] textarea {
+  background-color: #FFFFFF;
+  border-color: #E2E2E6;
+  color: #111111;
+}
+
+[data-cs-storefront="true"][data-theme="pure-white"] input:focus,
+[data-cs-storefront="true"][data-theme="pure-white"] select:focus,
+[data-cs-storefront="true"][data-theme="pure-white"] textarea:focus {
+  border-color: #18181B;
+}
+
+/* ----------------------------------------------------------------------------
+   THEME 3: LUXURY GOLD — Deep obsidian & warm brushed gold executive palette
+   ---------------------------------------------------------------------------- */
+[data-cs-storefront="true"][data-theme="luxury-gold"] {
+  --cs-page-bg: #FAF8F4;
+  --cs-surface: #FFFFFF;
+  --cs-surface-subtle: #F3EEE4;
+  --cs-text: #16130F;
+  --cs-text-muted: #665D4F;
+  --cs-border: #E6DEC8;
+  --cs-accent: #C8A252;
+  --cs-accent-hover: #B08A3A;
+  --cs-accent-text: #0D0C0A;
+  --cs-dark-bg: #0D0C0A;
+  --cs-dark-surface: #171410;
+  --cs-dark-text: #FAF7F0;
+  --cs-dark-muted: #D5CBB8;
+  --cs-dark-border: rgba(200, 162, 82, 0.28);
+
+  background-color: var(--cs-page-bg);
+  color: var(--cs-text);
+}
+
+/* Obsidian Header with Warm Gold Trim */
+[data-cs-storefront="true"][data-theme="luxury-gold"] header {
+  background-color: rgba(13, 12, 10, 0.97);
+  border-bottom-color: rgba(200, 162, 82, 0.35);
+  color: #FAF7F0;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] header [aria-label="CHOUDHARY & SONS"] {
+  color: #F4E7C8;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] header img[alt="CHOUDHARY & SONS"] {
+  filter: brightness(0) invert(1) sepia(0.35) saturate(1.4) hue-rotate(8deg);
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] header > div button {
+  color: #EFE7D6;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] header > div button:hover {
+  background-color: rgba(200, 162, 82, 0.14);
+  color: #E2C275;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] header nav button[data-active="true"] {
+  color: #E2C275;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] header .nav-link-underline::after {
+  background-color: #C8A252;
+}
+
+/* Cart count badge in gold */
+[data-cs-storefront="true"][data-theme="luxury-gold"] header span.bg-black.text-white {
+  background-color: #C8A252;
+  color: #0D0C0A;
+}
+
+/* Keep Account dropdown menu inside header cleanly readable on light ivory surface */
+[data-cs-storefront="true"][data-theme="luxury-gold"] header .shadow-xl {
+  background-color: #FFFFFF;
+  border-color: #E0D4B7;
+  color: #16130F;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] header .shadow-xl button {
+  color: #16130F;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] header .shadow-xl button:hover {
+  background-color: #F7F2E7;
+  color: #0D0C0A;
+}
+
+/* Warm Alabaster Canvas & Subtle Surfaces */
+[data-cs-storefront="true"][data-theme="luxury-gold"] .bg-white {
+  background-color: #FAF8F4;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] article.bg-white,
+[data-cs-storefront="true"][data-theme="luxury-gold"] aside.bg-white,
+[data-cs-storefront="true"][data-theme="luxury-gold"] [role="dialog"] .bg-white {
+  background-color: #FFFFFF;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] .bg-\[\#F8F8F8\],
+[data-cs-storefront="true"][data-theme="luxury-gold"] .bg-\[\#FAFAFA\] {
+  background-color: #F3EEE4;
+}
+
+/* Dark Obsidian Bands with Brushed Gold Borders & Accents */
+[data-cs-storefront="true"][data-theme="luxury-gold"] section.bg-black,
+[data-cs-storefront="true"][data-theme="luxury-gold"] footer.bg-black,
+[data-cs-storefront="true"][data-theme="luxury-gold"] div.bg-black,
+[data-cs-storefront="true"][data-theme="luxury-gold"] button.bg-black.flex-col {
+  background-color: #0D0C0A;
+  color: #FAF7F0;
+  border-color: rgba(200, 162, 82, 0.3);
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] .bg-\[\#0A0A0A\],
+[data-cs-storefront="true"][data-theme="luxury-gold"] .bg-\[\#0D0D0D\],
+[data-cs-storefront="true"][data-theme="luxury-gold"] .bg-\[\#111111\] {
+  background-color: #16130F;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] .bg-atelier-grid-dark {
+  background-image:
+    linear-gradient(to right, rgba(200, 162, 82, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(200, 162, 82, 0.08) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+/* Gold Hero & Footer Primary CTAs */
+[data-cs-storefront="true"][data-theme="luxury-gold"] section.bg-black button.bg-white,
+[data-cs-storefront="true"][data-theme="luxury-gold"] footer.bg-black button.bg-white {
+  background-color: #C8A252;
+  color: #0D0C0A;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] section.bg-black button.bg-white:hover,
+[data-cs-storefront="true"][data-theme="luxury-gold"] footer.bg-black button.bg-white:hover {
+  background-color: #D8B465;
+}
+
+/* Gold Kicker Labels on Dark Bands */
+[data-cs-storefront="true"][data-theme="luxury-gold"] section.bg-black p.font-mono,
+[data-cs-storefront="true"][data-theme="luxury-gold"] footer.bg-black h3.font-mono {
+  color: #D4AF60;
+}
+
+/* Primary Buttons on Light Pages: Deep Obsidian with Gold Accent Hover */
+[data-cs-storefront="true"][data-theme="luxury-gold"] main button.bg-black:not(.flex-col),
+[data-cs-storefront="true"][data-theme="luxury-gold"] aside button.bg-black,
+[data-cs-storefront="true"][data-theme="luxury-gold"] [role="dialog"] button.bg-black,
+[data-cs-storefront="true"][data-theme="luxury-gold"] button.bg-neutral-950 {
+  background-color: #16130F;
+  color: #FAF7F0;
+  border-color: #C8A252;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] main button.bg-black:not(.flex-col):hover,
+[data-cs-storefront="true"][data-theme="luxury-gold"] aside button.bg-black:hover,
+[data-cs-storefront="true"][data-theme="luxury-gold"] [role="dialog"] button.bg-black:hover,
+[data-cs-storefront="true"][data-theme="luxury-gold"] button.bg-neutral-950:hover {
+  background-color: #C8A252;
+  color: #0D0C0A;
+}
+
+/* Warm Stone-Gold Typography & Hairlines */
+[data-cs-storefront="true"][data-theme="luxury-gold"] .text-black,
+[data-cs-storefront="true"][data-theme="luxury-gold"] .text-neutral-950 {
+  color: #16130F;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] .text-neutral-600,
+[data-cs-storefront="true"][data-theme="luxury-gold"] .text-neutral-500 {
+  color: #665D4F;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] section.bg-black .text-neutral-400,
+[data-cs-storefront="true"][data-theme="luxury-gold"] footer.bg-black .text-neutral-400 {
+  color: #C9BFA9;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] .border-\[\#E5E5E5\],
+[data-cs-storefront="true"][data-theme="luxury-gold"] .border-\[\#EFEFEF\],
+[data-cs-storefront="true"][data-theme="luxury-gold"] .border-\[\#DCDCDC\],
+[data-cs-storefront="true"][data-theme="luxury-gold"] .border-\[\#D4D4D4\] {
+  border-color: #E4DBC4;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] .border-black {
+  border-color: #B8924A;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] input,
+[data-cs-storefront="true"][data-theme="luxury-gold"] select,
+[data-cs-storefront="true"][data-theme="luxury-gold"] textarea {
+  background-color: #FFFFFF;
+  border-color: #DDD3B9;
+  color: #16130F;
+}
+
+[data-cs-storefront="true"][data-theme="luxury-gold"] input:focus,
+[data-cs-storefront="true"][data-theme="luxury-gold"] select:focus,
+[data-cs-storefront="true"][data-theme="luxury-gold"] textarea:focus {
+  border-color: #B8924A;
+  outline-color: #C8A252;
+}
+
+/* ----------------------------------------------------------------------------
+   THEME 4: CORPORATE BLUE — Authoritative executive navy & crisp white palette
+   ---------------------------------------------------------------------------- */
+[data-cs-storefront="true"][data-theme="corporate-blue"] {
+  --cs-page-bg: #F8FAFC;
+  --cs-surface: #FFFFFF;
+  --cs-surface-subtle: #F1F5F9;
+  --cs-text: #0F172A;
+  --cs-text-muted: #475569;
+  --cs-border: #DCE5F0;
+  --cs-accent: #1D4ED8;
+  --cs-accent-hover: #1E40AF;
+  --cs-accent-text: #FFFFFF;
+  --cs-dark-bg: #0B1F3A;
+  --cs-dark-surface: #102A4C;
+  --cs-dark-text: #FFFFFF;
+  --cs-dark-muted: #CBD5E1;
+  --cs-dark-border: rgba(148, 163, 184, 0.25);
+
+  background-color: var(--cs-page-bg);
+  color: var(--cs-text);
+}
+
+/* Crisp White Corporate Header with Deep Navy Ink & Royal Blue Active Accents */
+[data-cs-storefront="true"][data-theme="corporate-blue"] header {
+  background-color: rgba(255, 255, 255, 0.97);
+  border-bottom-color: #DCE5F0;
+  color: #0B1F3A;
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] header [aria-label="CHOUDHARY & SONS"] {
+  color: #0B1F3A;
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] header nav button[data-active="true"] {
+  color: #1D4ED8;
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] header .nav-link-underline::after {
+  background-color: #1D4ED8;
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] header span.bg-black.text-white {
+  background-color: #1D4ED8;
+  color: #FFFFFF;
+}
+
+/* Cool White Canvas & Slate-Blue Surfaces */
+[data-cs-storefront="true"][data-theme="corporate-blue"] .bg-white {
+  background-color: #FFFFFF;
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] .bg-\[\#F8F8F8\],
+[data-cs-storefront="true"][data-theme="corporate-blue"] .bg-\[\#FAFAFA\] {
+  background-color: #F1F5F9;
+}
+
+/* Deep Executive Navy Hero, Industries, Footer & B2B Card */
+[data-cs-storefront="true"][data-theme="corporate-blue"] section.bg-black,
+[data-cs-storefront="true"][data-theme="corporate-blue"] footer.bg-black,
+[data-cs-storefront="true"][data-theme="corporate-blue"] div.bg-black,
+[data-cs-storefront="true"][data-theme="corporate-blue"] button.bg-black.flex-col {
+  background-color: #0B1F3A;
+  color: #FFFFFF;
+  border-color: rgba(148, 163, 184, 0.25);
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] .bg-\[\#0A0A0A\],
+[data-cs-storefront="true"][data-theme="corporate-blue"] .bg-\[\#0D0D0D\],
+[data-cs-storefront="true"][data-theme="corporate-blue"] .bg-\[\#111111\] {
+  background-color: #102A4C;
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] .bg-atelier-grid-dark {
+  background-image:
+    linear-gradient(to right, rgba(147, 197, 253, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(147, 197, 253, 0.08) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] section.bg-black p.font-mono,
+[data-cs-storefront="true"][data-theme="corporate-blue"] footer.bg-black h3.font-mono {
+  color: #93C5FD;
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] section.bg-black .text-neutral-300,
+[data-cs-storefront="true"][data-theme="corporate-blue"] section.bg-black .text-neutral-400,
+[data-cs-storefront="true"][data-theme="corporate-blue"] footer.bg-black .text-neutral-400 {
+  color: #CBD5E1;
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] section.bg-black button.bg-white,
+[data-cs-storefront="true"][data-theme="corporate-blue"] footer.bg-black button.bg-white {
+  background-color: #FFFFFF;
+  color: #0B1F3A;
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] section.bg-black button.bg-white:hover,
+[data-cs-storefront="true"][data-theme="corporate-blue"] footer.bg-black button.bg-white:hover {
+  background-color: #E0ECFF;
+}
+
+/* Primary Action Buttons: Executive Navy -> Corporate Royal Blue on Hover */
+[data-cs-storefront="true"][data-theme="corporate-blue"] main button.bg-black:not(.flex-col),
+[data-cs-storefront="true"][data-theme="corporate-blue"] aside button.bg-black,
+[data-cs-storefront="true"][data-theme="corporate-blue"] [role="dialog"] button.bg-black,
+[data-cs-storefront="true"][data-theme="corporate-blue"] button.bg-neutral-950 {
+  background-color: #0F2D52;
+  color: #FFFFFF;
+  border-color: #0F2D52;
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] main button.bg-black:not(.flex-col):hover,
+[data-cs-storefront="true"][data-theme="corporate-blue"] aside button.bg-black:hover,
+[data-cs-storefront="true"][data-theme="corporate-blue"] [role="dialog"] button.bg-black:hover,
+[data-cs-storefront="true"][data-theme="corporate-blue"] button.bg-neutral-950:hover {
+  background-color: #1D4ED8;
+  border-color: #1D4ED8;
+}
+
+/* Corporate Typography & Hairlines */
+[data-cs-storefront="true"][data-theme="corporate-blue"] .text-black,
+[data-cs-storefront="true"][data-theme="corporate-blue"] .text-neutral-950 {
+  color: #0F172A;
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] .text-neutral-600,
+[data-cs-storefront="true"][data-theme="corporate-blue"] .text-neutral-500 {
+  color: #475569;
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] .border-\[\#E5E5E5\],
+[data-cs-storefront="true"][data-theme="corporate-blue"] .border-\[\#EFEFEF\],
+[data-cs-storefront="true"][data-theme="corporate-blue"] .border-\[\#DCDCDC\],
+[data-cs-storefront="true"][data-theme="corporate-blue"] .border-\[\#D4D4D4\] {
+  border-color: #DCE5F0;
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] .border-black {
+  border-color: #0F2D52;
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] input,
+[data-cs-storefront="true"][data-theme="corporate-blue"] select,
+[data-cs-storefront="true"][data-theme="corporate-blue"] textarea {
+  background-color: #FFFFFF;
+  border-color: #CBD5E1;
+  color: #0F172A;
+}
+
+[data-cs-storefront="true"][data-theme="corporate-blue"] input:focus,
+[data-cs-storefront="true"][data-theme="corporate-blue"] select:focus,
+[data-cs-storefront="true"][data-theme="corporate-blue"] textarea:focus {
+  border-color: #1D4ED8;
+  outline-color: #1D4ED8;
+}
+
+/* Protect product photography & colour swatch dots across ALL themes */
+[data-cs-storefront="true"] .cs-product-media img,
+[data-cs-storefront="true"] .cs-gallery-stage img {
+  filter: none;
+}
+
+/* ============================================================================
+   CHOUDHARY & SONS — FIVE GLOBAL ANIMATION PRESETS
+   Lightweight GPU-accelerated CSS transitions & keyframes.
+   ============================================================================ */
+
+@keyframes csElegantFadeIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes csStaggerEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes csLuxuryEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes csSmoothSlideIn {
+  from {
+    opacity: 0;
+    transform: translate3d(-16px, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Preset 1: ELEGANT FADE */
+[data-cs-storefront="true"][data-animation="elegant-fade"] .cs-page-transition {
+  animation: csElegantFadeIn 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-cs-storefront="true"][data-animation="elegant-fade"] [data-cs-reveal="true"] {
+  opacity: 0;
+  transform: translate3d(0, 14px, 0);
+  transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-cs-storefront="true"][data-animation="elegant-fade"] [data-cs-reveal="true"][data-cs-visible="true"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+[data-cs-storefront="true"][data-animation="elegant-fade"] .cs-gallery-track {
+  transition-duration: 420ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-cs-storefront="true"][data-animation="elegant-fade"] button,
+[data-cs-storefront="true"][data-animation="elegant-fade"] a {
+  transition-duration: 240ms;
+}
+
+/* Preset 2: STAGGERED REVEAL */
+[data-cs-storefront="true"][data-animation="staggered-reveal"] .cs-page-transition {
+  animation: csStaggerEnter 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-cs-storefront="true"][data-animation="staggered-reveal"] [data-cs-reveal="true"] {
+  opacity: 0;
+  transform: translate3d(0, 16px, 0);
+  transition: opacity 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 460ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: calc(var(--cs-stagger-index, 0) * 45ms);
+}
+
+[data-cs-storefront="true"][data-animation="staggered-reveal"] [data-cs-reveal="true"][data-cs-visible="true"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+[data-cs-storefront="true"][data-animation="staggered-reveal"] .cs-preview-stagger {
+  animation: csStaggerEnter 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--cs-stagger-index, 0) * 65ms);
+}
+
+/* Preset 3: LUXURY MOTION */
+[data-cs-storefront="true"][data-animation="luxury-motion"] .cs-page-transition {
+  animation: csLuxuryEnter 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+[data-cs-storefront="true"][data-animation="luxury-motion"] [data-cs-reveal="true"] {
+  opacity: 0;
+  transform: translate3d(0, 12px, 0) scale(0.985);
+  transition: opacity 640ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 640ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-cs-storefront="true"][data-animation="luxury-motion"] [data-cs-reveal="true"][data-cs-visible="true"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+[data-cs-storefront="true"][data-animation="luxury-motion"] .cs-product-card {
+  transition: transform 380ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 380ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-cs-storefront="true"][data-animation="luxury-motion"] .cs-product-card:hover {
+  transform: translate3d(0, -5px, 0);
+  box-shadow: 0 18px 34px -22px rgba(0, 0, 0, 0.28);
+}
+
+[data-cs-storefront="true"][data-animation="luxury-motion"] .cs-product-media {
+  transition: transform 680ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-cs-storefront="true"][data-animation="luxury-motion"] .cs-product-card:hover .cs-product-media {
+  transform: scale(1.06);
+}
+
+[data-cs-storefront="true"][data-animation="luxury-motion"] .cs-gallery-track {
+  transition-duration: 580ms;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Preset 4: SMOOTH SLIDE */
+[data-cs-storefront="true"][data-animation="smooth-slide"] .cs-page-transition {
+  animation: csSmoothSlideIn 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-cs-storefront="true"][data-animation="smooth-slide"] [data-cs-reveal="true"] {
+  opacity: 0;
+  transform: translate3d(-16px, 4px, 0);
+  transition: opacity 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-cs-storefront="true"][data-animation="smooth-slide"] [data-cs-reveal="true"][data-cs-visible="true"] {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+[data-cs-storefront="true"][data-animation="smooth-slide"] .cs-gallery-track {
+  transition-duration: 380ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Preset 5: MINIMAL MOTION — Instant render, subtle micro-hover transitions only */
+[data-cs-storefront="true"][data-animation="minimal-motion"] [data-cs-reveal="true"] {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+
+[data-cs-storefront="true"][data-animation="minimal-motion"] .cs-page-transition {
+  animation: none;
+}
+
+[data-cs-storefront="true"][data-animation="minimal-motion"] button,
+[data-cs-storefront="true"][data-animation="minimal-motion"] a {
+  transition-duration: 160ms;
+}
+
+/* Studio Live Preview card replay keyframes */
+[data-cs-storefront="true"][data-animation="elegant-fade"] .cs-preview-animate {
+  animation: csElegantFadeIn 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+[data-cs-storefront="true"][data-animation="staggered-reveal"] .cs-preview-animate {
+  animation: csStaggerEnter 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--cs-stagger-index, 0) * 75ms);
+}
+[data-cs-storefront="true"][data-animation="luxury-motion"] .cs-preview-animate {
+  animation: csLuxuryEnter 640ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+[data-cs-storefront="true"][data-animation="smooth-slide"] .cs-preview-animate {
+  animation: csSmoothSlideIn 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--cs-stagger-index, 0) * 40ms);
+}
+[data-cs-storefront="true"][data-animation="minimal-motion"] .cs-preview-animate {
+  animation: none;
+}
+
+@keyframes csLoaderSlide {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  50% {
+    transform: translate3d(100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(210%, 0, 0);
+  }
+}
+
+.cs-loader-bar {
+  animation: csLoaderSlide 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+.cs-scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.cs-scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  [data-cs-storefront="true"] [data-cs-reveal="true"] {
+    opacity: 1 !important;
+    transform: none !important;
   }
 }

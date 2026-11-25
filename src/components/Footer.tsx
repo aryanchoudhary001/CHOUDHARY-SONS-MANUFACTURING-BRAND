@@ -23,7 +23,7 @@ export const Footer: React.FC<FooterProps> = ({
       title: 'Privacy & Marketing Consent Policy',
       body:
         brandSettings.privacyPolicy ||
-        'Choudhary & Sons collects customer contact and order information strictly to fulfil orders, prepare institutional quotations, and—only where explicitly opted in—send product launches and promotional emails. Customers may update preferences or unsubscribe with one click at any time without logging in.',
+        'CHOUDHARY & SONS collects customer contact and order information strictly to fulfil orders, prepare institutional quotations, and—only where explicitly opted in—send product launches and promotional emails. Customers may update preferences or unsubscribe with one click at any time without logging in.',
     },
     shipping: {
       title: 'Production & Dispatch Policy',
@@ -54,7 +54,7 @@ export const Footer: React.FC<FooterProps> = ({
             </button>
             <p className="text-sm text-neutral-400 leading-relaxed max-w-sm">
               {brandSettings.brandTagline ||
-                'Fashion-grade uniform manufacturing crafted for corporate, industrial, technical, hospitality, and healthcare teams. Built for fit consistency and repeat-batch precision.'}
+                'Your Trusted Uniform Manufacturer — tailored formal, corporate, industrial, technical, hospitality, and healthcare uniforms crafted for fit consistency and repeat-batch precision.'}
             </p>
             {brandSettings.footerNote && (
               <p className="text-xs text-neutral-400 leading-relaxed max-w-sm">
@@ -144,7 +144,7 @@ export const Footer: React.FC<FooterProps> = ({
                   onClick={() => onNavigate('about')}
                   className="hover:text-white transition-colors cursor-pointer"
                 >
-                  About Choudhary &amp; Sons
+                  About CHOUDHARY &amp; SONS
                 </button>
               </li>
               <li>
@@ -199,7 +199,7 @@ export const Footer: React.FC<FooterProps> = ({
 
         {/* Bottom Copyright Row */}
         <div className="pt-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-neutral-500">
-          <p>&copy; {new Date().getFullYear()} Choudhary &amp; Sons. All rights reserved.</p>
+          <p>&copy; {new Date().getFullYear()} CHOUDHARY &amp; SONS. All rights reserved.</p>
           <div className="flex flex-wrap items-center gap-6">
             <button
               type="button"

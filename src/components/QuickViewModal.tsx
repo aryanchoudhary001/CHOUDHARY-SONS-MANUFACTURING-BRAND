@@ -145,7 +145,7 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({
                 <span className="font-medium text-black">Size</span>
                 <span className="text-neutral-500 font-mono">Selected: {selectedSize}</span>
               </div>
-              <div className="grid grid-cols-7 gap-1.5">
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
                 {product.sizes.map((size) => (
                   <button
                     key={size}
@@ -166,8 +166,8 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({
 
           {/* Quantity & Actions */}
           <div className="mt-7 pt-5 border-t border-[#ECECEC] space-y-3">
-            <div className="flex items-center gap-3">
-              <div className="flex items-center border border-[#D4D4D4] h-11">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <div className="flex items-center justify-between sm:justify-start border border-[#D4D4D4] h-11 shrink-0">
                 <button
                   type="button"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
@@ -190,7 +190,7 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({
               <button
                 type="button"
                 onClick={handleAdd}
-                className="flex-1 h-11 bg-black text-white text-xs font-semibold uppercase tracking-[0.12em] hover:bg-neutral-800 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="flex-1 h-11 px-4 bg-black text-white text-xs font-semibold uppercase tracking-[0.12em] hover:bg-neutral-800 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 {added ? (
                   <>

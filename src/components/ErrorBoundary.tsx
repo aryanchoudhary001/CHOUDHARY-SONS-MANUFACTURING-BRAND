@@ -42,7 +42,7 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
         <div className="min-h-screen bg-white text-black flex items-center justify-center p-6">
           <div className="max-w-lg w-full border border-black p-8 space-y-4">
             <p className="text-xs font-mono uppercase tracking-[0.16em] text-neutral-500">
-              Choudhary &amp; Sons · Application Recovery
+              CHOUDHARY &amp; SONS · Application Recovery
             </p>
             <h1 className="font-display text-2xl font-semibold">
               Something interrupted this request

@@ -1,9 +1,18 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
+import { BrandLoader } from './components/BrandLoader';
 import { CartDrawer } from './components/CartDrawer';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { QuickViewModal } from './components/QuickViewModal';
+import {
+  getAnimationPresetById,
+  getThemePresetById,
+} from './config/themeAndAnimation';
+import {
+  ThemeAnimationProvider,
+  useThemeAnimation,
+} from './context/ThemeAnimationContext';
 import {
   INITIAL_BANNERS,
   INITIAL_BRAND_SETTINGS,
@@ -24,8 +33,10 @@ import {
   subscribeAllOrdersAdmin,
   subscribeAllProductsAdmin,
   subscribeAllQuotationsAdmin,
+  subscribeCustomerEnquiries,
   subscribeCustomerOrders,
   subscribeCustomerProfile,
+  subscribeCustomerQuotations,
   subscribePublicBanners,
   subscribePublicCategories,
   subscribePublicProducts,
@@ -47,6 +58,7 @@ import { ProductDetailPage } from './pages/ProductDetailPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { UnsubscribePage } from './pages/UnsubscribePage';
 import {
+  AdminTab,
   AdminUserRecord,
   BrandSettings,
   CartItem,
@@ -155,6 +167,8 @@ export default function App() {
   const [publicCategories, setPublicCategories] = useState<Category[]>(INITIAL_CATEGORIES);
   const [publicBanners, setPublicBanners] = useState<HeroBanner[]>(INITIAL_BANNERS);
   const [brandSettings, setBrandSettings] = useState<BrandSettings>(INITIAL_BRAND_SETTINGS);
+  const [hasSiteContentSnapshot, setHasSiteContentSnapshot] = useState(false);
+  const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('overview');
 
   // Admin-only live Firestore state (100% real Firestore documents, zero hardcoded stats)
   const [adminProducts, setAdminProducts] = useState<Product[]>([]);
@@ -168,9 +182,11 @@ export default function App() {
   const [adminQuotations, setAdminQuotations] = useState<Quotation[]>([]);
   const [adminRegistry, setAdminRegistry] = useState<AdminUserRecord[]>([]);
 
-  // Signed-in Customer live Firestore profile & orders + local guest wishlist fallback
+  // Signed-in Customer live Firestore profile, orders, enquiries & quotations + local guest wishlist fallback
   const [customerProfile, setCustomerProfile] = useState<CustomerProfile | null>(null);
   const [customerOrders, setCustomerOrders] = useState<Order[]>([]);
+  const [customerEnquiries, setCustomerEnquiries] = useState<Enquiry[]>([]);
+  const [customerQuotations, setCustomerQuotations] = useState<Quotation[]>([]);
   const [guestWishlist, setGuestWishlist] = useState<string[]>([]);
 
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -178,35 +194,35 @@ export default function App() {
   // Dynamic SEO page titles & meta descriptions per route
   useEffect(() => {
     const metaDesc = document.querySelector('meta[name="description"]');
-    let title = 'Choudhary & Sons — Premium Uniform Manufacturing & Institutional Apparel';
+    let title = 'CHOUDHARY & SONS | Your Trusted Uniform Manufacturer';
     let desc =
-      'Fashion-grade formal, corporate, industrial, technician, hospitality, healthcare, and bespoke institutional uniform manufacturing by Choudhary & Sons.';
+      'CHOUDHARY & SONS — Your Trusted Uniform Manufacturer. Tailored formal, corporate, industrial, technician, hospitality, healthcare, and bespoke institutional uniforms.';
 
     if (route === 'product-detail' && activeProduct) {
-      title = `${activeProduct.name} | Choudhary & Sons`;
+      title = `${activeProduct.name} | CHOUDHARY & SONS`;
       desc = `${activeProduct.name} (${activeProduct.fabric}, ${activeProduct.gsm}) — ${activeProduct.description.slice(0, 140)}`;
     } else if (route === 'products') {
-      title = 'Uniform Catalogue & Collections | Choudhary & Sons';
+      title = 'Uniform Catalogue & Collections | CHOUDHARY & SONS';
     } else if (route === 'categories') {
-      title = 'Uniform Categories | Choudhary & Sons';
+      title = 'Uniform Categories | CHOUDHARY & SONS';
     } else if (route === 'industries') {
-      title = 'Industries We Serve | Choudhary & Sons';
+      title = 'Industries We Serve | CHOUDHARY & SONS';
     } else if (route === 'bulk-orders') {
-      title = 'B2B Bulk Uniform Orders & Quotations | Choudhary & Sons';
+      title = 'B2B Bulk Uniform Orders & Quotations | CHOUDHARY & SONS';
     } else if (route === 'about') {
-      title = 'About Choudhary & Sons | Uniform Manufacturing Heritage';
+      title = 'About CHOUDHARY & SONS | Your Trusted Uniform Manufacturer';
     } else if (route === 'contact') {
-      title = 'Contact Choudhary & Sons | Factory & Institutional Enquiries';
+      title = 'Contact CHOUDHARY & SONS | Factory & Institutional Enquiries';
     } else if (route === 'login') {
-      title = 'Customer Sign In | Choudhary & Sons';
+      title = 'Customer Sign In | CHOUDHARY & SONS';
     } else if (route === 'register') {
-      title = 'Create Customer Account | Choudhary & Sons';
+      title = 'Create Customer Account | CHOUDHARY & SONS';
     } else if (route === 'account' || route === 'email-preferences') {
-      title = 'My Account & Email Preferences | Choudhary & Sons';
+      title = 'My Account & Email Preferences | CHOUDHARY & SONS';
     } else if (route === 'unsubscribe') {
-      title = 'Unsubscribe from Marketing Emails | Choudhary & Sons';
+      title = 'Unsubscribe from Marketing Emails | CHOUDHARY & SONS';
     } else if (route === 'admin' || route === 'admin-login') {
-      title = 'Owner Admin Portal | Choudhary & Sons';
+      title = 'Owner Admin Dashboard | CHOUDHARY & SONS';
     }
 
     document.title = title;
@@ -238,6 +254,8 @@ export default function App() {
         setUnauthorizedReason(null);
         setCustomerProfile(null);
         setCustomerOrders([]);
+        setCustomerEnquiries([]);
+        setCustomerQuotations([]);
         setAuthReady(true);
         return;
       }
@@ -249,18 +267,29 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  // Signed-in Customer real-time Firestore profile & order history
+  // Signed-in Customer real-time Firestore profile, order history, enquiries & quotations
   useEffect(() => {
     if (!currentUser) {
       setCustomerProfile(null);
       setCustomerOrders([]);
+      setCustomerEnquiries([]);
+      setCustomerQuotations([]);
       return;
     }
     const unsubProfile = subscribeCustomerProfile(currentUser.uid, setCustomerProfile);
     const unsubOrders = subscribeCustomerOrders(currentUser.uid, setCustomerOrders);
+    const unsubEnquiries = subscribeCustomerEnquiries(currentUser.uid, setCustomerEnquiries);
+    const unsubQuotations = subscribeCustomerQuotations(
+      currentUser.uid,
+      currentUser.email,
+      Boolean(currentUser.emailVerified),
+      setCustomerQuotations
+    );
     return () => {
       unsubProfile();
       unsubOrders();
+      unsubEnquiries();
+      unsubQuotations();
     };
   }, [currentUser]);
 
@@ -283,6 +312,7 @@ export default function App() {
     });
     const unsubContent = subscribePublicSiteContent((partial) => {
       setBrandSettings((prev) => ({ ...prev, ...partial }));
+      setHasSiteContentSnapshot(true);
     });
 
     return () => {
@@ -496,6 +526,8 @@ export default function App() {
     setIsAdminVerified(false);
     setCustomerProfile(null);
     setCustomerOrders([]);
+    setCustomerEnquiries([]);
+    setCustomerQuotations([]);
     if (route === 'admin') {
       navigate('admin-login');
     } else if (route === 'account' || route === 'email-preferences') {
@@ -503,19 +535,26 @@ export default function App() {
     }
   };
 
+  const handleQuickAddProduct = (product: Product) => {
+    const defaultColor: ProductColor = product.colors[0] || {
+      name: 'Obsidian Black',
+      hex: '#141414',
+    };
+    const defaultSize = product.sizes[0] || 'M';
+    handleAddToCart(product, defaultColor, defaultSize, 1);
+    setCartOpen(true);
+  };
+
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   // Loading gate while verifying Firebase Auth state for protected /admin route
   if ((route === 'admin' || route === 'admin-login') && !authReady) {
     return (
-      <div className="min-h-screen bg-[#0D0D0D] text-white flex items-center justify-center p-6">
-        <div className="text-center space-y-3">
-          <div className="w-7 h-7 border-2 border-white/25 border-t-white rounded-full animate-spin mx-auto" />
-          <p className="text-xs font-mono uppercase tracking-[0.16em] text-neutral-400">
-            Verifying Administrator Session
-          </p>
-        </div>
-      </div>
+      <BrandLoader
+        fullScreen
+        dark
+        label="Verifying Administrator Session"
+      />
     );
   }
 
@@ -535,214 +574,343 @@ export default function App() {
     );
   }
 
-  // Strictly protected Owner-Only /admin route
-  if (route === 'admin') {
-    if (!isAdminVerified || !currentUser) {
-      return (
-        <AdminLoginPage
-          brandSettings={brandSettings}
-          unauthorizedReason={
-            unauthorizedReason ||
-            'Administrator sign-in is required to access the Choudhary & Sons dashboard.'
-          }
-          onLoginSuccess={() => {
-            setIsAdminVerified(true);
-            setUnauthorizedReason(null);
-            navigate('admin');
-          }}
-          onReturnStorefront={() => navigate('home')}
-        />
-      );
-    }
-
-    return (
-      <AdminDashboard
-        adminEmail={currentUser.email || 'Verified Admin'}
-        products={adminProducts}
-        categories={adminCategories}
-        orders={adminOrders}
-        banners={adminBanners}
-        enquiries={adminEnquiries}
-        customers={adminCustomers}
-        campaigns={adminCampaigns}
-        unsubscribeEvents={adminUnsubscribeEvents}
-        quotations={adminQuotations}
-        admins={adminRegistry}
-        brandSettings={brandSettings}
-        onExitAdmin={() => navigate('home')}
-        onLogout={handleSignOut}
-      />
-    );
-  }
+  const pageTransitionKey =
+    route === 'product-detail' && activeProduct ? `${route}-${activeProduct.id}` : route;
 
   return (
-    <div className="min-h-screen flex flex-col bg-white text-black">
-      <Header
-        currentRoute={route}
-        onNavigate={(r) => {
-          if (r === 'products') setSelectedCategory('all');
-          navigate(r);
-        }}
-        onSelectProduct={handleSelectProduct}
-        onOpenCart={() => setCartOpen(true)}
-        cartCount={cartCount}
-        products={publicProducts}
-        brandSettings={brandSettings}
-        signedInEmail={currentUser?.email || null}
-        isAdminVerified={isAdminVerified}
-        onSignOut={handleSignOut}
-      />
-
-      <main className="flex-1">
-        {route === 'home' && (
-          <HomePage
-            banners={publicBanners}
-            categories={publicCategories}
-            products={publicProducts}
+    <ThemeAnimationProvider
+      firestoreTheme={brandSettings.themePreset}
+      firestoreAnimation={brandSettings.animationPreset}
+      hasFirestoreSnapshot={hasSiteContentSnapshot}
+      routeKey={pageTransitionKey}
+    >
+      {route === 'admin' ? (
+        !isAdminVerified || !currentUser ? (
+          <AdminLoginPage
             brandSettings={brandSettings}
-            wishlistIds={activeWishlistIds}
-            onToggleWishlist={handleToggleWishlist}
-            onNavigate={navigate}
-            onSelectCategory={handleSelectCategory}
-            onSelectProduct={handleSelectProduct}
-            onQuickView={setQuickViewProduct}
-            onAddToCart={handleAddToCart}
+            unauthorizedReason={
+              unauthorizedReason ||
+              'Administrator sign-in is required to access the CHOUDHARY & SONS dashboard.'
+            }
+            onLoginSuccess={() => {
+              setIsAdminVerified(true);
+              setUnauthorizedReason(null);
+              navigate('admin');
+            }}
+            onReturnStorefront={() => navigate('home')}
           />
-        )}
-
-        {route === 'products' && (
-          <ProductsPage
-            products={publicProducts}
-            categories={publicCategories}
-            initialCategory={selectedCategory}
-            wishlistIds={activeWishlistIds}
-            onToggleWishlist={handleToggleWishlist}
-            onChangeCategory={setSelectedCategory}
-            onSelectProduct={handleSelectProduct}
-            onQuickView={setQuickViewProduct}
-            onAddToCart={handleAddToCart}
-          />
-        )}
-
-        {route === 'product-detail' && activeProduct && (
-          <ProductDetailPage
-            product={publicProducts.find((p) => p.id === activeProduct.id) || activeProduct}
-            allProducts={publicProducts}
-            wishlistIds={activeWishlistIds}
-            onToggleWishlist={handleToggleWishlist}
-            onBack={() => navigate('products')}
-            onSelectProduct={handleSelectProduct}
-            onQuickView={setQuickViewProduct}
-            onAddToCart={handleAddToCart}
-            onRequestBulkForProduct={handleRequestBulkForProduct}
-            onNavigate={navigate}
-          />
-        )}
-
-        {route === 'categories' && (
-          <CategoriesPage
-            categories={publicCategories}
-            products={publicProducts}
-            onSelectCategory={handleSelectCategory}
-            onNavigate={navigate}
-          />
-        )}
-
-        {route === 'industries' && (
-          <IndustriesPage
-            onSelectCategory={handleSelectCategory}
-            onNavigate={navigate}
-          />
-        )}
-
-        {route === 'bulk-orders' && (
-          <BulkOrdersPage
-            categories={publicCategories}
-            prefillProduct={bulkPrefillProduct}
-            onSubmitEnquiry={handleSubmitEnquiry}
-            onNavigate={navigate}
-          />
-        )}
-
-        {route === 'about' && (
-          <AboutPage brandSettings={brandSettings} onNavigate={navigate} />
-        )}
-
-        {route === 'contact' && (
-          <ContactPage
+        ) : (
+          <AdminDashboard
+            adminEmail={currentUser.email || 'Verified Admin'}
+            products={adminProducts}
+            categories={adminCategories}
+            orders={adminOrders}
+            banners={adminBanners}
+            enquiries={adminEnquiries}
+            customers={adminCustomers}
+            campaigns={adminCampaigns}
+            unsubscribeEvents={adminUnsubscribeEvents}
+            quotations={adminQuotations}
+            admins={adminRegistry}
             brandSettings={brandSettings}
-            onSubmitEnquiry={handleSubmitEnquiry}
-            onNavigate={navigate}
+            initialTab={adminInitialTab}
+            onExitAdmin={() => navigate('home')}
+            onLogout={handleSignOut}
           />
-        )}
+        )
+      ) : (
+        <StorefrontShell
+          route={route}
+          pageTransitionKey={pageTransitionKey}
+          isAdminVerified={isAdminVerified}
+          onBackToStudio={() => {
+            setAdminInitialTab('theme-studio');
+            navigate('admin');
+          }}
+          header={
+            <Header
+              currentRoute={route}
+              onNavigate={(r) => {
+                if (r === 'products') setSelectedCategory('all');
+                if (r === 'admin') setAdminInitialTab('overview');
+                navigate(r);
+              }}
+              onSelectProduct={handleSelectProduct}
+              onSelectCategory={(slug) => handleSelectCategory(slug as CategorySlug)}
+              onOpenCart={() => setCartOpen(true)}
+              cartCount={cartCount}
+              wishlistCount={activeWishlistIds.length}
+              products={publicProducts}
+              categories={publicCategories}
+              brandSettings={brandSettings}
+              customerUser={
+                currentUser
+                  ? {
+                      displayName: customerProfile?.name || currentUser.displayName,
+                      email: currentUser.email,
+                      phoneNumber: customerProfile?.phone || currentUser.phoneNumber,
+                    }
+                  : null
+              }
+              isAdmin={isAdminVerified}
+            />
+          }
+          footer={
+            <Footer
+              categories={publicCategories}
+              brandSettings={brandSettings}
+              onNavigate={(r) => {
+                if (r === 'products') setSelectedCategory('all');
+                if (r === 'admin') setAdminInitialTab('overview');
+                navigate(r);
+              }}
+              onSelectCategory={handleSelectCategory}
+            />
+          }
+          overlays={
+            <>
+              <QuickViewModal
+                product={quickViewProduct}
+                onClose={() => setQuickViewProduct(null)}
+                onAddToCart={(product, color, size, qty) => {
+                  handleAddToCart(product, color, size, qty);
+                  setCartOpen(true);
+                }}
+                onViewFullProduct={handleSelectProduct}
+              />
 
-        {(route === 'login' || route === 'register') && (
-          <CustomerAuthPages
-            mode={route}
-            onNavigate={navigate}
-            onSuccessRedirect={() => navigate('account')}
-          />
-        )}
+              <CartDrawer
+                isOpen={cartOpen}
+                items={cart}
+                signedInUser={
+                  currentUser && currentUser.email
+                    ? {
+                        uid: currentUser.uid,
+                        email: currentUser.email,
+                        displayName: customerProfile?.name || currentUser.displayName || '',
+                      }
+                    : null
+                }
+                savedAddresses={customerProfile?.addresses || []}
+                onClose={() => setCartOpen(false)}
+                onUpdateQuantity={handleUpdateCartQuantity}
+                onRemoveItem={handleRemoveCartItem}
+                onClearCart={() => setCart([])}
+                onNavigate={navigate}
+                onSubmitOrder={handleSubmitOrder}
+              />
+            </>
+          }
+        >
+          {route === 'home' && (
+            <HomePage
+              banners={publicBanners}
+              categories={publicCategories}
+              products={publicProducts}
+              brandSettings={brandSettings}
+              wishlistIds={activeWishlistIds}
+              onToggleWishlist={handleToggleWishlist}
+              onNavigate={navigate}
+              onSelectCategory={(slug) => handleSelectCategory(slug as CategorySlug)}
+              onSelectProduct={handleSelectProduct}
+              onQuickView={setQuickViewProduct}
+              onQuickAdd={handleQuickAddProduct}
+            />
+          )}
 
-        {(route === 'account' || route === 'email-preferences') && (
-          <CustomerAccountPage
-            firebaseUser={currentUser}
-            customerProfile={customerProfile}
-            orders={customerOrders}
-            products={publicProducts}
-            brandSettings={brandSettings}
-            initialTab={route === 'email-preferences' ? 'email-preferences' : 'profile'}
-            onNavigate={navigate}
-            onSelectProduct={handleSelectProduct}
-            onToggleWishlist={handleToggleWishlist}
-          />
-        )}
+          {route === 'products' && (
+            <ProductsPage
+              products={publicProducts}
+              categories={publicCategories}
+              initialCategory={selectedCategory}
+              wishlistIds={activeWishlistIds}
+              onToggleWishlist={handleToggleWishlist}
+              onChangeCategory={setSelectedCategory}
+              onSelectProduct={handleSelectProduct}
+              onQuickView={setQuickViewProduct}
+              onAddToCart={handleAddToCart}
+            />
+          )}
 
-        {route === 'unsubscribe' && (
-          <UnsubscribePage firebaseUser={currentUser} onNavigate={navigate} />
-        )}
+          {route === 'product-detail' && activeProduct && (
+            <ProductDetailPage
+              product={publicProducts.find((p) => p.id === activeProduct.id) || activeProduct}
+              allProducts={publicProducts}
+              wishlistIds={activeWishlistIds}
+              onToggleWishlist={handleToggleWishlist}
+              onBack={() => navigate('products')}
+              onSelectProduct={handleSelectProduct}
+              onQuickView={setQuickViewProduct}
+              onAddToCart={handleAddToCart}
+              onRequestBulkForProduct={handleRequestBulkForProduct}
+              onNavigate={navigate}
+            />
+          )}
+
+          {route === 'categories' && (
+            <CategoriesPage
+              categories={publicCategories}
+              products={publicProducts}
+              onSelectCategory={handleSelectCategory}
+              onNavigate={navigate}
+            />
+          )}
+
+          {route === 'industries' && (
+            <IndustriesPage
+              onSelectCategory={handleSelectCategory}
+              onNavigate={navigate}
+            />
+          )}
+
+          {route === 'bulk-orders' && (
+            <BulkOrdersPage
+              categories={publicCategories}
+              prefillProduct={bulkPrefillProduct}
+              onSubmitEnquiry={handleSubmitEnquiry}
+              onNavigate={navigate}
+            />
+          )}
+
+          {route === 'about' && (
+            <AboutPage brandSettings={brandSettings} onNavigate={navigate} />
+          )}
+
+          {route === 'contact' && (
+            <ContactPage
+              brandSettings={brandSettings}
+              onSubmitEnquiry={handleSubmitEnquiry}
+              onNavigate={navigate}
+            />
+          )}
+
+          {(route === 'login' || route === 'register') && (
+            <CustomerAuthPages
+              mode={route}
+              brandSettings={brandSettings}
+              onNavigate={navigate}
+              onAuthSuccess={() => navigate('account')}
+            />
+          )}
+
+          {(route === 'account' || route === 'email-preferences') && (
+            <CustomerAccountPage
+              user={currentUser}
+              profile={customerProfile}
+              orders={customerOrders}
+              enquiries={customerEnquiries}
+              quotations={customerQuotations}
+              products={publicProducts}
+              brandSettings={brandSettings}
+              initialTab={route === 'email-preferences' ? 'email-preferences' : 'profile'}
+              onNavigate={navigate}
+              onSelectProduct={handleSelectProduct}
+              onQuickAdd={handleQuickAddProduct}
+              onSignOut={handleSignOut}
+            />
+          )}
+
+          {route === 'unsubscribe' && (
+            <UnsubscribePage firebaseUser={currentUser} onNavigate={navigate} />
+          )}
+        </StorefrontShell>
+      )}
+    </ThemeAnimationProvider>
+  );
+}
+
+interface StorefrontShellProps {
+  route: PageRoute;
+  pageTransitionKey: string;
+  isAdminVerified: boolean;
+  onBackToStudio: () => void;
+  header: React.ReactNode;
+  footer: React.ReactNode;
+  overlays: React.ReactNode;
+  children: React.ReactNode;
+}
+
+function StorefrontShell({
+  pageTransitionKey,
+  isAdminVerified,
+  onBackToStudio,
+  header,
+  footer,
+  overlays,
+  children,
+}: StorefrontShellProps) {
+  const {
+    activeTheme,
+    activeAnimation,
+    isPreviewing,
+    savingAppearance,
+    applyAndSave,
+    clearPreview,
+  } = useThemeAnimation();
+
+  const themeMeta = getThemePresetById(activeTheme);
+  const animMeta = getAnimationPresetById(activeAnimation);
+
+  return (
+    <div
+      data-cs-storefront="true"
+      data-cs-main-shell="true"
+      data-theme={activeTheme}
+      data-animation={activeAnimation}
+      className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-white text-black"
+    >
+      {header}
+
+      <main className="flex-1 w-full min-w-0">
+        <div key={pageTransitionKey} className="cs-page-transition w-full min-w-0">
+          {children}
+        </div>
       </main>
 
-      <Footer
-        categories={publicCategories}
-        brandSettings={brandSettings}
-        onNavigate={(r) => {
-          if (r === 'products') setSelectedCategory('all');
-          navigate(r);
-        }}
-        onSelectCategory={handleSelectCategory}
-      />
+      {footer}
+      {overlays}
 
-      <QuickViewModal
-        product={quickViewProduct}
-        onClose={() => setQuickViewProduct(null)}
-        onAddToCart={(product, color, size, qty) => {
-          handleAddToCart(product, color, size, qty);
-          setCartOpen(true);
-        }}
-        onViewFullProduct={handleSelectProduct}
-      />
-
-      <CartDrawer
-        isOpen={cartOpen}
-        items={cart}
-        signedInUser={
-          currentUser && currentUser.email
-            ? {
-                uid: currentUser.uid,
-                email: currentUser.email,
-                displayName: customerProfile?.name || currentUser.displayName || '',
-              }
-            : null
-        }
-        savedAddresses={customerProfile?.addresses || []}
-        onClose={() => setCartOpen(false)}
-        onUpdateQuantity={handleUpdateCartQuantity}
-        onRemoveItem={handleRemoveCartItem}
-        onClearCart={() => setCart([])}
-        onNavigate={navigate}
-        onSubmitOrder={handleSubmitOrder}
-      />
+      {/* Non-intrusive Admin Preview Control Bar (visible ONLY to signed-in Admin during unsaved preview) */}
+      {isAdminVerified && isPreviewing && (
+        <div
+          role="region"
+          aria-label="Theme preview controls"
+          className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[65] w-[calc(100%-1.5rem)] max-w-2xl bg-[#0D0D0D] text-white border border-white/20 px-4 py-3 shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="min-w-0">
+            <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-400">
+              Admin Preview Mode (Not Live Yet)
+            </p>
+            <p className="text-xs font-medium text-white truncate">
+              {themeMeta.name} &middot; {animMeta.name}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={savingAppearance}
+              onClick={() => void applyAndSave(activeTheme, activeAnimation)}
+              className="px-3.5 py-1.5 bg-white text-black text-[11px] font-semibold uppercase tracking-[0.1em] hover:bg-neutral-200 disabled:opacity-50 cursor-pointer"
+            >
+              {savingAppearance ? 'Applying...' : 'Apply Live'}
+            </button>
+            <button
+              type="button"
+              onClick={onBackToStudio}
+              className="px-3 py-1.5 border border-white/30 text-white text-[11px] font-medium hover:bg-white/10 cursor-pointer"
+            >
+              Back to Studio
+            </button>
+            <button
+              type="button"
+              onClick={clearPreview}
+              className="px-3 py-1.5 text-neutral-300 hover:text-white text-[11px] cursor-pointer"
+            >
+              Exit Preview
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

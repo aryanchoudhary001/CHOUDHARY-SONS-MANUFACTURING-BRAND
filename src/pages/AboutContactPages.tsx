@@ -14,7 +14,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ brandSettings, onNavigate 
       <section className="bg-[#F8F8F8] border-b border-[#E5E5E5]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
           <p className="text-xs font-mono uppercase tracking-[0.16em] text-neutral-500">
-            About Choudhary &amp; Sons
+            About CHOUDHARY &amp; SONS
           </p>
           <h1 className="mt-3 font-display text-3xl sm:text-5xl font-semibold tracking-[-0.02em] text-black text-balance max-w-3xl">
             {brandSettings.aboutTitle}
@@ -32,7 +32,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ brandSettings, onNavigate 
             colorHex="#141414"
             accentHex="#2C2C2C"
             viewMode="detail"
-            alt="Choudhary & Sons textile construction detail"
+            alt="CHOUDHARY & SONS textile construction detail"
           />
         </div>
 
@@ -162,7 +162,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
       <section className="bg-[#F8F8F8] border-b border-[#E5E5E5]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
           <p className="text-xs font-mono uppercase tracking-[0.16em] text-neutral-500">
-            Contact Choudhary &amp; Sons
+            Contact CHOUDHARY &amp; SONS
           </p>
           <h1 className="mt-2 font-display text-3xl sm:text-5xl font-semibold tracking-[-0.02em] text-black">
             Start a Conversation
@@ -242,7 +242,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                 Message Logged
               </h2>
               <p className="mt-2 text-sm text-neutral-600 leading-relaxed">
-                Your enquiry has been securely saved and routed to the Choudhary &amp; Sons team for review.
+                Your enquiry has been securely saved and routed to the CHOUDHARY &amp; SONS team for review.
               </p>
               <button
                 type="button"

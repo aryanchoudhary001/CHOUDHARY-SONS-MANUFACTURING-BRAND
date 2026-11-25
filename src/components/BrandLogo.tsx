@@ -13,22 +13,23 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   size = 'md',
   className = '',
 }) => {
-  const imgHeight = size === 'sm' ? 'h-7' : size === 'lg' ? 'h-10' : 'h-8';
+  const imgHeight =
+    size === 'sm' ? 'h-6 sm:h-7' : size === 'lg' ? 'h-8 sm:h-10' : 'h-6 sm:h-8';
   const textSize =
     size === 'sm'
-      ? 'text-[15px] tracking-[0.22em]'
+      ? 'text-[11px] tracking-[0.14em] sm:text-[14px] sm:tracking-[0.26em]'
       : size === 'lg'
-        ? 'text-[22px] tracking-[0.26em]'
-        : 'text-[17px] tracking-[0.24em]';
+        ? 'text-[16px] tracking-[0.2em] sm:text-[21px] sm:tracking-[0.32em]'
+        : 'text-[10.5px] tracking-[0.12em] min-[375px]:text-[12px] min-[375px]:tracking-[0.16em] sm:text-[16px] sm:tracking-[0.28em]';
 
   if (logoDataUrl) {
     return (
-      <span className={`inline-flex items-center shrink-0 ${className}`}>
+      <span className={`inline-flex items-center min-w-0 max-w-full ${className}`}>
         <img
           src={logoDataUrl}
-          alt="Choudhary & Sons"
+          alt="CHOUDHARY & SONS"
           referrerPolicy="no-referrer"
-          className={`${imgHeight} w-auto max-w-[190px] object-contain ${
+          className={`${imgHeight} w-auto max-w-[125px] min-[375px]:max-w-[155px] sm:max-w-[190px] object-contain ${
             variant === 'light' ? 'brightness-0 invert' : ''
           }`}
         />
@@ -38,7 +39,8 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
 
   return (
     <span
-      className={`inline-flex items-center font-display font-semibold uppercase whitespace-nowrap shrink-0 select-none ${textSize} ${
+      aria-label="CHOUDHARY & SONS"
+      className={`inline-flex items-center font-display font-semibold uppercase whitespace-nowrap select-none leading-none ${textSize} ${
         variant === 'light' ? 'text-white' : 'text-black'
       } ${className}`}
     >

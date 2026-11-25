@@ -54,6 +54,7 @@ export const QuotationsPanel: React.FC<QuotationsPanelProps> = ({
     () => `CS-Q-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`
   );
   const [enquiryId, setEnquiryId] = useState('');
+  const [customerUid, setCustomerUid] = useState<string | null>(null);
   const [customerName, setCustomerName] = useState('');
   const [companyName, setCompanyName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
@@ -92,6 +93,7 @@ export const QuotationsPanel: React.FC<QuotationsPanelProps> = ({
     setEditingId(null);
     setQuoteNumber(`CS-Q-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`);
     setEnquiryId('');
+    setCustomerUid(null);
     setCustomerName('');
     setCompanyName('');
     setCustomerEmail('');
@@ -114,6 +116,7 @@ export const QuotationsPanel: React.FC<QuotationsPanelProps> = ({
     setEnquiryId(enqId);
     const enq = enquiries.find((e) => e.id === enqId);
     if (!enq) return;
+    setCustomerUid(enq.customerUid || null);
     setCustomerName(enq.contactPerson || enq.contactName || '');
     setCompanyName(enq.companyName || '');
     setCustomerEmail(enq.email || '');
@@ -133,6 +136,7 @@ export const QuotationsPanel: React.FC<QuotationsPanelProps> = ({
     setEditingId(q.quotationId);
     setQuoteNumber(q.quoteNumber);
     setEnquiryId(q.enquiryId || '');
+    setCustomerUid(q.customerUid || null);
     setCustomerName(q.customerName);
     setCompanyName(q.companyName);
     setCustomerEmail(q.customerEmail);
@@ -173,6 +177,7 @@ export const QuotationsPanel: React.FC<QuotationsPanelProps> = ({
           quotationId: editingId || undefined,
           quoteNumber,
           enquiryId: enquiryId || undefined,
+          customerUid: customerUid || null,
           customerName,
           companyName,
           customerEmail,
@@ -252,8 +257,8 @@ export const QuotationsPanel: React.FC<QuotationsPanelProps> = ({
 <body>
   <div class="hdr">
     <div>
-      <div style="font-size:20px;font-weight:700;letter-spacing:0.18em;">CHOUDHARY &amp; SONS</div>
-      <div style="font-size:11px;color:#525252;margin-top:4px;">${escapeHtml(brandSettings.brandTagline || 'Uniform Manufacturing & Institutional Apparel')}</div>
+      <div style="font-size:20px;font-weight:700;letter-spacing:0.24em;">CHOUDHARY &amp; SONS</div>
+      <div style="font-size:11px;color:#525252;margin-top:4px;">${escapeHtml(brandSettings.brandTagline || 'Your Trusted Uniform Manufacturer')}</div>
       ${brandSettings.officeAddress ? `<div style="font-size:11px;color:#525252;margin-top:4px;">${escapeHtml(brandSettings.officeAddress)}</div>` : ''}
       ${brandSettings.contactEmail || brandSettings.contactPhone ? `<div style="font-size:11px;color:#525252;">${escapeHtml(brandSettings.contactEmail)} ${escapeHtml(brandSettings.contactPhone)}</div>` : ''}
     </div>

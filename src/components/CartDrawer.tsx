@@ -220,7 +220,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   Order Request Summary
                 </h3>
                 <p className="mt-1 text-xs text-neutral-500 leading-relaxed">
-                  Orders are saved directly to Choudhary &amp; Sons with Pending status. Payment confirmation is coordinated after specification review.
+                  Orders are saved directly to CHOUDHARY &amp; SONS with Pending status. Payment confirmation is coordinated after specification review.
                 </p>
               </div>
 

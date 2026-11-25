@@ -130,7 +130,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
             Administrator Sign In
           </h1>
           <p className="mt-2 text-xs text-neutral-600 leading-relaxed">
-            Protected console for managing Choudhary &amp; Sons products, categories, orders, enquiries, and storefront content. Public registration is disabled.
+            Protected console for managing CHOUDHARY &amp; SONS products, categories, orders, enquiries, and storefront content. Public registration is disabled.
           </p>
 
           {errorMsg && (

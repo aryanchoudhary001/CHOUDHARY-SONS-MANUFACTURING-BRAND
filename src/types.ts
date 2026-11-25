@@ -159,6 +159,8 @@ export interface Enquiry {
   timeline: string;
   notes: string;
   message: string;
+  internalNotes?: string;
+  customerUid?: string;
   status: EnquiryStatus;
   createdAt: string;
   updatedAt?: string;
@@ -263,6 +265,7 @@ export interface Quotation {
   quotationId: string;
   quoteNumber: string;
   enquiryId?: string;
+  customerUid?: string;
   customerName: string;
   companyName: string;
   customerEmail: string;
@@ -309,6 +312,19 @@ export interface Testimonial {
   programScale: string;
 }
 
+export type ThemePresetId =
+  | 'elite-black'
+  | 'pure-white'
+  | 'luxury-gold'
+  | 'corporate-blue';
+
+export type AnimationPresetId =
+  | 'elegant-fade'
+  | 'staggered-reveal'
+  | 'luxury-motion'
+  | 'smooth-slide'
+  | 'minimal-motion';
+
 export interface BrandSettings {
   logoDataUrl: string | null;
   logoPublicId?: string | null;
@@ -329,6 +345,8 @@ export interface BrandSettings {
   returnsPolicy?: string;
   defaultTaxLabel?: string;
   defaultTaxPercent?: number;
+  themePreset?: ThemePresetId;
+  animationPreset?: AnimationPresetId;
 }
 
 export type PageRoute =
@@ -359,5 +377,6 @@ export type AdminTab =
   | 'campaigns'
   | 'banners'
   | 'branding'
+  | 'theme-studio'
   | 'content'
   | 'settings';

@@ -1,12 +1,16 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
   Database,
   Edit3,
+  Eye,
   FileCheck,
   FileText,
   GripVertical,
@@ -16,8 +20,10 @@ import {
   LogOut,
   Mail,
   Menu,
+  MessageCircle,
   Package,
   Palette,
+  Phone,
   Plus,
   RefreshCw,
   Search,
@@ -29,13 +35,16 @@ import {
   Trash2,
   Upload,
   Users,
+  Wand2,
   X,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { GarmentVisual } from '../components/GarmentVisual';
+import { QuickViewModal } from '../components/QuickViewModal';
 import { CustomersMarketingPanel } from '../components/admin/CustomersMarketingPanel';
 import { EmailMarketingPanel } from '../components/admin/EmailMarketingPanel';
 import { QuotationsPanel } from '../components/admin/QuotationsPanel';
+import { ThemeAnimationStudioPanel } from '../components/admin/ThemeAnimationStudioPanel';
 import { formatINR } from '../data/mockData';
 import {
   checkCloudinaryStatus,
@@ -63,6 +72,7 @@ import {
   saveSiteContentDoc,
   seedInitialCatalogToFirestore,
   slugify,
+  updateEnquiryNotesInFirestore,
   updateEnquiryStatusInFirestore,
   updateOrderInFirestore,
 } from '../lib/firestoreService';
@@ -100,6 +110,7 @@ interface AdminDashboardProps {
   unsubscribeEvents: UnsubscribeEvent[];
   quotations: Quotation[];
   brandSettings: BrandSettings;
+  initialTab?: AdminTab;
   onExitAdmin: () => void;
   onLogout: () => Promise<void>;
 }
@@ -119,6 +130,7 @@ const SIDEBAR_ITEMS: {
   { id: 'campaigns', label: 'Email Marketing', icon: Send },
   { id: 'banners', label: 'Homepage Banners', icon: ImageIcon },
   { id: 'branding', label: 'Logo & Branding', icon: Palette },
+  { id: 'theme-studio', label: 'Theme & Animation Studio', icon: Wand2 },
   { id: 'content', label: 'Website Content', icon: FileText },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
@@ -221,20 +233,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   unsubscribeEvents,
   quotations,
   brandSettings,
+  initialTab = 'overview',
   onExitAdmin,
   onLogout,
 }) => {
-  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
   const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
 
   // Filters & search
   const [productSearch, setProductSearch] = useState('');
+  const [productStatusFilter, setProductStatusFilter] = useState<'All' | 'Published' | 'Draft'>('All');
+  const [productCategoryFilter, setProductCategoryFilter] = useState<string>('All');
+  const [previewProduct, setPreviewProduct] = useState<Product | null>(null);
   const [orderFilter, setOrderFilter] = useState<'All' | OrderStatus>('All');
   const [enquiryFilter, setEnquiryFilter] = useState<'All' | EnquiryStatus>('All');
   const [enquirySearch, setEnquirySearch] = useState('');
   const [selectedEnquiry, setSelectedEnquiry] = useState<Enquiry | null>(null);
+  const [enquiryNoteDraft, setEnquiryNoteDraft] = useState('');
+  const [savingEnquiryNote, setSavingEnquiryNote] = useState(false);
+
+  useEffect(() => {
+    setEnquiryNoteDraft(selectedEnquiry?.internalNotes || '');
+  }, [selectedEnquiry?.id, selectedEnquiry?.internalNotes]);
 
   // Product editor modal + horizontal gallery & upload state
   const [productModal, setProductModal] = useState<ProductFormState | null>(null);
@@ -325,6 +347,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const pendingOrdersCount = orders.filter((o) => o.status === 'Pending').length;
   const newEnquiriesCount = enquiries.filter((e) => e.status === 'New').length;
   const publishedProductsCount = products.filter((p) => p.published).length;
+  const draftProductsCount = products.filter((p) => !p.published).length;
+  const pendingQuotationsCount = quotations.filter(
+    (q) => q.status === 'Draft' || q.status === 'Sent' || q.status === 'Revised'
+  ).length;
   const subscribedCustomersCount = customers.filter(
     (c) => Boolean(c.marketingConsent) && !Boolean(c.unsubscribeStatus)
   ).length;
@@ -333,6 +359,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     .reduce((sum, o) => sum + o.totalAmount, 0);
 
   const filteredProducts = products.filter((p) => {
+    if (productStatusFilter === 'Published' && !p.published) return false;
+    if (productStatusFilter === 'Draft' && p.published) return false;
+    if (productCategoryFilter !== 'All' && p.categorySlug !== productCategoryFilter) return false;
     const q = productSearch.trim().toLowerCase();
     if (!q) return true;
     return (
@@ -354,10 +383,104 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       e.companyName.toLowerCase().includes(q) ||
       e.contactPerson.toLowerCase().includes(q) ||
       e.email.toLowerCase().includes(q) ||
+      e.phone.toLowerCase().includes(q) ||
       e.productRequirement.toLowerCase().includes(q) ||
       e.id.toLowerCase().includes(q)
     );
   });
+
+  const handleDuplicateProduct = async (prod: Product) => {
+    setBusyAction(`dup-${prod.id}`);
+    try {
+      const suffix = String(Date.now()).slice(-4);
+      const basePrice = prod.compareAtPrice ?? prod.price;
+      await saveProductToFirestore(
+        {
+          name: `${prod.name} (Copy)`,
+          slug: slugify(`${prod.slug || prod.name}-${suffix}`),
+          sku: `${prod.sku}-C${suffix.slice(-2)}`,
+          description: prod.description,
+          categoryId: prod.categoryId,
+          categorySlug: prod.categorySlug,
+          categoryName: prod.categoryName,
+          price: basePrice,
+          salePrice: prod.salePrice ?? null,
+          moq: prod.moq,
+          images: prod.images || [],
+          imagePublicIds: prod.imagePublicIds || [],
+          imageAngles: prod.imageAngles || [],
+          sizes: prod.sizes || ['S', 'M', 'L', 'XL'],
+          colours: prod.colors || [{ name: 'Jet Black', hex: '#141414' }],
+          fabric: prod.fabric,
+          gsm: prod.gsm,
+          fit: prod.fit,
+          features: prod.features || [],
+          careInstructions: prod.careInstructions || [],
+          silhouette: prod.silhouette,
+          stock: prod.stock,
+          featured: false,
+          published: false,
+          tag: prod.tag || '',
+        },
+        true
+      );
+      notify(`Duplicated "${prod.name}" as a Draft product.`);
+    } catch {
+      notify('Unable to duplicate product right now.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleMoveCategoryOrder = async (index: number, direction: -1 | 1) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= categories.length) return;
+    const current = categories[index];
+    const swap = categories[targetIdx];
+    const currentOrder = current.sortOrder;
+    const swapOrder = swap.sortOrder === currentOrder ? currentOrder + direction : swap.sortOrder;
+    try {
+      await Promise.all([
+        saveCategoryToFirestore({ ...current, sortOrder: Math.max(0, swapOrder) }, false),
+        saveCategoryToFirestore({ ...swap, sortOrder: Math.max(0, currentOrder) }, false),
+      ]);
+      notify(`Reordered "${current.name}".`);
+    } catch {
+      notify('Unable to update category order.');
+    }
+  };
+
+  const handleMoveBannerOrder = async (index: number, direction: -1 | 1) => {
+    const targetIdx = index + direction;
+    if (targetIdx < 0 || targetIdx >= banners.length) return;
+    const current = banners[index];
+    const swap = banners[targetIdx];
+    const currentOrder = current.sortOrder;
+    const swapOrder = swap.sortOrder === currentOrder ? currentOrder + direction : swap.sortOrder;
+    try {
+      await Promise.all([
+        saveBannerToFirestore({ ...current, sortOrder: Math.max(0, swapOrder) }, false),
+        saveBannerToFirestore({ ...swap, sortOrder: Math.max(0, currentOrder) }, false),
+      ]);
+      notify(`Reordered campaign banner "${current.headline}".`);
+    } catch {
+      notify('Unable to update banner order.');
+    }
+  };
+
+  const handleSaveEnquiryNote = async () => {
+    if (!selectedEnquiry) return;
+    setSavingEnquiryNote(true);
+    try {
+      await updateEnquiryNotesInFirestore(selectedEnquiry.id, enquiryNoteDraft);
+      setSelectedEnquiry({ ...selectedEnquiry, internalNotes: enquiryNoteDraft.trim() });
+      notify(`Saved internal notes for ${selectedEnquiry.id}.`);
+    } catch {
+      notify('Unable to save enquiry notes.');
+    } finally {
+      setSavingEnquiryNote(false);
+    }
+  };
 
   const openAddProductModal = () => {
     const defaultCat = categories[0];
@@ -880,7 +1003,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     SIDEBAR_ITEMS.find((s) => s.id === activeTab)?.label || 'Dashboard';
 
   return (
-    <div className="min-h-screen bg-[#F5F5F5] text-black flex">
+    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#F5F5F5] text-black flex">
       {/* Dark Monochrome Admin Sidebar */}
       <aside className="hidden lg:flex w-64 bg-[#0A0A0A] text-white flex-col justify-between shrink-0 border-r border-white/10">
         <div>
@@ -889,7 +1012,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
           <div className="px-3.5 py-5">
             <p className="px-3 mb-2 text-[10px] font-mono uppercase tracking-[0.16em] text-neutral-500">
-              Owner Admin Console
+              CHOUDHARY &amp; SONS · Admin
             </p>
             <nav className="space-y-0.5">
               {SIDEBAR_ITEMS.map((item) => {
@@ -1022,29 +1145,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 bg-white border-b border-[#E5E5E5] px-4 sm:px-8 flex items-center justify-between gap-4 shrink-0">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="h-14 sm:h-16 bg-white border-b border-[#E5E5E5] px-3 sm:px-8 flex items-center justify-between gap-2 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpenMobile(true)}
               aria-label="Open admin menu"
-              className="lg:hidden w-9 h-9 inline-flex items-center justify-center border border-[#E5E5E5]"
+              className="lg:hidden w-9 h-9 shrink-0 inline-flex items-center justify-center border border-[#E5E5E5]"
             >
               <Menu className="w-4 h-4" />
             </button>
-            <div className="flex items-center gap-2 text-xs text-neutral-500 truncate">
-              <span className="font-mono uppercase tracking-[0.12em]">/admin</span>
-              <span aria-hidden="true">/</span>
-              <span className="font-semibold text-black">{currentTabLabel}</span>
+            <div className="flex items-center gap-2 text-xs text-neutral-500 min-w-0 truncate">
+              <span className="hidden sm:inline font-mono uppercase tracking-[0.12em]">/admin</span>
+              <span className="hidden sm:inline" aria-hidden="true">/</span>
+              <span className="font-semibold text-black truncate">{currentTabLabel}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {activeTab === 'products' && (
               <button
                 type="button"
                 onClick={openAddProductModal}
-                className="px-4 py-2 bg-black text-white text-xs font-medium hover:bg-neutral-800 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                className="px-2.5 sm:px-4 py-2 bg-black text-white text-[11px] sm:text-xs font-medium hover:bg-neutral-800 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Product</span>
@@ -1069,7 +1192,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     sortOrder: categories.length + 1,
                   })
                 }
-                className="px-4 py-2 bg-black text-white text-xs font-medium hover:bg-neutral-800 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                className="px-2.5 sm:px-4 py-2 bg-black text-white text-[11px] sm:text-xs font-medium hover:bg-neutral-800 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Category</span>
@@ -1081,7 +1204,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onClick={() =>
                   setBannerModal({
                     isNew: true,
-                    kicker: 'Choudhary & Sons Campaign',
+                    kicker: 'CHOUDHARY & SONS Campaign',
                     headline: '',
                     subheadline: '',
                     primaryCtaLabel: 'Explore Collection',
@@ -1095,7 +1218,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     sortOrder: banners.length + 1,
                   })
                 }
-                className="px-4 py-2 bg-black text-white text-xs font-medium hover:bg-neutral-800 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                className="px-2.5 sm:px-4 py-2 bg-black text-white text-[11px] sm:text-xs font-medium hover:bg-neutral-800 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Banner</span>
@@ -1104,9 +1227,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <button
               type="button"
               onClick={onExitAdmin}
-              className="px-4 py-2 border border-black/20 text-xs font-medium text-black hover:border-black whitespace-nowrap cursor-pointer"
+              className="px-2.5 sm:px-4 py-2 border border-black/20 text-[11px] sm:text-xs font-medium text-black hover:border-black whitespace-nowrap cursor-pointer"
             >
-              View Storefront
+              <span className="hidden sm:inline">View </span>Storefront
             </button>
           </div>
         </header>
@@ -1116,7 +1239,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           <div
             role="status"
             aria-live="polite"
-            className="fixed bottom-5 right-5 z-[70] max-w-md bg-black text-white px-5 py-3 text-xs flex items-start justify-between gap-3 shadow-2xl border border-white/15"
+            className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 z-[70] sm:max-w-md bg-black text-white px-4 sm:px-5 py-3 text-xs flex items-start justify-between gap-3 shadow-2xl border border-white/15"
           >
             <span className="flex items-start gap-2 leading-relaxed">
               <Check className="w-3.5 h-3.5 mt-0.5 shrink-0" />
@@ -1133,17 +1256,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         )}
 
-        <main className="flex-1 p-4 sm:p-8 max-w-[1400px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-8 max-w-[1400px] w-full min-w-0 mx-auto">
           {/* 1. DASHBOARD OVERVIEW (Real Firestore Statistics) */}
           {activeTab === 'overview' && (
             <div className="space-y-8">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h1 className="font-display text-2xl font-semibold text-black">
-                    Dashboard Overview
+                <div className="min-w-0">
+                  <h1 className="font-display text-xl sm:text-2xl font-semibold text-black">
+                    CHOUDHARY &amp; SONS — Admin Dashboard
                   </h1>
-                  <p className="mt-1 text-xs text-neutral-500">
-                    Live metrics synced directly from Cloud Firestore ({firebaseProjectInfo.projectId}).
+                  <p className="mt-1 text-xs text-neutral-500 break-words">
+                    Your Trusted Uniform Manufacturer · Live metrics synced directly from Cloud Firestore ({firebaseProjectInfo.projectId}).
                   </p>
                 </div>
 
@@ -1152,9 +1275,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     type="button"
                     disabled={busyAction === 'seed-db'}
                     onClick={() => void handleSeedDatabase()}
-                    className="px-5 py-2.5 bg-black text-white text-xs font-semibold uppercase tracking-[0.1em] hover:bg-neutral-800 inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                    className="w-full sm:w-auto px-5 py-2.5 bg-black text-white text-xs font-semibold uppercase tracking-[0.1em] hover:bg-neutral-800 inline-flex items-center justify-center gap-2 cursor-pointer whitespace-normal sm:whitespace-nowrap text-left sm:text-center"
                   >
-                    <Database className="w-4 h-4" />
+                    <Database className="w-4 h-4 shrink-0" />
                     <span>
                       {busyAction === 'seed-db'
                         ? 'Seeding Firestore...'
@@ -1164,49 +1287,60 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 )}
               </div>
 
-              {/* Live Firestore KPIs (zero fabricated figures) */}
+              {/* Live Firestore KPIs (100% real database counts, zero fabricated figures) */}
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
                 {[
                   {
                     label: 'Total Products',
                     value: String(products.length),
-                    meta: `${publishedProductsCount} published live`,
+                    meta: `${categories.filter((c) => c.visible).length} active categories`,
+                    tab: 'products' as AdminTab,
                   },
                   {
-                    label: 'Total Orders',
-                    value: String(orders.length),
-                    meta: `Paid: ${formatINR(verifiedPaidSales, brandSettings.currencySymbol)}`,
+                    label: 'Published Live',
+                    value: String(publishedProductsCount),
+                    meta: 'Visible on storefront',
+                    tab: 'products' as AdminTab,
                   },
                   {
-                    label: 'Pending Orders',
-                    value: String(pendingOrdersCount),
-                    meta: 'Awaiting production',
-                  },
-                  {
-                    label: 'Customers',
-                    value: String(customers.length),
-                    meta: `${subscribedCustomersCount} opted-in subscribers`,
+                    label: 'Draft Products',
+                    value: String(draftProductsCount),
+                    meta: 'Hidden from public',
+                    tab: 'products' as AdminTab,
                   },
                   {
                     label: 'New Enquiries',
                     value: String(newEnquiriesCount),
                     meta: `${enquiries.length} total enquiries`,
+                    tab: 'enquiries' as AdminTab,
                   },
                   {
-                    label: 'Quotations',
-                    value: String(quotations.length),
-                    meta: `${campaigns.length} email campaigns`,
+                    label: 'Pending Quotes',
+                    value: String(pendingQuotationsCount),
+                    meta: `${quotations.length} total quotations`,
+                    tab: 'quotations' as AdminTab,
+                  },
+                  {
+                    label: 'Total Orders',
+                    value: String(orders.length),
+                    meta: `Paid: ${formatINR(verifiedPaidSales, brandSettings.currencySymbol)} · ${customers.length} clients (${subscribedCustomersCount} opted-in)`,
+                    tab: 'orders' as AdminTab,
                   },
                 ].map((kpi) => (
-                  <div key={kpi.label} className="bg-white border border-[#E5E5E5] p-5">
-                    <p className="text-[11px] font-mono uppercase tracking-[0.1em] text-neutral-500">
+                  <button
+                    key={kpi.label}
+                    type="button"
+                    onClick={() => setActiveTab(kpi.tab)}
+                    className="bg-white border border-[#E5E5E5] hover:border-black transition-colors p-5 text-left cursor-pointer group"
+                  >
+                    <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-500 group-hover:text-black">
                       {kpi.label}
                     </p>
-                    <p className="mt-2 font-display text-2xl font-semibold text-black font-mono tabular-nums">
+                    <p className="mt-2.5 font-display text-2xl sm:text-3xl font-semibold text-black font-mono tabular-nums">
                       {kpi.value}
                     </p>
-                    <p className="mt-1.5 text-xs text-neutral-500 truncate">{kpi.meta}</p>
-                  </div>
+                    <p className="mt-1.5 text-[11px] text-neutral-500 truncate">{kpi.meta}</p>
+                  </button>
                 ))}
               </div>
 
@@ -1317,7 +1451,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     Published products appear immediately on the public storefront. Draft products stay visible only here.
                   </p>
                 </div>
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
                   {products.length === 0 && (
                     <button
                       type="button"
@@ -1327,7 +1461,36 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       Seed 14 Sample Products
                     </button>
                   )}
-                  <div className="relative w-full sm:w-64">
+                  <div className="flex items-center border border-[#DCDCDC] bg-white p-0.5">
+                    {(['All', 'Published', 'Draft'] as const).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setProductStatusFilter(st)}
+                        className={`px-2.5 py-1.5 text-[11px] font-mono uppercase tracking-[0.08em] cursor-pointer ${
+                          productStatusFilter === st
+                            ? 'bg-black text-white'
+                            : 'text-neutral-600 hover:text-black'
+                        }`}
+                      >
+                        {st}
+                      </button>
+                    ))}
+                  </div>
+                  <select
+                    value={productCategoryFilter}
+                    onChange={(e) => setProductCategoryFilter(e.target.value)}
+                    aria-label="Filter products by category"
+                    className="px-3 py-2 bg-white text-xs border border-[#DCDCDC] focus:border-black focus:outline-none cursor-pointer"
+                  >
+                    <option value="All">All Categories</option>
+                    {categories.map((cat) => (
+                      <option key={cat.id} value={cat.slug}>
+                        {cat.name}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="relative w-full sm:w-56">
                     <Search className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
@@ -1345,7 +1508,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <div className="p-12 text-center space-y-3">
                     <p className="text-sm font-medium text-black">No products in Firestore yet</p>
                     <p className="text-xs text-neutral-500">
-                      Create your first uniform SKU or initialize the default Choudhary &amp; Sons catalog.
+                      Create your first uniform SKU or initialize the default CHOUDHARY &amp; SONS catalog.
                     </p>
                     <div className="flex justify-center gap-2.5 pt-2">
                       <button
@@ -1475,9 +1638,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           <td className="py-3 px-4 text-right whitespace-nowrap">
                             <button
                               type="button"
+                              onClick={() => setPreviewProduct(prod)}
+                              aria-label={`Preview ${prod.name}`}
+                              title="Preview Storefront Card"
+                              className="p-1.5 text-neutral-500 hover:text-black cursor-pointer mr-0.5"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyAction === `dup-${prod.id}`}
+                              onClick={() => void handleDuplicateProduct(prod)}
+                              aria-label={`Duplicate ${prod.name}`}
+                              title="Duplicate as Draft"
+                              className="p-1.5 text-neutral-500 hover:text-black cursor-pointer mr-0.5 disabled:opacity-40"
+                            >
+                              <Copy className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => openEditProductModal(prod)}
                               aria-label={`Edit ${prod.name}`}
-                              className="p-1.5 text-neutral-600 hover:text-black cursor-pointer mr-1"
+                              title="Edit Product"
+                              className="p-1.5 text-neutral-600 hover:text-black cursor-pointer mr-0.5"
                             >
                               <Edit3 className="w-4 h-4" />
                             </button>
@@ -1485,6 +1668,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               type="button"
                               onClick={() => void handleDeleteProduct(prod)}
                               aria-label={`Delete ${prod.name}`}
+                              title="Delete Product"
                               className="p-1.5 text-neutral-400 hover:text-black cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -1524,7 +1708,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {categories.map((cat) => {
+                  {categories.map((cat, idx) => {
                     const count = products.filter((p) => p.categoryId === cat.id || p.categorySlug === cat.slug).length;
                     return (
                       <div
@@ -1547,25 +1731,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                   {cat.name}
                                 </h2>
                                 <p className="text-[11px] font-mono text-neutral-500">
-                                  /{cat.slug} · {count} styles
+                                  /{cat.slug} · {count} styles · Order #{cat.sortOrder}
                                 </p>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  void saveCategoryToFirestore(
-                                    { ...cat, visible: !cat.visible },
-                                    false
-                                  ).then(() => notify('Category visibility updated.'))
-                                }
-                                className={`px-2.5 py-1 text-[11px] font-mono border cursor-pointer ${
-                                  cat.visible
-                                    ? 'bg-black text-white border-black'
-                                    : 'bg-white text-neutral-500 border-[#DCDCDC]'
-                                }`}
-                              >
-                                {cat.visible ? 'Visible' : 'Hidden'}
-                              </button>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => void handleMoveCategoryOrder(idx, -1)}
+                                  aria-label={`Move ${cat.name} up`}
+                                  className="p-1 border border-[#E5E5E5] text-neutral-500 hover:text-black hover:border-black disabled:opacity-30 cursor-pointer"
+                                >
+                                  <ArrowUp className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === categories.length - 1}
+                                  onClick={() => void handleMoveCategoryOrder(idx, 1)}
+                                  aria-label={`Move ${cat.name} down`}
+                                  className="p-1 border border-[#E5E5E5] text-neutral-500 hover:text-black hover:border-black disabled:opacity-30 cursor-pointer"
+                                >
+                                  <ArrowDown className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void saveCategoryToFirestore(
+                                      { ...cat, visible: !cat.visible },
+                                      false
+                                    ).then(() => notify('Category visibility updated.'))
+                                  }
+                                  className={`px-2.5 py-1 text-[11px] font-mono border cursor-pointer ${
+                                    cat.visible
+                                      ? 'bg-black text-white border-black'
+                                      : 'bg-white text-neutral-500 border-[#DCDCDC]'
+                                  }`}
+                                >
+                                  {cat.visible ? 'Visible' : 'Hidden'}
+                                </button>
+                              </div>
                             </div>
                             <p className="mt-2 text-xs text-neutral-600 line-clamp-2">
                               {cat.shortDesc}
@@ -1906,6 +2110,61 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           {selectedEnquiry.message}
                         </p>
                       </div>
+
+                      {/* Quick Direct Contact Actions */}
+                      <div className="pt-3 flex flex-wrap items-center gap-2">
+                        {selectedEnquiry.phone && selectedEnquiry.phone.replace(/\D/g, '').length >= 10 && (
+                          <>
+                            <a
+                              href={`https://wa.me/${selectedEnquiry.phone.replace(/\D/g, '')}?text=${encodeURIComponent(
+                                `Hello ${selectedEnquiry.contactPerson}, thank you for contacting CHOUDHARY & SONS regarding ${selectedEnquiry.productRequirement} (${selectedEnquiry.id}).`
+                              )}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-3.5 py-2 bg-black text-white text-[11px] font-mono uppercase tracking-[0.1em] hover:bg-neutral-800 inline-flex items-center gap-1.5"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>WhatsApp</span>
+                            </a>
+                            <a
+                              href={`tel:${selectedEnquiry.phone.replace(/[^+\d]/g, '')}`}
+                              className="px-3.5 py-2 border border-[#DCDCDC] hover:border-black text-black text-[11px] font-mono uppercase tracking-[0.1em] inline-flex items-center gap-1.5"
+                            >
+                              <Phone className="w-3.5 h-3.5" />
+                              <span>Call</span>
+                            </a>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('quotations')}
+                          className="px-3.5 py-2 border border-black text-black hover:bg-black hover:text-white text-[11px] font-mono uppercase tracking-[0.1em] transition-colors cursor-pointer"
+                        >
+                          Create Quotation
+                        </button>
+                      </div>
+
+                      {/* Internal Admin Notes (Persisted in Firestore) */}
+                      <div className="pt-4 border-t border-[#EFEFEF] space-y-2">
+                        <label className="block text-[11px] font-mono uppercase text-neutral-500">
+                          Internal Admin Notes (Private)
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={enquiryNoteDraft}
+                          onChange={(e) => setEnquiryNoteDraft(e.target.value)}
+                          placeholder="Add factory follow-up notes, pricing benchmarks, or sample dispatch tracking..."
+                          className="w-full px-3 py-2 text-xs border border-[#DCDCDC] focus:border-black focus:outline-none bg-white"
+                        />
+                        <button
+                          type="button"
+                          disabled={savingEnquiryNote}
+                          onClick={() => void handleSaveEnquiryNote()}
+                          className="px-4 py-2 bg-black text-white text-[11px] font-mono uppercase tracking-[0.12em] hover:bg-neutral-800 disabled:opacity-50 cursor-pointer"
+                        >
+                          {savingEnquiryNote ? 'Saving Note…' : 'Save Internal Note'}
+                        </button>
+                      </div>
                     </div>
                   ) : (
                     <div className="py-12 text-center text-xs text-neutral-500">
@@ -1961,7 +2220,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
 
               <div className="space-y-4">
-                {banners.map((ban) => (
+                {banners.map((ban, idx) => (
                   <div
                     key={ban.id}
                     className="bg-white border border-[#E5E5E5] p-5 flex flex-col md:flex-row md:items-center justify-between gap-5"
@@ -1985,7 +2244,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </div>
                       <div className="min-w-0">
                         <p className="text-[11px] font-mono uppercase text-neutral-500">
-                          {ban.kicker}
+                          {ban.kicker} · Order #{ban.sortOrder}
                         </p>
                         <h3 className="mt-1 font-display text-lg font-semibold text-black">
                           {ban.headline}
@@ -2000,7 +2259,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2.5 shrink-0">
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => void handleMoveBannerOrder(idx, -1)}
+                        aria-label={`Move ${ban.headline} up`}
+                        className="p-1.5 border border-[#E5E5E5] text-neutral-500 hover:text-black hover:border-black disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === banners.length - 1}
+                        onClick={() => void handleMoveBannerOrder(idx, 1)}
+                        aria-label={`Move ${ban.headline} down`}
+                        className="p-1.5 border border-[#E5E5E5] text-neutral-500 hover:text-black hover:border-black disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         type="button"
                         onClick={() =>
@@ -2151,6 +2428,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
             </div>
+          )}
+
+          {/* 8B. THEME & ANIMATION STUDIO */}
+          {activeTab === 'theme-studio' && (
+            <ThemeAnimationStudioPanel
+              brandSettings={brandSettings}
+              products={products}
+              onPreviewLiveStorefront={onExitAdmin}
+              onNotify={notify}
+            />
           )}
 
           {/* 9. WEBSITE CONTENT (About Us & Contact Info) */}
@@ -3779,6 +4066,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           </div>
         </div>
       )}
+
+      {/* LIVE STOREFRONT PRODUCT PREVIEW MODAL (Draft or Published) */}
+      <QuickViewModal
+        product={previewProduct}
+        onClose={() => setPreviewProduct(null)}
+        onAddToCart={() => {
+          setPreviewProduct(null);
+          notify('Preview mode: add-to-bag is simulated inside Admin.');
+        }}
+        onViewFullProduct={() => {
+          setPreviewProduct(null);
+          onExitAdmin();
+        }}
+      />
     </div>
   );
 };

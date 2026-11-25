@@ -711,7 +711,7 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                 <p className="text-[10px] font-mono uppercase tracking-[0.26em] text-neutral-400">
                   {type}
                 </p>
-                <p className="text-base font-semibold tracking-[0.22em] mt-1">
+                <p className="text-base font-semibold tracking-[0.28em] mt-1">
                   CHOUDHARY &amp; SONS
                 </p>
               </div>
@@ -756,9 +756,11 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                 )}
               </div>
               <div className="bg-[#FAFAFA] border-t border-[#EFEFEF] px-6 py-4 text-[10px] text-neutral-500 space-y-1.5">
-                <p className="font-semibold text-neutral-800">CHOUDHARY &amp; SONS</p>
+                <p className="font-semibold text-neutral-800">
+                  CHOUDHARY &amp; SONS · Your Trusted Uniform Manufacturer
+                </p>
                 <p>
-                  You received this email because you opted in to marketing updates on our website.
+                  You received this email because you explicitly opted in to CHOUDHARY &amp; SONS marketing updates.
                 </p>
                 <p className="underline">Manage Email Preferences · Unsubscribe Immediately</p>
               </div>

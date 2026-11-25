@@ -175,10 +175,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
       </div>
 
       {/* Main Sticky Gallery + Contiguous Purchase Module */}
-      <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-10 lg:py-14">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+      <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-8 sm:py-10 lg:py-14">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 lg:gap-14 items-start">
           {/* Left Sticky Gallery */}
-          <div className="lg:col-span-7 lg:sticky lg:top-24 space-y-4">
+          <div className="lg:col-span-7 min-w-0 w-full lg:sticky lg:top-24 space-y-4">
             {uploadedImages.length > 0 ? (
               <>
                 {/* Main Horizontal Sliding Image Viewer with Touch/Swipe & Keyboard Support */}
@@ -194,10 +194,10 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   onTouchStart={handleTouchStart}
                   onTouchMove={handleTouchMove}
                   onTouchEnd={handleTouchEnd}
-                  className="relative aspect-[3/4] max-h-[720px] w-full bg-[#F8F8F8] border border-[#ECECEC] overflow-hidden select-none focus:outline-none focus:ring-1 focus:ring-black"
+                  className="cs-gallery-stage relative aspect-[3/4] max-h-[720px] w-full bg-[#F8F8F8] border border-[#ECECEC] overflow-hidden select-none focus:outline-none focus:ring-1 focus:ring-black"
                 >
                   <div
-                    className="flex h-full w-full transition-transform duration-300 ease-out"
+                    className="cs-gallery-track flex h-full w-full transition-transform duration-300 ease-out"
                     style={{ transform: `translateX(-${activeImageIndex * 100}%)` }}
                   >
                     {uploadedImages.map((url, idx) => (
@@ -326,7 +326,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               </>
             ) : (
               <>
-                <div className="aspect-[3/4] max-h-[720px] w-full bg-[#F8F8F8] border border-[#ECECEC] overflow-hidden">
+                <div className="cs-gallery-stage aspect-[3/4] max-h-[720px] w-full bg-[#F8F8F8] border border-[#ECECEC] overflow-hidden">
                   <GarmentVisual
                     silhouette={product.silhouette}
                     colorHex={selectedColor?.hex}
@@ -483,7 +483,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   <span>Size Guide</span>
                 </button>
               </div>
-              <div className="grid grid-cols-7 gap-2">
+              <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
                 {product.sizes.map((size) => (
                   <button
                     key={size}
@@ -503,8 +503,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
 
             {/* Quantity & Primary Purchase CTAs */}
             <div className="pt-2 space-y-3">
-              <div className="flex items-center gap-3">
-                <div className="flex items-center border border-[#D4D4D4] h-12">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                <div className="flex items-center justify-between sm:justify-start border border-[#D4D4D4] h-12 shrink-0">
                   <button
                     type="button"
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
@@ -527,7 +527,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 <button
                   type="button"
                   onClick={handleAdd}
-                  className="flex-1 h-12 bg-black text-white text-xs font-semibold uppercase tracking-[0.14em] hover:bg-neutral-800 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+                  className="flex-1 h-12 px-4 bg-black text-white text-xs font-semibold uppercase tracking-[0.12em] sm:tracking-[0.14em] hover:bg-neutral-800 transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
                 >
                   {addedFeedback ? (
                     <>
@@ -544,7 +544,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onRequestBulkForProduct(product)}
-                  className="flex-1 h-12 border border-black text-black text-xs font-semibold uppercase tracking-[0.14em] hover:bg-[#F8F8F8] transition-colors cursor-pointer"
+                  className="flex-1 min-h-12 px-3 sm:px-4 py-2 border border-black text-black text-[11px] sm:text-xs font-semibold uppercase tracking-[0.1em] sm:tracking-[0.14em] hover:bg-[#F8F8F8] transition-colors cursor-pointer"
                 >
                   Request Bulk / Custom Quote ({product.moq}+ Units)
                 </button>
@@ -554,7 +554,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                     onClick={() => onToggleWishlist(product.id)}
                     aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
                     title={isWishlisted ? 'Saved in Wishlist' : 'Save to Wishlist'}
-                    className={`w-12 h-12 border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                    className={`w-12 h-12 shrink-0 border inline-flex items-center justify-center transition-colors cursor-pointer ${
                       isWishlisted
                         ? 'border-black bg-black text-white'
                         : 'border-[#D4D4D4] text-black hover:border-black'

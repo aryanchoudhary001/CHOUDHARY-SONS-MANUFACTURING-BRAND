@@ -212,7 +212,8 @@ service cloud.firestore {
           'aboutTitle', 'aboutLead', 'aboutParagraph1', 'aboutParagraph2',
           'contactEmail', 'contactPhone', 'officeAddress', 'workingHours',
           'privacyPolicy', 'shippingPolicy', 'returnsPolicy',
-          'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent', 'updatedAt'
+          'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent',
+          'themePreset', 'animationPreset', 'updatedAt'
         ]) &&
         data.docId in ['branding', 'about', 'contact', 'policies', 'settings'] &&
         isOptionalString(data, 'logoUrl', 2048) &&
@@ -234,6 +235,8 @@ service cloud.firestore {
         isOptionalNumber(data, 'defaultMoq', 1, 10000) &&
         isOptionalString(data, 'defaultTaxLabel', 60) &&
         isOptionalNumber(data, 'defaultTaxPercent', 0, 100) &&
+        (!('themePreset' in data) || data.themePreset == null || data.themePreset in ['elite-black', 'pure-white', 'luxury-gold', 'corporate-blue']) &&
+        (!('animationPreset' in data) || data.animationPreset == null || data.animationPreset in ['elegant-fade', 'staggered-reveal', 'luxury-motion', 'smooth-slide', 'minimal-motion']) &&
         data.updatedAt is timestamp;
     }
 
@@ -247,7 +250,7 @@ service cloud.firestore {
         ]) &&
         isValidId(data.uid) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
-        isValidEmail(data.email) &&
+        (isValidEmail(data.email) || (data.email is string && data.email == '' && data.phone is string && data.phone.size() >= 6)) &&
         data.phone is string && data.phone.size() <= 40 &&
         data.orderCount is number && data.orderCount >= 0 && data.orderCount <= 100000 &&
         isOptionalBool(data, 'marketingConsent') &&
@@ -298,7 +301,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'enquiryId', 'source', 'companyName', 'contactPerson', 'phone', 'email',
           'industry', 'productRequirement', 'quantity', 'customisationDetails',
-          'timeline', 'message', 'status', 'createdAt', 'updatedAt'
+          'timeline', 'message', 'internalNotes', 'customerUid', 'status', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.enquiryId) &&
         data.source in ['Bulk Orders', 'Contact'] &&
@@ -312,6 +315,8 @@ service cloud.firestore {
         data.customisationDetails is string && data.customisationDetails.size() <= 240 &&
         data.timeline is string && data.timeline.size() <= 120 &&
         data.message is string && data.message.size() <= 2000 &&
+        isOptionalString(data, 'internalNotes', 2000) &&
+        (!('customerUid' in data) || data.customerUid == null || isValidId(data.customerUid)) &&
         data.status in ['New', 'Contacted', 'Quotation Sent', 'Negotiation', 'Confirmed', 'Completed', 'Cancelled'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -372,7 +377,7 @@ service cloud.firestore {
           'status', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'quotationId', 'quoteNumber', 'enquiryId', 'customerName', 'companyName',
+          'quotationId', 'quoteNumber', 'enquiryId', 'customerUid', 'customerName', 'companyName',
           'customerEmail', 'customerPhone', 'items', 'subtotal', 'discountAmount',
           'discountNote', 'taxLabel', 'taxPercent', 'taxAmount', 'grandTotal',
           'validUntil', 'notes', 'status', 'createdAt', 'updatedAt'
@@ -380,6 +385,7 @@ service cloud.firestore {
         isValidId(data.quotationId) &&
         data.quoteNumber is string && data.quoteNumber.size() >= 2 && data.quoteNumber.size() <= 64 &&
         isOptionalString(data, 'enquiryId', 128) &&
+        (!('customerUid' in data) || data.customerUid == null || isValidId(data.customerUid)) &&
         data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
         data.companyName is string && data.companyName.size() <= 160 &&
         isValidEmail(data.customerEmail) &&
@@ -493,7 +499,8 @@ service cloud.firestore {
           'aboutTitle', 'aboutLead', 'aboutParagraph1', 'aboutParagraph2',
           'contactEmail', 'contactPhone', 'officeAddress', 'workingHours',
           'privacyPolicy', 'shippingPolicy', 'returnsPolicy',
-          'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent', 'updatedAt'
+          'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent',
+          'themePreset', 'animationPreset', 'updatedAt'
         ]);
       allow delete: if isValidId(docId) && isAdmin();
     }
@@ -508,11 +515,21 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         (
           isAdmin() ||
-          (isSignedInOwner(customerId) && incoming().email == request.auth.token.email && incoming().orderCount == 0)
+          (
+            isSignedInOwner(customerId) &&
+            incoming().orderCount == 0 &&
+            (
+              ('email' in request.auth.token && request.auth.token.email != null && incoming().email == request.auth.token.email) ||
+              ('phone_number' in request.auth.token && request.auth.token.phone_number != null && incoming().phone == request.auth.token.phone_number && incoming().email == '')
+            )
+          )
         );
       allow update: if isValidId(customerId) && isValidCustomer(incoming()) &&
         incoming().uid == existing().uid &&
-        incoming().email == existing().email &&
+        (
+          incoming().email == existing().email ||
+          (existing().email == '' && isSignedInOwner(customerId) && isValidEmail(incoming().email))
+        ) &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
@@ -526,7 +543,7 @@ service cloud.firestore {
           (
             isSignedInOwner(customerId) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'name', 'phone', 'marketingConsent', 'consentTimestamp',
+              'name', 'email', 'phone', 'marketingConsent', 'consentTimestamp',
               'unsubscribeStatus', 'unsubscribedAt', 'unsubscribeToken', 'unsubscribeProof',
               'addresses', 'wishlist', 'updatedAt'
             ])
@@ -583,13 +600,17 @@ service cloud.firestore {
       allow delete: if isValidId(orderId) && isAdmin();
     }
 
-    // 8. Bulk Enquiries & Contact Messages (Public submit with status='New'; Admin-only read/manage)
+    // 8. Bulk Enquiries & Contact Messages (Public submit with status='New'; Customer reads own via customerUid; Admin full manage)
     match /enquiries/{enquiryId} {
-      allow get: if isValidId(enquiryId) && isAdmin();
-      allow list: if isTokenAdmin();
+      allow get: if isValidId(enquiryId) && (
+        isAdmin() || (isSignedIn() && existing().customerUid == request.auth.uid)
+      );
+      allow list: if isTokenAdmin() || (isSignedIn() && resource.data.customerUid == request.auth.uid);
       allow create: if isValidId(enquiryId) && isValidEnquiry(incoming()) &&
         incoming().enquiryId == enquiryId &&
         incoming().status == 'New' &&
+        (!('customerUid' in incoming()) || incoming().customerUid == null || (isSignedIn() && incoming().customerUid == request.auth.uid)) &&
+        (!('internalNotes' in incoming()) || incoming().internalNotes == null || incoming().internalNotes == '') &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isValidId(enquiryId) && isAdmin() && isValidEnquiry(incoming()) &&
@@ -600,7 +621,7 @@ service cloud.firestore {
           !(existing().status in ['Completed', 'Cancelled']) || isAdmin()
         ) &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'status', 'message', 'customisationDetails', 'timeline', 'updatedAt'
+          'status', 'message', 'internalNotes', 'customisationDetails', 'timeline', 'updatedAt'
         ]);
       allow delete: if isValidId(enquiryId) && isAdmin();
     }
@@ -647,10 +668,16 @@ service cloud.firestore {
       allow delete: if isValidId(eventId) && isAdmin();
     }
 
-    // 11. B2B & Institutional Quotations (Strictly Admin-only)
+    // 11. B2B & Institutional Quotations (Customer reads own via customerUid or verified email; Admin full CRUD)
     match /quotations/{quotationId} {
-      allow get: if isValidId(quotationId) && isAdmin();
-      allow list: if isTokenAdmin();
+      allow get: if isValidId(quotationId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().customerUid == request.auth.uid) ||
+        (isVerifiedUser() && existing().customerEmail == request.auth.token.email)
+      );
+      allow list: if isTokenAdmin() ||
+        (isSignedIn() && resource.data.customerUid == request.auth.uid) ||
+        (isVerifiedUser() && resource.data.customerEmail == request.auth.token.email);
       allow create: if isValidId(quotationId) && isAdmin() && isValidQuotation(incoming()) &&
         incoming().quotationId == quotationId &&
         incoming().createdAt == request.time &&
@@ -660,7 +687,7 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'quoteNumber', 'enquiryId', 'customerName', 'companyName', 'customerEmail',
+          'quoteNumber', 'enquiryId', 'customerUid', 'customerName', 'companyName', 'customerEmail',
           'customerPhone', 'items', 'subtotal', 'discountAmount', 'discountNote',
           'taxLabel', 'taxPercent', 'taxAmount', 'grandTotal', 'validUntil',
           'notes', 'status', 'updatedAt'

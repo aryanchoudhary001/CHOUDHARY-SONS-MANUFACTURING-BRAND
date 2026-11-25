@@ -72,7 +72,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
       <section className="bg-[#F8F8F8] border-b border-[#E5E5E5]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-12 sm:py-16">
           <p className="text-xs font-mono uppercase tracking-[0.16em] text-neutral-500">
-            {activeCategoryObj ? `Category · ${activeCategoryObj.moqNote}` : 'Catalog · Choudhary & Sons'}
+            {activeCategoryObj ? `Category · ${activeCategoryObj.moqNote}` : 'Catalog · CHOUDHARY & SONS'}
           </p>
           <h1 className="mt-2 font-display text-3xl sm:text-5xl font-semibold tracking-[-0.02em] text-black">
             {activeCategoryObj ? activeCategoryObj.name : 'All Uniform Collections'}
@@ -99,10 +99,10 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
       </section>
 
       {/* Category Strip & Controls */}
-      <div className="sticky top-16 z-30 bg-white/95 backdrop-blur-md border-b border-[#E5E5E5]">
+      <div className="sticky top-14 sm:top-16 z-30 bg-white/95 backdrop-blur-md border-b border-[#E5E5E5]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           {/* Category Filter Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 max-w-full">
             <button
               type="button"
               onClick={() => onChangeCategory('all')}
@@ -136,8 +136,8 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
           </div>
 
           {/* Search & Sort Controls */}
-          <div className="flex items-center gap-2.5 shrink-0">
-            <div className="relative flex-1 sm:w-56">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:gap-2.5 shrink-0">
+            <div className="relative flex-1 min-w-[140px] sm:w-56">
               <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -166,7 +166,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
               aria-label="Sort products"
-              className="px-3 py-2 text-xs border border-[#DCDCDC] bg-white focus:border-black focus:outline-none cursor-pointer"
+              className="flex-1 sm:flex-none px-3 py-2 text-xs border border-[#DCDCDC] bg-white focus:border-black focus:outline-none cursor-pointer"
             >
               <option value="featured">Sort: Featured</option>
               <option value="price-asc">Price: Low to High</option>
@@ -248,7 +248,7 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 sm:gap-x-6 gap-y-8 sm:gap-y-10">
+          <div className="grid grid-cols-1 min-[375px]:grid-cols-2 lg:grid-cols-4 gap-x-3.5 sm:gap-x-6 gap-y-8 sm:gap-y-10">
             {filteredProducts.map((product) => (
               <ProductCard
                 key={product.id}

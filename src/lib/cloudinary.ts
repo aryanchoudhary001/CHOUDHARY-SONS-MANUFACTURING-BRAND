@@ -308,6 +308,7 @@ export async function uploadImageToCloudinary(
     assetFolder?: string;
     uploadPreset?: string;
     error?: string;
+    code?: string;
   }>(signRes);
 
   if (
@@ -319,6 +320,11 @@ export async function uploadImageToCloudinary(
     !signData.signature ||
     !signData.assetFolder
   ) {
+    if (signRes.status === 404 && !signData?.error) {
+      throw new Error(
+        'Cloudinary signing endpoint (/api/cloudinary/sign) returned HTTP 404. Ensure the latest Vercel API deployment is live.'
+      );
+    }
     throw new Error(
       signData?.error ||
         `Failed to obtain a signed Cloudinary upload token from the server (HTTP ${signRes.status}).`
@@ -370,7 +376,7 @@ export async function uploadImageToCloudinary(
     const cldMessage = uploadData?.error?.message || `HTTP ${uploadRes.status}`;
     if (cldMessage.toLowerCase().includes('invalid cloud_name')) {
       throw new Error(
-        `Cloudinary rejected cloud name "${signData.cloudName}" (${cldMessage}). Verify CLOUDINARY_CLOUD_NAME in AI Studio Secrets.`
+        `Cloudinary rejected cloud name "${signData.cloudName}" (${cldMessage}). Verify CLOUDINARY_CLOUD_NAME in server environment variables.`
       );
     }
     if (uploadRes.status === 403 && cldMessage.toLowerCase().includes('missing permissions')) {

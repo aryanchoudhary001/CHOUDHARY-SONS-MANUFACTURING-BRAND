@@ -1,203 +1,220 @@
 import React, { useState } from 'react';
-import { Eye, Heart, Plus, Check } from 'lucide-react';
+import { Eye, Heart, ShoppingBag } from 'lucide-react';
+import { Product, ProductColor } from '../types';
 import { GarmentVisual } from './GarmentVisual';
 import { formatINR } from '../data/mockData';
-import { Product, ProductColor } from '../types';
 
 interface ProductCardProps {
   product: Product;
+  onSelect?: (product: Product) => void;
+  onSelectProduct?: (product: Product) => void;
+  onQuickView: (product: Product) => void;
+  onQuickAdd?: (product: Product) => void;
+  onAddToCart?: (product: Product, color: ProductColor, size: string, quantity?: number) => void;
+  currencySymbol?: string;
   isWishlisted?: boolean;
   onToggleWishlist?: (productId: string) => void;
-  onSelectProduct: (product: Product) => void;
-  onQuickView: (product: Product) => void;
-  onAddToCart: (product: Product, color: ProductColor, size: string, quantity?: number) => void;
+  staggerIndex?: number;
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
-  isWishlisted = false,
-  onToggleWishlist,
+  onSelect,
   onSelectProduct,
   onQuickView,
+  onQuickAdd,
   onAddToCart,
+  currencySymbol = '₹',
+  isWishlisted = false,
+  onToggleWishlist,
+  staggerIndex = 0,
 }) => {
-  const [selectedColor, setSelectedColor] = useState<ProductColor>(product.colors[0]);
-  const [selectedSize, setSelectedSize] = useState<string>(
-    product.sizes.includes('M') ? 'M' : product.sizes[0] || 'M'
-  );
-  const [justAdded, setJustAdded] = useState(false);
+  const [hovered, setHovered] = useState(false);
 
-  const handleQuickAdd = (e: React.MouseEvent, sizeOverride?: string) => {
-    e.stopPropagation();
-    const chosenSize = sizeOverride || selectedSize;
-    setSelectedSize(chosenSize);
-    onAddToCart(product, selectedColor, chosenSize, 1);
-    setJustAdded(true);
-    window.setTimeout(() => setJustAdded(false), 1200);
+  const handleOpenProduct = () => {
+    if (onSelect) onSelect(product);
+    else if (onSelectProduct) onSelectProduct(product);
   };
 
-  return (
-    <article className="group flex flex-col bg-white transition-transform duration-200 hover:-translate-y-0.5">
-      {/* Studio Portrait Visual Container (3:4 SNITCH proportion) */}
-      <div
-        onClick={() => onSelectProduct(product)}
-        className="relative aspect-[3/4] w-full bg-[#F8F8F8] overflow-hidden cursor-pointer border border-[#EFEFEF]"
-      >
-        <div className="w-full h-full transition-transform duration-500 ease-out group-hover:scale-[1.03]">
-          <GarmentVisual
-            silhouette={product.silhouette}
-            colorHex={selectedColor?.hex}
-            accentHex={selectedColor?.accentHex}
-            imageUrl={product.images?.[0] || product.imageUrl}
-            alt={`${product.name} in ${selectedColor?.name || 'default'}`}
-          />
-        </div>
+  const handleAdd = () => {
+    if (onQuickAdd) {
+      onQuickAdd(product);
+    } else if (onAddToCart) {
+      const defaultColor: ProductColor = product.colors[0] || {
+        name: 'Obsidian Black',
+        hex: '#141414',
+      };
+      const defaultSize = product.sizes[0] || 'M';
+      onAddToCart(product, defaultColor, defaultSize, 1);
+    }
+  };
 
-        {/* Single subtle text tag if present (zero pill spam) */}
-        {product.tag && (
-          <span className="absolute top-3 left-3 text-[10px] font-mono uppercase tracking-[0.14em] text-black bg-white/92 px-2 py-1">
-            {product.tag}
+  const primaryImage = product.images?.[0] || product.imageUrl;
+  const secondaryImage =
+    product.images && product.images.length > 1 ? product.images[1] : undefined;
+
+  const isOutOfStock = product.stock <= 0;
+  const hasDiscount =
+    typeof product.compareAtPrice === 'number' && product.compareAtPrice > product.price;
+
+  return (
+    <article
+      className="cs-product-card group flex flex-col"
+      style={{ '--cs-stagger-index': staggerIndex } as React.CSSProperties}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+    >
+      {/* Editorial 3:4 Media Frame */}
+      <div className="relative aspect-[3/4] w-full bg-[#F5F5F5] overflow-hidden border border-[#EFEFEF]">
+        <button
+          type="button"
+          onClick={handleOpenProduct}
+          aria-label={`View ${product.name}`}
+          className="block w-full h-full cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-black"
+        >
+          {/* Primary Image */}
+          <div
+            className={`cs-product-media w-full h-full transition-all duration-500 ease-out ${
+              secondaryImage && hovered ? 'opacity-0' : 'opacity-100 group-hover:scale-[1.03]'
+            }`}
+          >
+            <GarmentVisual
+              silhouette={product.silhouette}
+              colorHex={product.colors[0]?.hex}
+              imageUrl={primaryImage}
+              alt={product.name}
+            />
+          </div>
+
+          {/* Secondary Hover Angle (only when real gallery has 2+ photos) */}
+          {secondaryImage && (
+            <div
+              className={`absolute inset-0 w-full h-full transition-opacity duration-500 ease-out ${
+                hovered ? 'opacity-100' : 'opacity-0 pointer-events-none'
+              }`}
+            >
+              <GarmentVisual
+                silhouette={product.silhouette}
+                colorHex={product.colors[0]?.hex}
+                imageUrl={secondaryImage}
+                alt={`${product.name} alternate view`}
+              />
+            </div>
+          )}
+        </button>
+
+        {/* Minimal Editorial Tag (sharp corner, no pill clutter) */}
+        {(product.tag || isOutOfStock) && (
+          <span className="absolute top-3 left-3 px-2 py-0.5 bg-white/95 text-black text-[10px] font-mono uppercase tracking-[0.14em] border border-black/10 pointer-events-none">
+            {isOutOfStock ? 'Made to Order' : product.tag}
           </span>
         )}
 
-        {/* Quick View & Wishlist triggers */}
-        <div className="absolute top-3 right-3 flex flex-col gap-1.5">
-          {onToggleWishlist && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleWishlist(product.id);
-              }}
-              aria-label={isWishlisted ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
-              className={`w-9 h-9 flex items-center justify-center transition-all duration-200 cursor-pointer ${
-                isWishlisted
-                  ? 'bg-black text-white opacity-100'
-                  : 'bg-white/92 text-black opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-black hover:text-white'
+        {/* Wishlist Heart Toggle */}
+        {onToggleWishlist && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleWishlist(product.id);
+            }}
+            aria-label={
+              isWishlisted ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`
+            }
+            aria-pressed={isWishlisted}
+            className="absolute top-2.5 right-2.5 w-9 h-9 bg-white/90 hover:bg-white border border-black/10 flex items-center justify-center text-black transition-colors cursor-pointer"
+          >
+            <Heart
+              className={`w-4 h-4 stroke-[1.7] transition-colors ${
+                isWishlisted ? 'fill-black text-black' : 'text-black'
               }`}
-            >
-              <Heart className={`w-4 h-4 stroke-[1.75] ${isWishlisted ? 'fill-current' : ''}`} />
-            </button>
-          )}
+            />
+          </button>
+        )}
+
+        {/* Desktop Quick Actions Bar on Hover */}
+        <div className="hidden sm:grid grid-cols-2 gap-px bg-black/10 absolute inset-x-3 bottom-3 opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0 transition-all duration-200">
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               onQuickView(product);
             }}
-            aria-label={`Quick view ${product.name}`}
-            className="w-9 h-9 bg-white/92 text-black flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity duration-200 hover:bg-black hover:text-white cursor-pointer"
+            className="bg-white/95 hover:bg-white text-black py-2.5 px-2 text-[10px] font-mono uppercase tracking-[0.14em] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
-            <Eye className="w-4 h-4 stroke-[1.75]" />
+            <Eye className="w-3.5 h-3.5 shrink-0" />
+            <span>Quick View</span>
           </button>
-        </div>
-
-        {/* SNITCH-inspired Quick Size Bar on Hover */}
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="absolute inset-x-0 bottom-0 bg-white/95 backdrop-blur-sm border-t border-black/10 p-3 translate-y-full group-hover:translate-y-0 transition-transform duration-200 ease-out"
-        >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[10px] font-mono uppercase tracking-[0.12em] text-neutral-500">
-              Quick Add Size
-            </span>
-            <span className="text-[10px] font-mono text-neutral-500">
-              MOQ {product.moq} (Bulk)
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-1">
-            {product.sizes.slice(0, 6).map((size) => (
-              <button
-                key={size}
-                type="button"
-                onClick={(e) => handleQuickAdd(e, size)}
-                className={`flex-1 min-w-[32px] h-7 text-[11px] font-mono transition-colors cursor-pointer ${
-                  selectedSize === size
-                    ? 'bg-black text-white'
-                    : 'bg-[#F8F8F8] text-black hover:bg-black hover:text-white'
-                }`}
-              >
-                {size}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleAdd();
+            }}
+            className="bg-black hover:bg-neutral-800 text-white py-2.5 px-2 text-[10px] font-mono uppercase tracking-[0.14em] font-medium inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+            <span>Add to Bag</span>
+          </button>
         </div>
       </div>
 
-      {/* Product Metadata & Actions */}
-      <div className="pt-3.5 flex-1 flex flex-col justify-between">
+      {/* Unboxed Clean Product Metadata */}
+      <div className="pt-3.5 flex-1 flex flex-col justify-between gap-2">
         <div>
-          <div className="flex items-center justify-between gap-2 text-[11px] text-neutral-500">
-            <span className="uppercase tracking-[0.1em] truncate">{product.categoryName}</span>
-            <span className="font-mono shrink-0">{product.gsm}</span>
-          </div>
-
+          <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-500 truncate">
+            {product.categoryName} · {product.sku}
+          </p>
           <button
             type="button"
-            onClick={() => onSelectProduct(product)}
-            className="mt-1 text-left w-full cursor-pointer"
+            onClick={handleOpenProduct}
+            className="mt-1 text-left font-display text-sm sm:text-[15px] font-medium text-black leading-snug line-clamp-2 hover:underline underline-offset-4 cursor-pointer"
           >
-            <h3 className="text-[15px] font-medium text-black leading-snug line-clamp-2 group-hover:underline underline-offset-4">
-              {product.name}
-            </h3>
+            {product.name}
           </button>
-
-          {/* Price Baseline */}
-          <div className="mt-1.5 flex items-baseline gap-2 font-mono tabular-nums">
-            <span className="text-sm font-medium text-black">{formatINR(product.price)}</span>
-            {product.compareAtPrice && (
-              <span className="text-xs text-neutral-400 line-through">
-                {formatINR(product.compareAtPrice)}
-              </span>
-            )}
-          </div>
         </div>
 
-        {/* Swatches + Direct Add Row */}
-        <div className="mt-3 pt-2.5 border-t border-[#F0F0F0] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5" role="group" aria-label="Color options">
-            {product.colors.map((color) => {
-              const active = selectedColor?.name === color.name;
-              return (
-                <button
-                  key={color.name}
-                  type="button"
-                  title={color.name}
-                  aria-label={`Select color ${color.name}`}
-                  onClick={() => setSelectedColor(color)}
-                  className={`w-4 h-4 rounded-full border transition-transform cursor-pointer ${
-                    active ? 'ring-1 ring-black ring-offset-2 border-black/40 scale-105' : 'border-black/20 hover:scale-110'
-                  }`}
-                  style={{ backgroundColor: color.hex }}
-                />
-              );
-            })}
-            <span className="hidden sm:inline ml-1 text-[11px] text-neutral-500 truncate max-w-[90px]">
-              {selectedColor?.name}
+        <div className="space-y-2">
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="flex items-baseline gap-2 font-mono tabular-nums">
+              <span className="text-sm font-semibold text-black">
+                {formatINR(product.price, currencySymbol)}
+              </span>
+              {hasDiscount && product.compareAtPrice && (
+                <span className="text-xs text-neutral-400 line-through">
+                  {formatINR(product.compareAtPrice, currencySymbol)}
+                </span>
+              )}
+            </div>
+            <span className="text-[10px] font-mono text-neutral-500 tabular-nums whitespace-nowrap">
+              MOQ {product.moq}
             </span>
           </div>
 
-          <button
-            type="button"
-            onClick={(e) => handleQuickAdd(e)}
-            className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium tracking-[0.04em] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              justAdded
-                ? 'bg-neutral-900 text-white'
-                : 'text-black border border-black/20 hover:bg-black hover:text-white'
-            }`}
-          >
-            {justAdded ? (
-              <>
-                <Check className="w-3 h-3" />
-                Added
-              </>
-            ) : (
-              <>
-                <Plus className="w-3 h-3" />
-                Add
-              </>
+          <div className="flex items-center justify-between gap-2 pt-1">
+            {/* Swatches */}
+            <div className="flex items-center gap-1.5 min-w-0">
+              {product.colors.slice(0, 4).map((color) => (
+                <span
+                  key={color.name}
+                  title={color.name}
+                  className="w-3 h-3 rounded-full border border-black/20 shrink-0"
+                  style={{ backgroundColor: color.hex }}
+                />
+              ))}
+              {product.colors.length > 4 && (
+                <span className="text-[10px] font-mono text-neutral-400">
+                  +{product.colors.length - 4}
+                </span>
+              )}
+            </div>
+
+            {product.sizes.length > 0 && (
+              <span className="text-[10px] font-mono text-neutral-500 truncate">
+                {product.sizes[0]}–{product.sizes[product.sizes.length - 1]}
+              </span>
             )}
-          </button>
+          </div>
         </div>
       </div>
     </article>

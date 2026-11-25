@@ -424,10 +424,10 @@ export const BulkOrdersPage: React.FC<BulkOrdersPageProps> = ({
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="px-8 py-3.5 bg-black text-white text-xs font-semibold uppercase tracking-[0.14em] hover:bg-neutral-800 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2.5 cursor-pointer whitespace-nowrap"
+                    className="w-full sm:w-auto px-6 sm:px-8 py-3.5 bg-black text-white text-xs font-semibold uppercase tracking-[0.14em] hover:bg-neutral-800 disabled:opacity-50 transition-colors inline-flex items-center justify-center gap-2.5 cursor-pointer whitespace-normal sm:whitespace-nowrap"
                   >
                     <span>{submitting ? 'Submitting...' : 'Submit Quotation Request'}</span>
-                    <ArrowRight className="w-4 h-4" />
+                    <ArrowRight className="w-4 h-4 shrink-0" />
                   </button>
                 </div>
               </form>
