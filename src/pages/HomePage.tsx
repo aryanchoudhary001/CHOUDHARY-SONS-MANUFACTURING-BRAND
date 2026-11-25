@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   ArrowRight,
   ChevronLeft,
   ChevronRight,
@@ -12,6 +11,8 @@ import {
 import { BrandSettings, Category, HeroBanner, PageRoute, Product } from '../types';
 import { ProductCard } from '../components/ProductCard';
 import { GarmentVisual } from '../components/GarmentVisual';
+import { HeroBannerCarousel } from '../components/HeroBannerShowcase';
+import { getBannerDisplayTitle } from '../lib/bannerUtils';
 
 interface HomePageProps {
   products: Product[];
@@ -87,11 +88,6 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   const publishedProducts = useMemo(() => products.filter((p) => p.published), [products]);
 
-  // Hero slider state
-  const [heroIndex, setHeroIndex] = useState(0);
-  const [heroPaused, setHeroPaused] = useState(false);
-  const [heroImgFailed, setHeroImgFailed] = useState<Record<string, boolean>>({});
-
   // Campaign carousel state
   const campaignTrackRef = useRef<HTMLDivElement>(null);
   const [campaignPaused, setCampaignPaused] = useState(false);
@@ -101,29 +97,12 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [activeTab, setActiveTab] = useState<CollectionTab>('trending');
   const [selectedCategorySlug, setSelectedCategorySlug] = useState<string>('all');
 
-  useEffect(() => {
-    if (heroIndex >= activeBanners.length) {
-      setHeroIndex(0);
-    }
-  }, [activeBanners.length, heroIndex]);
-
-  // Auto-rotate hero banners calmly when > 1 active banner
-  useEffect(() => {
-    if (activeBanners.length <= 1 || heroPaused || prefersReducedMotion()) return;
-    const timer = window.setInterval(() => {
-      setHeroIndex((prev) => (prev + 1) % activeBanners.length);
-    }, 6500);
-    return () => window.clearInterval(timer);
-  }, [activeBanners.length, heroPaused]);
-
-  const currentHero = activeBanners[heroIndex] || DEFAULT_HERO_FALLBACK;
-
   // Build campaign carousel cards: start with active admin banners, supplement with top visible categories if < 3
   const campaignCards: CampaignSlideCard[] = useMemo(() => {
     const cards: CampaignSlideCard[] = activeBanners.map((ban, idx) => ({
       id: `ban-${ban.id}`,
       kicker: ban.kicker || `Campaign 0${idx + 1}`,
-      title: ban.headline,
+      title: getBannerDisplayTitle(ban),
       subtitle: ban.subheadline,
       ctaLabel: ban.primaryCtaLabel || 'Explore Collection',
       imageUrl: ban.imageUrl,
@@ -225,194 +204,18 @@ export const HomePage: React.FC<HomePageProps> = ({
     return list.slice(0, 8);
   }, [publishedProducts, activeTab, selectedCategorySlug]);
 
-  // Pick a real flagship product photo for fallback if hero has no image
+  // Pick a real flagship product photo for fallback if a legacy hero has no image
   const fallbackHeroProduct = publishedProducts.find((p) => p.images && p.images.length > 0);
-  const heroHasCustomPhoto =
-    Boolean(currentHero.imageUrl) && !heroImgFailed[currentHero.id];
 
   return (
     <div className="bg-white text-black overflow-x-clip">
-      {/* 1. CINEMATIC HOMEPAGE HERO */}
-      <section
-        className={`relative w-full overflow-hidden border-b ${
-          currentHero.theme === 'dark'
-            ? 'bg-[#090909] text-white border-white/10'
-            : 'bg-[#F6F6F6] text-black border-[#E5E5E5]'
-        }`}
-        onMouseEnter={() => setHeroPaused(true)}
-        onMouseLeave={() => setHeroPaused(false)}
-        onFocus={() => setHeroPaused(true)}
-        onBlur={() => setHeroPaused(false)}
-      >
-        {/* Full-bleed background photograph when banner has imageUrl */}
-        {heroHasCustomPhoto && currentHero.imageUrl ? (
-          <div className="absolute inset-0">
-            <img
-              src={currentHero.imageUrl}
-              alt={currentHero.headline}
-              referrerPolicy="no-referrer"
-              onError={() =>
-                setHeroImgFailed((prev) => ({ ...prev, [currentHero.id]: true }))
-              }
-              className="cs-hero-media w-full h-full object-cover object-center transition-transform duration-700"
-            />
-            <div
-              className={`absolute inset-0 ${
-                currentHero.theme === 'dark'
-                  ? 'bg-gradient-to-r from-black/85 via-black/60 to-black/25'
-                  : 'bg-gradient-to-r from-white/92 via-white/75 to-white/25'
-              }`}
-              aria-hidden="true"
-            />
-          </div>
-        ) : (
-          <div
-            className={`absolute inset-0 ${
-              currentHero.theme === 'dark' ? 'bg-atelier-grid-dark opacity-70' : 'bg-atelier-grid'
-            }`}
-            aria-hidden="true"
-          />
-        )}
-
-        <div className="relative z-10 max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20 lg:py-24 min-h-[520px] sm:min-h-[600px] lg:min-h-[660px] flex flex-col justify-between">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center my-auto">
-            {/* Editorial Copy Column */}
-            <div className="lg:col-span-7 space-y-6">
-              <p
-                className={`text-[11px] font-mono uppercase tracking-[0.22em] ${
-                  currentHero.theme === 'dark' ? 'text-neutral-300' : 'text-neutral-600'
-                }`}
-              >
-                {currentHero.kicker}
-              </p>
-
-              <h1
-                className="font-display font-semibold tracking-[-0.03em] leading-[1.04] text-balance"
-                style={{ fontSize: 'clamp(2.15rem, 5.2vw, 4.45rem)' }}
-              >
-                {currentHero.headline}
-              </h1>
-
-              <p
-                className={`text-sm sm:text-base lg:text-[17px] leading-relaxed max-w-xl ${
-                  currentHero.theme === 'dark' ? 'text-neutral-300' : 'text-neutral-700'
-                }`}
-              >
-                {currentHero.subheadline}
-              </p>
-
-              <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onNavigate((currentHero.primaryCtaRoute as PageRoute) || 'products')
-                  }
-                  className={`px-7 py-3.5 text-xs font-semibold uppercase tracking-[0.16em] inline-flex items-center justify-center gap-2.5 transition-colors cursor-pointer whitespace-nowrap ${
-                    currentHero.theme === 'dark'
-                      ? 'bg-white text-black hover:bg-neutral-200'
-                      : 'bg-black text-white hover:bg-neutral-800'
-                  }`}
-                >
-                  <span>{currentHero.primaryCtaLabel || 'Explore Collections'}</span>
-                  <ArrowRight className="w-4 h-4 shrink-0" />
-                </button>
-
-                {currentHero.secondaryCtaLabel && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onNavigate((currentHero.secondaryCtaRoute as PageRoute) || 'bulk-orders')
-                    }
-                    className={`px-7 py-3.5 text-xs font-semibold uppercase tracking-[0.16em] border inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-                      currentHero.theme === 'dark'
-                        ? 'border-white/45 text-white hover:bg-white hover:text-black'
-                        : 'border-black text-black hover:bg-black hover:text-white'
-                    }`}
-                  >
-                    <span>{currentHero.secondaryCtaLabel}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Right Framed Garment Showcase (only shown when no full-bleed banner photo is set) */}
-            {!heroHasCustomPhoto && (
-              <div className="lg:col-span-5 hidden sm:block">
-                <div className="relative aspect-[4/5] max-w-[420px] ml-auto border border-white/15 bg-neutral-900/60 overflow-hidden">
-                  <GarmentVisual
-                    silhouette={fallbackHeroProduct?.silhouette || 'formal-blazer'}
-                    colorHex={fallbackHeroProduct?.colors?.[0]?.hex || '#161616'}
-                    imageUrl={fallbackHeroProduct?.images?.[0]}
-                    alt={fallbackHeroProduct?.name || 'Choudhary & Sons Tailored Uniform'}
-                  />
-                  <div className="absolute inset-x-0 bottom-0 p-5 bg-gradient-to-t from-black/80 via-black/35 to-transparent text-white">
-                    <p className="text-[10px] font-mono uppercase tracking-[0.18em] text-neutral-300">
-                      {fallbackHeroProduct ? fallbackHeroProduct.categoryName : 'Signature Tailoring'}
-                    </p>
-                    <p className="mt-1 font-display text-base font-medium">
-                      {fallbackHeroProduct ? fallbackHeroProduct.name : 'Executive Institutional Apparel'}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Bottom Hero Control Strip */}
-          <div
-            className={`mt-10 pt-5 border-t flex flex-wrap items-center justify-between gap-4 ${
-              currentHero.theme === 'dark' ? 'border-white/15' : 'border-black/10'
-            }`}
-          >
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[11px] font-mono uppercase tracking-[0.14em] opacity-80">
-              <span>Factory Direct</span>
-              <span aria-hidden="true">·</span>
-              <span>MOQ {brandSettings.defaultMoq || 25}+ Units</span>
-              <span aria-hidden="true">·</span>
-              <span>Custom Embroidery &amp; Grading</span>
-            </div>
-
-            {activeBanners.length > 1 && (
-              <div className="flex items-center gap-3">
-                <span className="text-[11px] font-mono tabular-nums tracking-[0.14em]">
-                  {String(heroIndex + 1).padStart(2, '0')} /{' '}
-                  {String(activeBanners.length).padStart(2, '0')}
-                </span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setHeroIndex(
-                        (prev) => (prev - 1 + activeBanners.length) % activeBanners.length
-                      )
-                    }
-                    aria-label="Previous campaign slide"
-                    className={`w-9 h-9 border inline-flex items-center justify-center transition-colors cursor-pointer ${
-                      currentHero.theme === 'dark'
-                        ? 'border-white/30 text-white hover:bg-white hover:text-black'
-                        : 'border-black/25 text-black hover:bg-black hover:text-white'
-                    }`}
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHeroIndex((prev) => (prev + 1) % activeBanners.length)}
-                    aria-label="Next campaign slide"
-                    className={`w-9 h-9 border inline-flex items-center justify-center transition-colors cursor-pointer ${
-                      currentHero.theme === 'dark'
-                        ? 'border-white/30 text-white hover:bg-white hover:text-black'
-                        : 'border-black/25 text-black hover:bg-black hover:text-white'
-                    }`}
-                  >
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </section>
+      {/* 1. DYNAMIC HOMEPAGE HERO BANNER CAROUSEL */}
+      <HeroBannerCarousel
+        banners={activeBanners}
+        carouselSettings={brandSettings.bannerCarousel}
+        onNavigate={onNavigate}
+        fallbackProduct={fallbackHeroProduct}
+      />
 
       {/* 2. ANIMATED CAMPAIGN BANNERS CAROUSEL (3-Up Editorial Showcase) */}
       {campaignCards.length > 0 && (

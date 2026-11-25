@@ -159,7 +159,8 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'id', 'slug', 'name', 'shortDesc', 'fabricFocus', 'moqNote',
-          'silhouette', 'swatchHex', 'imageUrl', 'imagePublicId', 'visible', 'sortOrder', 'createdAt', 'updatedAt'
+          'silhouette', 'swatchHex', 'imageUrl', 'imagePublicId', 'visible',
+          'active', 'isDefault', 'sortOrder', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 128 && data.slug.matches('^[a-z0-9\\-]+$') &&
@@ -172,6 +173,31 @@ service cloud.firestore {
         isOptionalString(data, 'imageUrl', 2048) &&
         isOptionalString(data, 'imagePublicId', 255) &&
         data.visible is bool &&
+        isOptionalBool(data, 'active') &&
+        isOptionalBool(data, 'isDefault') &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSilhouette(data) {
+      return data.keys().hasAll([
+          'id', 'slug', 'name', 'description', 'active', 'isDefault',
+          'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'slug', 'name', 'description', 'previewImageUrl',
+          'previewImagePublicId', 'active', 'isDefault', 'sortOrder',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 60 && data.slug.matches('^[a-z0-9\\-]+$') &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.description is string && data.description.size() <= 500 &&
+        isOptionalString(data, 'previewImageUrl', 2048) &&
+        isOptionalString(data, 'previewImagePublicId', 255) &&
+        data.active is bool &&
+        data.isDefault is bool &&
         data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -186,11 +212,12 @@ service cloud.firestore {
         data.keys().hasOnly([
           'id', 'kicker', 'headline', 'subheadline', 'primaryCtaLabel',
           'primaryCtaRoute', 'secondaryCtaLabel', 'secondaryCtaRoute',
-          'theme', 'imageUrl', 'imagePublicId', 'active', 'sortOrder', 'createdAt', 'updatedAt'
+          'theme', 'imageUrl', 'imagePublicId', 'mobileImageUrl', 'mobileImagePublicId',
+          'bannerConfig', 'active', 'sortOrder', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.id) &&
         data.kicker is string && data.kicker.size() <= 120 &&
-        data.headline is string && data.headline.size() >= 2 && data.headline.size() <= 180 &&
+        data.headline is string && data.headline.size() <= 180 &&
         data.subheadline is string && data.subheadline.size() <= 500 &&
         data.primaryCtaLabel is string && data.primaryCtaLabel.size() <= 60 &&
         data.primaryCtaRoute is string && data.primaryCtaRoute.size() <= 60 &&
@@ -199,6 +226,15 @@ service cloud.firestore {
         data.theme in ['dark', 'light'] &&
         isOptionalString(data, 'imageUrl', 2048) &&
         isOptionalString(data, 'imagePublicId', 255) &&
+        isOptionalString(data, 'mobileImageUrl', 2048) &&
+        isOptionalString(data, 'mobileImagePublicId', 255) &&
+        (!('bannerConfig' in data) || data.bannerConfig == null || data.bannerConfig is map) &&
+        (
+          data.headline.size() >= 1 ||
+          ('imageUrl' in data && data.imageUrl is string && data.imageUrl.size() >= 1) ||
+          ('mobileImageUrl' in data && data.mobileImageUrl is string && data.mobileImageUrl.size() >= 1) ||
+          ('bannerConfig' in data && data.bannerConfig is map)
+        ) &&
         data.active is bool &&
         data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 100 &&
         data.createdAt is timestamp &&
@@ -213,7 +249,7 @@ service cloud.firestore {
           'contactEmail', 'contactPhone', 'officeAddress', 'workingHours',
           'privacyPolicy', 'shippingPolicy', 'returnsPolicy',
           'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent',
-          'themePreset', 'animationPreset', 'updatedAt'
+          'themePreset', 'animationPreset', 'bannerCarousel', 'updatedAt'
         ]) &&
         data.docId in ['branding', 'about', 'contact', 'policies', 'settings'] &&
         isOptionalString(data, 'logoUrl', 2048) &&
@@ -237,6 +273,7 @@ service cloud.firestore {
         isOptionalNumber(data, 'defaultTaxPercent', 0, 100) &&
         (!('themePreset' in data) || data.themePreset == null || data.themePreset in ['elite-black', 'pure-white', 'luxury-gold', 'corporate-blue']) &&
         (!('animationPreset' in data) || data.animationPreset == null || data.animationPreset in ['elegant-fade', 'staggered-reveal', 'luxury-motion', 'smooth-slide', 'minimal-motion']) &&
+        (!('bannerCarousel' in data) || data.bannerCarousel == null || data.bannerCarousel is map) &&
         data.updatedAt is timestamp;
     }
 
@@ -457,9 +494,29 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
           'slug', 'name', 'shortDesc', 'fabricFocus', 'moqNote',
-          'silhouette', 'swatchHex', 'imageUrl', 'imagePublicId', 'visible', 'sortOrder', 'updatedAt'
+          'silhouette', 'swatchHex', 'imageUrl', 'imagePublicId', 'visible',
+          'active', 'isDefault', 'sortOrder', 'updatedAt'
         ]);
       allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    // 3b. Studio Fallback Silhouettes (Public read only active for storefront fallback preview; Admin full CRUD)
+    match /silhouettes/{silhouetteId} {
+      allow get: if isValidId(silhouetteId) && (existing().active == true || isAdmin());
+      allow list: if resource.data.active == true || isTokenAdmin();
+      allow create: if isValidId(silhouetteId) && isAdmin() && isValidSilhouette(incoming()) &&
+        incoming().id == silhouetteId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(silhouetteId) && isAdmin() && isValidSilhouette(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'name', 'description', 'previewImageUrl', 'previewImagePublicId',
+          'active', 'isDefault', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isValidId(silhouetteId) && isAdmin();
     }
 
     // 4. Homepage Banners (Public read only active; Admin full CRUD)
@@ -477,6 +534,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'kicker', 'headline', 'subheadline', 'primaryCtaLabel', 'primaryCtaRoute',
           'secondaryCtaLabel', 'secondaryCtaRoute', 'theme', 'imageUrl', 'imagePublicId',
+          'mobileImageUrl', 'mobileImagePublicId', 'bannerConfig',
           'active', 'sortOrder', 'updatedAt'
         ]);
       allow delete: if isValidId(bannerId) && isAdmin();
@@ -500,7 +558,7 @@ service cloud.firestore {
           'contactEmail', 'contactPhone', 'officeAddress', 'workingHours',
           'privacyPolicy', 'shippingPolicy', 'returnsPolicy',
           'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent',
-          'themePreset', 'animationPreset', 'updatedAt'
+          'themePreset', 'animationPreset', 'bannerCarousel', 'updatedAt'
         ]);
       allow delete: if isValidId(docId) && isAdmin();
     }

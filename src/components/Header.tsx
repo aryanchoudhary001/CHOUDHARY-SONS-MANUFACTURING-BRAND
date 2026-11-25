@@ -512,7 +512,7 @@ export const Header: React.FC<HeaderProps> = ({
                     onClick={() => handleGo(customerUser ? 'account' : 'login')}
                     className="px-4 py-3 bg-black text-white text-xs font-semibold uppercase tracking-[0.12em] hover:bg-neutral-800 transition-colors cursor-pointer text-center"
                   >
-                    {customerUser ? 'My Account' : 'Sign In / OTP'}
+                    {customerUser ? 'My Account' : 'Sign In'}
                   </button>
                   <button
                     type="button"

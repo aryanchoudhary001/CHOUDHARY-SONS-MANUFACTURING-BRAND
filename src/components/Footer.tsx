@@ -89,8 +89,9 @@ export const Footer: React.FC<FooterProps> = ({
               Uniform Categories
             </h3>
             <ul className="space-y-3 text-sm text-neutral-300">
-              {categories
-                .filter((c) => c.active)
+              {[...categories]
+                .filter((c) => c.visible && c.active !== false)
+                .sort((a, b) => a.sortOrder - b.sortOrder)
                 .map((cat) => (
                   <li key={cat.id}>
                     <button

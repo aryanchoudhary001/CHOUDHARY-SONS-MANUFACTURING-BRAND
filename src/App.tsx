@@ -13,12 +13,14 @@ import {
   ThemeAnimationProvider,
   useThemeAnimation,
 } from './context/ThemeAnimationContext';
+import { SilhouetteLibraryProvider } from './context/SilhouetteLibraryContext';
 import {
   INITIAL_BANNERS,
   INITIAL_BRAND_SETTINGS,
   INITIAL_CATEGORIES,
   INITIAL_PRODUCTS,
 } from './data/mockData';
+import { resolveEffectiveSilhouettes } from './lib/catalogLibraries';
 import { auth, testConnection, verifyAdminAccess } from './lib/firebase';
 import {
   createOrderInFirestore,
@@ -33,6 +35,7 @@ import {
   subscribeAllOrdersAdmin,
   subscribeAllProductsAdmin,
   subscribeAllQuotationsAdmin,
+  subscribeAllSilhouettesAdmin,
   subscribeCustomerEnquiries,
   subscribeCustomerOrders,
   subscribeCustomerProfile,
@@ -40,6 +43,7 @@ import {
   subscribePublicBanners,
   subscribePublicCategories,
   subscribePublicProducts,
+  subscribePublicSilhouettes,
   subscribePublicSiteContent,
   subscribeUnsubscribeEventsAdmin,
   updateCustomerProfileInFirestore,
@@ -73,6 +77,7 @@ import {
   Product,
   ProductColor,
   Quotation,
+  SilhouetteItem,
   UnsubscribeEvent,
 } from './types';
 
@@ -165,6 +170,8 @@ export default function App() {
   // Public storefront live Firestore state (falls back cleanly to initial catalog until admin seeds Firestore)
   const [publicProducts, setPublicProducts] = useState<Product[]>(INITIAL_PRODUCTS);
   const [publicCategories, setPublicCategories] = useState<Category[]>(INITIAL_CATEGORIES);
+  const [publicSilhouettes, setPublicSilhouettes] = useState<SilhouetteItem[]>([]);
+  const [hasLivePublicSilhouettes, setHasLivePublicSilhouettes] = useState(false);
   const [publicBanners, setPublicBanners] = useState<HeroBanner[]>(INITIAL_BANNERS);
   const [brandSettings, setBrandSettings] = useState<BrandSettings>(INITIAL_BRAND_SETTINGS);
   const [hasSiteContentSnapshot, setHasSiteContentSnapshot] = useState(false);
@@ -173,6 +180,8 @@ export default function App() {
   // Admin-only live Firestore state (100% real Firestore documents, zero hardcoded stats)
   const [adminProducts, setAdminProducts] = useState<Product[]>([]);
   const [adminCategories, setAdminCategories] = useState<Category[]>([]);
+  const [adminSilhouettes, setAdminSilhouettes] = useState<SilhouetteItem[]>([]);
+  const [hasLiveAdminSilhouettes, setHasLiveAdminSilhouettes] = useState(false);
   const [adminBanners, setAdminBanners] = useState<HeroBanner[]>([]);
   const [adminOrders, setAdminOrders] = useState<Order[]>([]);
   const [adminEnquiries, setAdminEnquiries] = useState<Enquiry[]>([]);
@@ -305,6 +314,10 @@ export default function App() {
         setPublicCategories(list);
       }
     });
+    const unsubSilhouettes = subscribePublicSilhouettes((list, hasLiveDocs) => {
+      setPublicSilhouettes(list);
+      setHasLivePublicSilhouettes(hasLiveDocs);
+    });
     const unsubBanners = subscribePublicBanners((list, hasLiveDocs) => {
       if (hasLiveDocs) {
         setPublicBanners(list);
@@ -318,6 +331,7 @@ export default function App() {
     return () => {
       unsubProducts();
       unsubCategories();
+      unsubSilhouettes();
       unsubBanners();
       unsubContent();
     };
@@ -328,6 +342,8 @@ export default function App() {
     if (!authReady || !isAdminVerified) {
       setAdminProducts([]);
       setAdminCategories([]);
+      setAdminSilhouettes([]);
+      setHasLiveAdminSilhouettes(false);
       setAdminBanners([]);
       setAdminOrders([]);
       setAdminEnquiries([]);
@@ -342,6 +358,10 @@ export default function App() {
     const unsubs = [
       subscribeAllProductsAdmin(setAdminProducts),
       subscribeAllCategoriesAdmin(setAdminCategories),
+      subscribeAllSilhouettesAdmin((list, hasLiveDocs) => {
+        setAdminSilhouettes(list);
+        setHasLiveAdminSilhouettes(hasLiveDocs);
+      }),
       subscribeAllBannersAdmin(setAdminBanners),
       subscribeAllOrdersAdmin(setAdminOrders),
       subscribeAllEnquiriesAdmin(setAdminEnquiries),
@@ -577,47 +597,61 @@ export default function App() {
   const pageTransitionKey =
     route === 'product-detail' && activeProduct ? `${route}-${activeProduct.id}` : route;
 
+  const effectivePublicSilhouettes = resolveEffectiveSilhouettes(
+    publicSilhouettes,
+    hasLivePublicSilhouettes
+  );
+  const effectiveAdminSilhouettes = resolveEffectiveSilhouettes(
+    adminSilhouettes,
+    hasLiveAdminSilhouettes
+  );
+
   return (
-    <ThemeAnimationProvider
-      firestoreTheme={brandSettings.themePreset}
-      firestoreAnimation={brandSettings.animationPreset}
-      hasFirestoreSnapshot={hasSiteContentSnapshot}
-      routeKey={pageTransitionKey}
+    <SilhouetteLibraryProvider
+      silhouettes={route === 'admin' ? effectiveAdminSilhouettes : effectivePublicSilhouettes}
     >
-      {route === 'admin' ? (
-        !isAdminVerified || !currentUser ? (
-          <AdminLoginPage
-            brandSettings={brandSettings}
-            unauthorizedReason={
-              unauthorizedReason ||
-              'Administrator sign-in is required to access the CHOUDHARY & SONS dashboard.'
-            }
-            onLoginSuccess={() => {
-              setIsAdminVerified(true);
-              setUnauthorizedReason(null);
-              navigate('admin');
-            }}
-            onReturnStorefront={() => navigate('home')}
-          />
-        ) : (
-          <AdminDashboard
-            adminEmail={currentUser.email || 'Verified Admin'}
-            products={adminProducts}
-            categories={adminCategories}
-            orders={adminOrders}
-            banners={adminBanners}
-            enquiries={adminEnquiries}
-            customers={adminCustomers}
-            campaigns={adminCampaigns}
-            unsubscribeEvents={adminUnsubscribeEvents}
-            quotations={adminQuotations}
-            admins={adminRegistry}
-            brandSettings={brandSettings}
-            initialTab={adminInitialTab}
-            onExitAdmin={() => navigate('home')}
-            onLogout={handleSignOut}
-          />
-        )
+      <ThemeAnimationProvider
+        firestoreTheme={brandSettings.themePreset}
+        firestoreAnimation={brandSettings.animationPreset}
+        hasFirestoreSnapshot={hasSiteContentSnapshot}
+        routeKey={pageTransitionKey}
+      >
+        {route === 'admin' ? (
+          !isAdminVerified || !currentUser ? (
+            <AdminLoginPage
+              brandSettings={brandSettings}
+              unauthorizedReason={
+                unauthorizedReason ||
+                'Administrator sign-in is required to access the CHOUDHARY & SONS dashboard.'
+              }
+              onLoginSuccess={() => {
+                setIsAdminVerified(true);
+                setUnauthorizedReason(null);
+                navigate('admin');
+              }}
+              onReturnStorefront={() => navigate('home')}
+            />
+          ) : (
+            <AdminDashboard
+              adminEmail={currentUser.email || 'Verified Admin'}
+              products={adminProducts}
+              categories={adminCategories}
+              silhouettes={effectiveAdminSilhouettes}
+              hasLiveSilhouettes={hasLiveAdminSilhouettes}
+              orders={adminOrders}
+              banners={adminBanners}
+              enquiries={adminEnquiries}
+              customers={adminCustomers}
+              campaigns={adminCampaigns}
+              unsubscribeEvents={adminUnsubscribeEvents}
+              quotations={adminQuotations}
+              admins={adminRegistry}
+              brandSettings={brandSettings}
+              initialTab={adminInitialTab}
+              onExitAdmin={() => navigate('home')}
+              onLogout={handleSignOut}
+            />
+          )
       ) : (
         <StorefrontShell
           route={route}
@@ -815,7 +849,8 @@ export default function App() {
           )}
         </StorefrontShell>
       )}
-    </ThemeAnimationProvider>
+      </ThemeAnimationProvider>
+    </SilhouetteLibraryProvider>
   );
 }
 

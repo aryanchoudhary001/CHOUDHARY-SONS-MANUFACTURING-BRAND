@@ -34,8 +34,9 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
 
       <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-14 sm:py-20">
         <div className="space-y-10">
-          {categories
-            .filter((c) => c.active)
+          {[...categories]
+            .filter((c) => c.visible && c.active !== false)
+            .sort((a, b) => a.sortOrder - b.sortOrder)
             .map((category, idx) => {
               const catProducts = products.filter((p) => p.categorySlug === category.slug);
               return (

@@ -23,8 +23,18 @@ import {
   isValidThemePreset,
 } from '../config/themeAndAnimation';
 import {
+  isValidBannerUrl,
+  normalizeCarouselSettings,
+} from './bannerUtils';
+import {
+  DEFAULT_SILHOUETTE_LIBRARY,
+  normalizeSlug,
+} from './catalogLibraries';
+import {
   AdminUserRecord,
   AnimationPresetId,
+  BannerCarouselSettings,
+  BannerConfig,
   BrandSettings,
   CampaignStatus,
   CampaignType,
@@ -42,6 +52,7 @@ import {
   QuotationItem,
   QuotationStatus,
   SavedAddress,
+  SilhouetteItem,
   ThemePresetId,
   UnsubscribeEvent,
 } from '../types';
@@ -139,6 +150,7 @@ function mapDocToProduct(id: string, data: Record<string, unknown>): Product {
 
 function mapDocToCategory(id: string, data: Record<string, unknown>): Category {
   const visible = data.visible !== undefined ? Boolean(data.visible) : true;
+  const active = data.active !== undefined ? Boolean(data.active) : visible;
   return {
     id,
     slug: (data.slug as string) || slugify((data.name as string) || id),
@@ -154,7 +166,30 @@ function mapDocToCategory(id: string, data: Record<string, unknown>): Category {
         ? data.imagePublicId
         : undefined,
     visible,
-    active: visible,
+    active,
+    isDefault: Boolean(data.isDefault),
+    sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 1,
+    createdAt: formatTimestamp(data.createdAt),
+    updatedAt: formatTimestamp(data.updatedAt),
+  };
+}
+
+function mapDocToSilhouette(id: string, data: Record<string, unknown>): SilhouetteItem {
+  return {
+    id,
+    slug: (data.slug as string) || normalizeSlug((data.name as string) || id, 60),
+    name: (data.name as string) || '',
+    description: typeof data.description === 'string' ? data.description : '',
+    previewImageUrl:
+      typeof data.previewImageUrl === 'string' && data.previewImageUrl
+        ? data.previewImageUrl
+        : undefined,
+    previewImagePublicId:
+      typeof data.previewImagePublicId === 'string' && data.previewImagePublicId
+        ? data.previewImagePublicId
+        : undefined,
+    active: data.active !== undefined ? Boolean(data.active) : true,
+    isDefault: Boolean(data.isDefault),
     sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 1,
     createdAt: formatTimestamp(data.createdAt),
     updatedAt: formatTimestamp(data.updatedAt),
@@ -164,18 +199,30 @@ function mapDocToCategory(id: string, data: Record<string, unknown>): Category {
 function mapDocToBanner(id: string, data: Record<string, unknown>): HeroBanner {
   return {
     id,
-    kicker: (data.kicker as string) || '',
-    headline: (data.headline as string) || '',
-    subheadline: (data.subheadline as string) || '',
-    primaryCtaLabel: (data.primaryCtaLabel as string) || 'Explore Collection',
+    kicker: typeof data.kicker === 'string' ? data.kicker : '',
+    headline: typeof data.headline === 'string' ? data.headline : '',
+    subheadline: typeof data.subheadline === 'string' ? data.subheadline : '',
+    primaryCtaLabel: typeof data.primaryCtaLabel === 'string' ? data.primaryCtaLabel : '',
     primaryCtaRoute: (data.primaryCtaRoute as HeroBanner['primaryCtaRoute']) || 'products',
-    secondaryCtaLabel: (data.secondaryCtaLabel as string) || 'Request Bulk Quote',
+    secondaryCtaLabel: typeof data.secondaryCtaLabel === 'string' ? data.secondaryCtaLabel : '',
     secondaryCtaRoute: (data.secondaryCtaRoute as HeroBanner['secondaryCtaRoute']) || 'bulk-orders',
     theme: data.theme === 'light' ? 'light' : 'dark',
     imageUrl: typeof data.imageUrl === 'string' && data.imageUrl ? data.imageUrl : undefined,
     imagePublicId:
       typeof data.imagePublicId === 'string' && data.imagePublicId
         ? data.imagePublicId
+        : undefined,
+    mobileImageUrl:
+      typeof data.mobileImageUrl === 'string' && data.mobileImageUrl
+        ? data.mobileImageUrl
+        : undefined,
+    mobileImagePublicId:
+      typeof data.mobileImagePublicId === 'string' && data.mobileImagePublicId
+        ? data.mobileImagePublicId
+        : undefined,
+    bannerConfig:
+      data.bannerConfig && typeof data.bannerConfig === 'object'
+        ? (data.bannerConfig as BannerConfig)
         : undefined,
     active: Boolean(data.active),
     sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 1,
@@ -369,6 +416,7 @@ export function subscribePublicCategories(
     (snap) => {
       const list = snap.docs
         .map((d) => mapDocToCategory(d.id, d.data()))
+        .filter((c) => c.active !== false)
         .sort((a, b) => a.sortOrder - b.sortOrder);
       onData(list, !snap.empty);
     },
@@ -389,6 +437,41 @@ export function subscribeAllCategoriesAdmin(onData: (categories: Category[]) => 
     },
     (error) => {
       handleFirestoreError(error, OperationType.LIST, 'categories', false);
+    }
+  );
+}
+
+export function subscribePublicSilhouettes(
+  onData: (silhouettes: SilhouetteItem[], hasLiveDocs: boolean) => void
+) {
+  const q = query(collection(db, 'silhouettes'), where('active', '==', true));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapDocToSilhouette(d.id, d.data()))
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      onData(list, !snap.empty);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'silhouettes', false);
+    }
+  );
+}
+
+export function subscribeAllSilhouettesAdmin(
+  onData: (silhouettes: SilhouetteItem[], hasLiveDocs: boolean) => void
+) {
+  return onSnapshot(
+    collection(db, 'silhouettes'),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapDocToSilhouette(d.id, d.data()))
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      onData(list, !snap.empty);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'silhouettes', false);
     }
   );
 }
@@ -449,6 +532,11 @@ export function subscribePublicSiteContent(onData: (settings: Partial<BrandSetti
           if (isValidThemePreset(data.themePreset)) merged.themePreset = data.themePreset;
           if (isValidAnimationPreset(data.animationPreset)) {
             merged.animationPreset = data.animationPreset;
+          }
+          if (data.bannerCarousel && typeof data.bannerCarousel === 'object') {
+            merged.bannerCarousel = normalizeCarouselSettings(
+              data.bannerCarousel as Partial<BannerCarouselSettings>
+            );
           }
         } else if (d.id === 'about') {
           if (typeof data.aboutTitle === 'string') merged.aboutTitle = data.aboutTitle;
@@ -832,24 +920,29 @@ export async function saveCategoryToFirestore(
     imageUrl?: string;
     imagePublicId?: string;
     visible: boolean;
+    active?: boolean;
+    isDefault?: boolean;
     sortOrder: number;
   },
   isNew: boolean
 ): Promise<string> {
   const id = sanitizeId(input.id || `cat-${Date.now()}`);
   const docRef = doc(db, 'categories', id);
+  const cleanActive = input.active !== undefined ? Boolean(input.active) : Boolean(input.visible);
   const payload = {
-    slug: slugify(input.slug || input.name),
+    slug: normalizeSlug(input.slug || input.name, 128) || slugify(input.name),
     name: input.name.trim().slice(0, 120),
-    shortDesc: input.shortDesc.trim().slice(0, 500),
-    fabricFocus: input.fabricFocus.trim().slice(0, 200),
-    moqNote: input.moqNote.trim().slice(0, 120),
-    silhouette: input.silhouette,
-    swatchHex: input.swatchHex.slice(0, 16),
+    shortDesc: (input.shortDesc || '').trim().slice(0, 500),
+    fabricFocus: (input.fabricFocus || '').trim().slice(0, 200),
+    moqNote: (input.moqNote || 'Bulk from 25 units').trim().slice(0, 120),
+    silhouette: (input.silhouette || 'formal-blazer').slice(0, 60),
+    swatchHex: (input.swatchHex || '#141414').slice(0, 16),
     imageUrl: input.imageUrl ? input.imageUrl.slice(0, 2048) : null,
     imagePublicId: input.imagePublicId ? input.imagePublicId.slice(0, 255) : null,
     visible: Boolean(input.visible),
-    sortOrder: Math.max(0, Number(input.sortOrder) || 1),
+    active: cleanActive,
+    isDefault: Boolean(input.isDefault),
+    sortOrder: Math.max(0, Math.min(1000, Number(input.sortOrder) || 1)),
     updatedAt: serverTimestamp(),
   };
 
@@ -870,11 +963,208 @@ export async function saveCategoryToFirestore(
   }
 }
 
+export async function setDefaultCategoryInFirestore(
+  targetCategoryId: string,
+  allCategories: Category[]
+): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    for (const cat of allCategories) {
+      const shouldBeDefault = cat.id === targetCategoryId;
+      if (Boolean(cat.isDefault) !== shouldBeDefault) {
+        batch.update(doc(db, 'categories', cat.id), {
+          isDefault: shouldBeDefault,
+          ...(shouldBeDefault ? { active: true } : {}),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `categories/${targetCategoryId}`);
+  }
+}
+
 export async function deleteCategoryFromFirestore(categoryId: string): Promise<void> {
   try {
     await deleteDoc(doc(db, 'categories', categoryId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `categories/${categoryId}`);
+  }
+}
+
+/**
+ * Persists the 14 built-in studio silhouettes into Firestore `/silhouettes` on the
+ * admin's first silhouette mutation so built-in options are preserved and editable.
+ */
+async function ensureSilhouettesSeededIfNeeded(hasLiveDocs: boolean): Promise<void> {
+  if (hasLiveDocs) return;
+  const batch = writeBatch(db);
+  for (const sil of DEFAULT_SILHOUETTE_LIBRARY) {
+    batch.set(doc(db, 'silhouettes', sil.id), {
+      id: sil.id,
+      slug: sil.slug,
+      name: sil.name,
+      description: sil.description,
+      previewImageUrl: null,
+      previewImagePublicId: null,
+      active: sil.active,
+      isDefault: sil.isDefault,
+      sortOrder: sil.sortOrder,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+  await batch.commit();
+}
+
+export async function saveSilhouetteToFirestore(
+  input: {
+    id?: string;
+    name: string;
+    slug?: string;
+    description?: string;
+    previewImageUrl?: string;
+    previewImagePublicId?: string;
+    active: boolean;
+    isDefault?: boolean;
+    sortOrder: number;
+  },
+  isNew: boolean,
+  options?: { hasLiveDocs?: boolean; allSilhouettes?: SilhouetteItem[] }
+): Promise<string> {
+  const cleanSlug = normalizeSlug(input.slug || input.name, 60);
+  if (!cleanSlug || cleanSlug.length < 2) {
+    throw new Error('Silhouette slug must be at least 2 lowercase alphanumeric characters.');
+  }
+  const cleanPreviewUrl = (input.previewImageUrl || '').trim();
+  if (cleanPreviewUrl && !isValidBannerUrl(cleanPreviewUrl)) {
+    throw new Error('Silhouette preview image URL must be a valid http(s) or relative URL.');
+  }
+
+  const id = sanitizeId(input.id || `sil-${cleanSlug}-${Date.now().toString(36).slice(-4)}`);
+  const docRef = doc(db, 'silhouettes', id);
+
+  const payload = {
+    slug: cleanSlug,
+    name: input.name.trim().slice(0, 120),
+    description: (input.description || '').trim().slice(0, 500),
+    previewImageUrl: cleanPreviewUrl ? cleanPreviewUrl.slice(0, 2048) : null,
+    previewImagePublicId: input.previewImagePublicId
+      ? input.previewImagePublicId.trim().slice(0, 255)
+      : null,
+    active: Boolean(input.active),
+    isDefault: Boolean(input.isDefault),
+    sortOrder: Math.max(0, Math.min(1000, Number(input.sortOrder) || 1)),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (options?.hasLiveDocs === false) {
+      await ensureSilhouettesSeededIfNeeded(false);
+    }
+
+    if (isNew) {
+      await setDoc(docRef, {
+        id,
+        ...payload,
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(docRef, payload);
+    }
+
+    if (payload.isDefault && options?.allSilhouettes) {
+      const batch = writeBatch(db);
+      let hasUpdates = false;
+      for (const sil of options.allSilhouettes) {
+        if (sil.id !== id && sil.isDefault) {
+          batch.update(doc(db, 'silhouettes', sil.id), {
+            isDefault: false,
+            updatedAt: serverTimestamp(),
+          });
+          hasUpdates = true;
+        }
+      }
+      if (hasUpdates) {
+        await batch.commit();
+      }
+    }
+
+    return id;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      isNew ? OperationType.CREATE : OperationType.UPDATE,
+      `silhouettes/${id}`
+    );
+    return id;
+  }
+}
+
+export async function setDefaultSilhouetteInFirestore(
+  targetId: string,
+  allSilhouettes: SilhouetteItem[],
+  options?: { hasLiveDocs?: boolean }
+): Promise<void> {
+  try {
+    if (options?.hasLiveDocs === false) {
+      await ensureSilhouettesSeededIfNeeded(false);
+    }
+    const batch = writeBatch(db);
+    for (const sil of allSilhouettes) {
+      const shouldBeDefault = sil.id === targetId;
+      if (Boolean(sil.isDefault) !== shouldBeDefault || (shouldBeDefault && !sil.active)) {
+        batch.update(doc(db, 'silhouettes', sil.id), {
+          isDefault: shouldBeDefault,
+          ...(shouldBeDefault ? { active: true } : {}),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `silhouettes/${targetId}`);
+  }
+}
+
+export async function reorderSilhouettesInFirestore(
+  itemA: SilhouetteItem,
+  orderA: number,
+  itemB: SilhouetteItem,
+  orderB: number,
+  options?: { hasLiveDocs?: boolean }
+): Promise<void> {
+  try {
+    if (options?.hasLiveDocs === false) {
+      await ensureSilhouettesSeededIfNeeded(false);
+    }
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'silhouettes', itemA.id), {
+      sortOrder: Math.max(0, Math.min(1000, orderA)),
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'silhouettes', itemB.id), {
+      sortOrder: Math.max(0, Math.min(1000, orderB)),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `silhouettes/${itemA.id}`);
+  }
+}
+
+export async function deleteSilhouetteFromFirestore(
+  silhouetteId: string,
+  options?: { hasLiveDocs?: boolean }
+): Promise<void> {
+  try {
+    if (options?.hasLiveDocs === false) {
+      await ensureSilhouettesSeededIfNeeded(false);
+    }
+    await deleteDoc(doc(db, 'silhouettes', silhouetteId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `silhouettes/${silhouetteId}`);
   }
 }
 
@@ -891,6 +1181,9 @@ export async function saveBannerToFirestore(
     theme: 'dark' | 'light';
     imageUrl?: string;
     imagePublicId?: string;
+    mobileImageUrl?: string;
+    mobileImagePublicId?: string;
+    bannerConfig?: BannerConfig;
     active: boolean;
     sortOrder: number;
   },
@@ -898,21 +1191,44 @@ export async function saveBannerToFirestore(
 ): Promise<string> {
   const id = sanitizeId(input.id || `ban-${Date.now()}`);
   const docRef = doc(db, 'banners', id);
-  const payload = {
-    kicker: input.kicker.trim().slice(0, 120),
-    headline: input.headline.trim().slice(0, 180),
-    subheadline: input.subheadline.trim().slice(0, 500),
-    primaryCtaLabel: input.primaryCtaLabel.trim().slice(0, 60),
-    primaryCtaRoute: input.primaryCtaRoute.trim().slice(0, 60),
-    secondaryCtaLabel: input.secondaryCtaLabel.trim().slice(0, 60),
-    secondaryCtaRoute: input.secondaryCtaRoute.trim().slice(0, 60),
-    theme: input.theme,
-    imageUrl: input.imageUrl ? input.imageUrl.slice(0, 2048) : null,
-    imagePublicId: input.imagePublicId ? input.imagePublicId.slice(0, 255) : null,
+
+  const cleanImageUrl = (input.imageUrl || '').trim();
+  const cleanMobileImageUrl = (input.mobileImageUrl || '').trim();
+  if (cleanImageUrl && !isValidBannerUrl(cleanImageUrl)) {
+    throw new Error('Desktop banner image URL must be a valid http(s) or relative path.');
+  }
+  if (cleanMobileImageUrl && !isValidBannerUrl(cleanMobileImageUrl)) {
+    throw new Error('Mobile banner image URL must be a valid http(s) or relative path.');
+  }
+
+  // Deep-clone bannerConfig via JSON roundtrip to strip any undefined values cleanly for Firestore
+  const sanitizedConfig = input.bannerConfig
+    ? (JSON.parse(JSON.stringify(input.bannerConfig)) as BannerConfig)
+    : null;
+
+  const payload: Record<string, unknown> = {
+    kicker: (input.kicker || '').trim().slice(0, 120),
+    headline: (input.headline || '').trim().slice(0, 180),
+    subheadline: (input.subheadline || '').trim().slice(0, 500),
+    primaryCtaLabel: (input.primaryCtaLabel || '').trim().slice(0, 60),
+    primaryCtaRoute: (input.primaryCtaRoute || 'products').trim().slice(0, 60),
+    secondaryCtaLabel: (input.secondaryCtaLabel || '').trim().slice(0, 60),
+    secondaryCtaRoute: (input.secondaryCtaRoute || 'bulk-orders').trim().slice(0, 60),
+    theme: input.theme === 'light' ? 'light' : 'dark',
+    imageUrl: cleanImageUrl ? cleanImageUrl.slice(0, 2048) : null,
+    imagePublicId: input.imagePublicId ? input.imagePublicId.trim().slice(0, 255) : null,
+    mobileImageUrl: cleanMobileImageUrl ? cleanMobileImageUrl.slice(0, 2048) : null,
+    mobileImagePublicId: input.mobileImagePublicId
+      ? input.mobileImagePublicId.trim().slice(0, 255)
+      : null,
     active: Boolean(input.active),
-    sortOrder: Math.max(0, Number(input.sortOrder) || 1),
+    sortOrder: Math.min(100, Math.max(0, Number(input.sortOrder) || 1)),
     updatedAt: serverTimestamp(),
   };
+
+  if (sanitizedConfig !== null) {
+    payload.bannerConfig = sanitizedConfig;
+  }
 
   try {
     if (isNew) {
@@ -941,7 +1257,7 @@ export async function deleteBannerFromFirestore(bannerId: string): Promise<void>
 
 export async function saveSiteContentDoc(
   docId: 'branding' | 'about' | 'contact' | 'policies' | 'settings',
-  fields: Record<string, string | number | null>
+  fields: Record<string, unknown>
 ): Promise<void> {
   try {
     await setDoc(
@@ -968,6 +1284,15 @@ export async function saveThemeAnimationSettingsToFirestore(
   await saveSiteContentDoc('branding', {
     themePreset,
     animationPreset,
+  });
+}
+
+export async function saveBannerCarouselSettingsToFirestore(
+  settings: BannerCarouselSettings
+): Promise<void> {
+  const normalized = normalizeCarouselSettings(settings);
+  await saveSiteContentDoc('branding', {
+    bannerCarousel: normalized,
   });
 }
 

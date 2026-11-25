@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { useSilhouetteLibrary } from '../context/SilhouetteLibraryContext';
+import { inferFallbackVectorSilhouette } from '../lib/catalogLibraries';
 import { GarmentSilhouette } from '../types';
 
 interface GarmentVisualProps {
@@ -6,6 +8,7 @@ interface GarmentVisualProps {
   colorHex?: string;
   accentHex?: string;
   imageUrl?: string;
+  silhouettePreviewUrl?: string;
   alt: string;
   viewMode?: 'front' | 'detail' | 'spec';
   className?: string;
@@ -27,22 +30,27 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
   colorHex = '#141414',
   accentHex,
   imageUrl,
+  silhouettePreviewUrl,
   alt,
   viewMode = 'front',
   className = '',
   darkBackdrop = false,
 }) => {
+  const { getBySlug } = useSilhouetteLibrary();
+  const librarySilhouette = getBySlug(silhouette);
+  const resolvedPreviewUrl = silhouettePreviewUrl || librarySilhouette?.previewImageUrl;
+  const effectiveImageUrl = imageUrl || (viewMode === 'front' ? resolvedPreviewUrl : undefined);
   const [imgError, setImgError] = useState(false);
 
   useEffect(() => {
     setImgError(false);
-  }, [imageUrl]);
+  }, [effectiveImageUrl]);
 
-  if (imageUrl && !imgError) {
+  if (effectiveImageUrl && !imgError) {
     return (
       <div className={`relative w-full h-full overflow-hidden bg-[#F4F4F4] ${className}`}>
         <img
-          src={imageUrl}
+          src={effectiveImageUrl}
           alt={alt}
           referrerPolicy="no-referrer"
           onError={() => setImgError(true)}
@@ -52,7 +60,8 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
     );
   }
 
-  const uid = `${silhouette}-${colorHex.replace('#', '')}-${darkBackdrop ? 'd' : 'l'}`;
+  const vectorSilhouette = inferFallbackVectorSilhouette(silhouette);
+  const uid = `${vectorSilhouette}-${colorHex.replace('#', '')}-${darkBackdrop ? 'd' : 'l'}`;
   const lightFabric = isLightColor(colorHex);
   const strokeColor = lightFabric ? '#1E1E1E' : 'rgba(255,255,255,0.24)';
   const strongLine = lightFabric ? '#111111' : 'rgba(255,255,255,0.44)';
@@ -223,9 +232,9 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
         />
 
         <g filter={`url(#shadow-${uid})`}>
-          {(silhouette === 'formal-blazer' || silhouette === 'executive-suit') && (
+          {(vectorSilhouette === 'formal-blazer' || vectorSilhouette === 'executive-suit') && (
             <g transform="translate(0, 10)">
-              {silhouette === 'executive-suit' && (
+              {vectorSilhouette === 'executive-suit' && (
                 <g>
                   <path
                     d="M126 300 L234 300 L238 418 L188 418 L180 342 L172 418 L122 418 Z"
@@ -271,7 +280,7 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
             </g>
           )}
 
-          {(silhouette === 'poplin-shirt' || silhouette === 'corporate-overshirt') && (
+          {(vectorSilhouette === 'poplin-shirt' || vectorSilhouette === 'corporate-overshirt') && (
             <g transform="translate(0, 12)">
               <path
                 d="M146 76 L180 94 L214 76 L274 106 L296 294 L262 298 L248 166 L244 362 C210 374 150 374 116 362 L112 166 L98 298 L64 294 L86 106 Z"
@@ -283,7 +292,7 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
               {/* Interior neckband & woven label */}
               <path d="M146 76 Q180 68 214 76 L180 94 Z" fill={shadeFill} opacity="0.7" />
               <rect x="172" y="79" width="16" height="5" fill="#111111" opacity="0.65" />
-              {silhouette === 'poplin-shirt' ? (
+              {vectorSilhouette === 'poplin-shirt' ? (
                 <g>
                   <path d="M146 76 L180 108 L150 116 L134 90 Z" fill={shadeFill} stroke={strongLine} strokeWidth="1.2" />
                   <path d="M214 76 L180 108 L210 116 L226 90 Z" fill={shadeFill} stroke={strongLine} strokeWidth="1.2" />
@@ -308,7 +317,7 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
             </g>
           )}
 
-          {(silhouette === 'industrial-coverall' || silhouette === 'technician-set') && (
+          {(vectorSilhouette === 'industrial-coverall' || vectorSilhouette === 'technician-set') && (
             <g transform="translate(0, 6)">
               <path
                 d="M146 60 L180 78 L214 60 L272 86 L292 222 L256 226 L244 146 L238 242 L248 416 L194 416 L180 302 L166 416 L112 416 L122 242 L116 146 L104 226 L68 222 L88 86 Z"
@@ -327,7 +336,7 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
               <line x1="194" y1="144" x2="230" y2="144" stroke={strongLine} strokeWidth="1.1" />
               <rect x="118" y="306" width="36" height="44" fill={shadeFill} stroke={strokeColor} strokeWidth="1" />
               <rect x="206" y="306" width="36" height="44" fill={shadeFill} stroke={strokeColor} strokeWidth="1" />
-              {silhouette === 'industrial-coverall' && (
+              {vectorSilhouette === 'industrial-coverall' && (
                 <g opacity="0.75">
                   <rect x="74" y="182" width="33" height="6" fill="#E5E5E5" />
                   <rect x="253" y="182" width="33" height="6" fill="#E5E5E5" />
@@ -338,7 +347,7 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
             </g>
           )}
 
-          {(silhouette === 'chore-jacket' || silhouette === 'custom-softshell') && (
+          {(vectorSilhouette === 'chore-jacket' || vectorSilhouette === 'custom-softshell') && (
             <g transform="translate(0, 14)">
               <path
                 d="M142 74 L180 92 L218 74 L278 104 L298 296 L260 300 L248 166 L246 350 L114 350 L112 166 L100 300 L62 296 L82 104 Z"
@@ -347,7 +356,7 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
                 strokeWidth="1.4"
                 strokeLinejoin="round"
               />
-              {silhouette === 'custom-softshell' ? (
+              {vectorSilhouette === 'custom-softshell' ? (
                 <path d="M142 66 L218 66 L216 98 L144 98 Z" fill={shadeFill} stroke={strongLine} strokeWidth="1.4" />
               ) : (
                 <g>
@@ -356,7 +365,7 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
                 </g>
               )}
               <line x1="180" y1="98" x2="180" y2="350" stroke={strongLine} strokeWidth="1.5" />
-              {silhouette === 'chore-jacket' &&
+              {vectorSilhouette === 'chore-jacket' &&
                 [130, 182, 234, 286, 330].map((cy) => <circle key={cy} cx="180" cy={cy} r="3.4" fill={buttonFill} />)}
               <rect x="128" y="150" width="38" height="44" fill={shadeFill} stroke={strokeColor} strokeWidth="1.1" />
               <rect x="194" y="150" width="38" height="44" fill={shadeFill} stroke={strokeColor} strokeWidth="1.1" />
@@ -365,7 +374,7 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
             </g>
           )}
 
-          {silhouette === 'chef-coat' && (
+          {vectorSilhouette === 'chef-coat' && (
             <g transform="translate(0, 12)">
               <path
                 d="M146 72 L214 72 L274 102 L292 276 L256 280 L246 164 L244 358 L116 358 L114 164 L104 280 L68 276 L86 102 Z"
@@ -386,7 +395,7 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
             </g>
           )}
 
-          {silhouette === 'hospitality-vest' && (
+          {vectorSilhouette === 'hospitality-vest' && (
             <g transform="translate(0, 16)">
               <path
                 d="M148 70 L212 70 L264 100 L282 280 L248 282 L238 158 L234 328 L126 328 L122 158 L112 282 L78 280 L96 100 Z"
@@ -410,7 +419,7 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
             </g>
           )}
 
-          {silhouette === 'medical-scrubs' && (
+          {vectorSilhouette === 'medical-scrubs' && (
             <g transform="translate(0, 8)">
               <path
                 d="M124 276 L236 276 L240 416 L192 416 L180 330 L168 416 L120 416 Z"
@@ -433,7 +442,7 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
             </g>
           )}
 
-          {silhouette === 'lab-coat' && (
+          {vectorSilhouette === 'lab-coat' && (
             <g transform="translate(0, 8)">
               <path
                 d="M144 68 L180 174 L216 68 L274 96 L294 282 L258 286 L246 164 L250 404 L110 404 L114 164 L102 286 L66 282 L86 96 Z"
@@ -454,7 +463,7 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
             </g>
           )}
 
-          {(silhouette === 'custom-polo' || silhouette === 'utility-polo') && (
+          {(vectorSilhouette === 'custom-polo' || vectorSilhouette === 'utility-polo') && (
             <g transform="translate(0, 14)">
               <path
                 d="M146 74 L180 96 L214 74 L274 106 L288 196 L250 206 L242 156 L240 358 L120 358 L118 156 L110 206 L72 196 L86 106 Z"

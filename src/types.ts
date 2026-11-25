@@ -1,6 +1,6 @@
 export type CategorySlug = string;
 
-export type GarmentSilhouette =
+export type BuiltInGarmentSilhouette =
   | 'formal-blazer'
   | 'poplin-shirt'
   | 'corporate-overshirt'
@@ -15,6 +15,22 @@ export type GarmentSilhouette =
   | 'lab-coat'
   | 'custom-polo'
   | 'custom-softshell';
+
+export type GarmentSilhouette = string;
+
+export interface SilhouetteItem {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  previewImageUrl?: string;
+  previewImagePublicId?: string;
+  active: boolean;
+  isDefault: boolean;
+  sortOrder: number;
+  createdAt?: string;
+  updatedAt?: string;
+}
 
 export interface ProductColor {
   name: string;
@@ -70,6 +86,7 @@ export interface Category {
   swatchHex: string;
   visible: boolean;
   active: boolean;
+  isDefault?: boolean;
   sortOrder: number;
   imageUrl?: string;
   imagePublicId?: string;
@@ -91,6 +108,142 @@ export interface CartItem {
   imageUrl?: string;
 }
 
+export type BannerLayoutMode =
+  | 'image-only'
+  | 'image-with-text'
+  | 'text-overlay'
+  | 'split'
+  | 'custom';
+
+export type BannerImageFit = 'cover' | 'contain';
+export type BannerImagePosition = 'center' | 'left' | 'right' | 'top' | 'bottom' | 'custom';
+export type BannerAlign = 'left' | 'center' | 'right';
+export type BannerVerticalPosition = 'top' | 'center' | 'bottom';
+export type BannerFontFamily = 'display' | 'sans' | 'serif' | 'mono';
+export type BannerFontWeight = '400' | '500' | '600' | '700';
+export type BannerButtonStyle = 'solid' | 'outline' | 'text';
+export type BannerButtonSize = 'sm' | 'md' | 'lg';
+export type BannerButtonLayout = 'inline' | 'stacked';
+
+export interface BannerImageConfig {
+  visible: boolean;
+  fit: BannerImageFit;
+  position: BannerImagePosition;
+  customX: number;
+  customY: number;
+  altText: string;
+}
+
+export interface BannerTextElementConfig {
+  visible: boolean;
+  text: string;
+  fontFamily: BannerFontFamily;
+  fontSize: string;
+  fontWeight: BannerFontWeight;
+  color: string;
+  letterSpacing: string;
+  lineHeight: string;
+  align: BannerAlign;
+  verticalPosition: BannerVerticalPosition;
+  maxWidth: string;
+  textShadow: boolean;
+}
+
+export interface BannerTextsConfig {
+  kicker: BannerTextElementConfig;
+  headline: BannerTextElementConfig;
+  description: BannerTextElementConfig;
+  supportingText: BannerTextElementConfig;
+  footerText: BannerTextElementConfig;
+}
+
+export interface BannerButtonConfig {
+  id: string;
+  enabled: boolean;
+  label: string;
+  destinationType: 'internal' | 'external';
+  destination: string;
+  style: BannerButtonStyle;
+  bgColor: string;
+  textColor: string;
+  borderColor: string;
+  size: BannerButtonSize;
+  position: BannerAlign;
+  order: number;
+}
+
+export interface BannerLayoutConfig {
+  mode: BannerLayoutMode;
+  horizontalPosition: BannerAlign;
+  verticalPosition: BannerVerticalPosition;
+  contentAlign: BannerAlign;
+  contentWidth: string;
+  overlayOpacity: number;
+  overlayColor: string;
+  backgroundColor: string;
+  textAreaBgEnabled: boolean;
+  textAreaBgColor: string;
+  textAreaBgOpacity: number;
+  desktopHeight: number;
+  tabletHeight: number;
+  mobileHeight: number;
+}
+
+export interface BannerResponsiveConfig {
+  desktop: {
+    headlineSize: string;
+    descriptionSize: string;
+    textPosition: BannerAlign;
+    buttonLayout: BannerButtonLayout;
+  };
+  tablet: {
+    customized: boolean;
+    height: number;
+    headlineSize: string;
+    descriptionSize: string;
+    contentAlign: BannerAlign;
+    imageFit: BannerImageFit;
+    imagePosition: BannerImagePosition;
+    imageCustomX: number;
+    imageCustomY: number;
+  };
+  mobile: {
+    customized: boolean;
+    height: number;
+    headlineSize: string;
+    descriptionSize: string;
+    textAlign: BannerAlign;
+    contentVerticalPosition: BannerVerticalPosition;
+    contentHorizontalPosition: BannerAlign;
+    buttonLayout: BannerButtonLayout;
+    buttonSize: BannerButtonSize;
+    imageFit: BannerImageFit;
+    imagePosition: BannerImagePosition;
+    imageCustomX: number;
+    imageCustomY: number;
+  };
+}
+
+export interface BannerConfig {
+  version: 2;
+  image: BannerImageConfig;
+  texts: BannerTextsConfig;
+  buttons: BannerButtonConfig[];
+  layout: BannerLayoutConfig;
+  responsive: BannerResponsiveConfig;
+}
+
+export interface BannerCarouselSettings {
+  autoSlide: boolean;
+  slideDurationMs: number;
+  transitionStyle: 'fade' | 'slide';
+  showArrows: boolean;
+  showDots: boolean;
+  pauseOnHover: boolean;
+  pauseOnInteract: boolean;
+  enableSwipe: boolean;
+}
+
 export interface HeroBanner {
   id: string;
   kicker: string;
@@ -105,6 +258,9 @@ export interface HeroBanner {
   sortOrder: number;
   imageUrl?: string;
   imagePublicId?: string;
+  mobileImageUrl?: string;
+  mobileImagePublicId?: string;
+  bannerConfig?: BannerConfig;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -347,6 +503,7 @@ export interface BrandSettings {
   defaultTaxPercent?: number;
   themePreset?: ThemePresetId;
   animationPreset?: AnimationPresetId;
+  bannerCarousel?: BannerCarouselSettings;
 }
 
 export type PageRoute =

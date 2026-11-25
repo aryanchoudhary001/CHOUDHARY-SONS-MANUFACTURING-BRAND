@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowDown,
   ArrowLeft,
   ArrowUp,
@@ -29,6 +30,7 @@ import {
   Search,
   Send,
   Settings,
+  Settings2,
   ShieldCheck,
   ShoppingCart,
   Star,
@@ -41,11 +43,28 @@ import {
 import { BrandLogo } from '../components/BrandLogo';
 import { GarmentVisual } from '../components/GarmentVisual';
 import { QuickViewModal } from '../components/QuickViewModal';
+import { BannerBuilderModal, BannerSavePayload } from '../components/admin/BannerBuilderModal';
+import { CategoryLibraryModal } from '../components/admin/CategoryLibraryModal';
 import { CustomersMarketingPanel } from '../components/admin/CustomersMarketingPanel';
 import { EmailMarketingPanel } from '../components/admin/EmailMarketingPanel';
 import { QuotationsPanel } from '../components/admin/QuotationsPanel';
+import { SearchableLibrarySelect, SearchableOption } from '../components/admin/SearchableLibrarySelect';
+import { SilhouetteLibraryModal } from '../components/admin/SilhouetteLibraryModal';
 import { ThemeAnimationStudioPanel } from '../components/admin/ThemeAnimationStudioPanel';
 import { formatINR } from '../data/mockData';
+import {
+  getBannerDisplayTitle,
+  getLayoutModeLabel,
+  normalizeCarouselSettings,
+  resolveBannerConfig,
+} from '../lib/bannerUtils';
+import {
+  findDuplicateCategory,
+  formatSilhouetteLabel,
+  getDefaultCategory,
+  getDefaultSilhouette,
+  normalizeSlug,
+} from '../lib/catalogLibraries';
 import {
   checkCloudinaryStatus,
   deleteImageFromCloudinary,
@@ -66,11 +85,13 @@ import {
   deleteEnquiryFromFirestore,
   deleteProductFromFirestore,
   removeAdminRecordFromFirestore,
+  saveBannerCarouselSettingsToFirestore,
   saveBannerToFirestore,
   saveCategoryToFirestore,
   saveProductToFirestore,
   saveSiteContentDoc,
   seedInitialCatalogToFirestore,
+  setDefaultCategoryInFirestore,
   slugify,
   updateEnquiryNotesInFirestore,
   updateEnquiryStatusInFirestore,
@@ -79,6 +100,7 @@ import {
 import {
   AdminTab,
   AdminUserRecord,
+  BannerCarouselSettings,
   BrandSettings,
   Category,
   CustomerProfile,
@@ -94,6 +116,7 @@ import {
   Product,
   ProductColor,
   Quotation,
+  SilhouetteItem,
   UnsubscribeEvent,
 } from '../types';
 
@@ -101,6 +124,8 @@ interface AdminDashboardProps {
   adminEmail: string;
   products: Product[];
   categories: Category[];
+  silhouettes: SilhouetteItem[];
+  hasLiveSilhouettes: boolean;
   orders: Order[];
   banners: HeroBanner[];
   enquiries: Enquiry[];
@@ -162,32 +187,6 @@ const PAYMENT_STATUSES: PaymentStatus[] = [
 
 const ALL_SIZES = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'];
 
-const SILHOUETTE_OPTIONS: { value: GarmentSilhouette; label: string }[] = [
-  { value: 'formal-blazer', label: 'Formal Blazer' },
-  { value: 'executive-suit', label: 'Executive Suit' },
-  { value: 'poplin-shirt', label: 'Poplin Dress Shirt' },
-  { value: 'corporate-overshirt', label: 'Mandarin Overshirt' },
-  { value: 'industrial-coverall', label: 'Industrial Coverall' },
-  { value: 'chore-jacket', label: 'Canvas Chore Jacket' },
-  { value: 'technician-set', label: 'Technician Utility Set' },
-  { value: 'utility-polo', label: 'Service Utility Polo' },
-  { value: 'chef-coat', label: 'Double-Breasted Chef Coat' },
-  { value: 'hospitality-vest', label: 'Concierge Waistcoat' },
-  { value: 'medical-scrubs', label: 'Clinical Medical Scrubs' },
-  { value: 'lab-coat', label: 'Consultation Lab Coat' },
-  { value: 'custom-polo', label: 'Monogram Corporate Polo' },
-  { value: 'custom-softshell', label: 'Technical Softshell Jacket' },
-];
-
-const ROUTE_OPTIONS: { value: PageRoute; label: string }[] = [
-  { value: 'products', label: 'Products Catalog' },
-  { value: 'categories', label: 'Categories Page' },
-  { value: 'industries', label: 'Industries Page' },
-  { value: 'bulk-orders', label: 'Bulk Orders Page' },
-  { value: 'about', label: 'About Us Page' },
-  { value: 'contact', label: 'Contact Page' },
-];
-
 interface ProductPhotoDraft {
   url: string;
   publicId: string;
@@ -202,6 +201,9 @@ interface ProductFormState {
   sku: string;
   description: string;
   categoryId: string;
+  originalCategoryId?: string;
+  originalCategorySlug?: string;
+  originalCategoryName?: string;
   price: string;
   salePrice: string;
   moq: string;
@@ -224,6 +226,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   adminEmail,
   products,
   categories,
+  silhouettes,
+  hasLiveSilhouettes,
   orders,
   banners,
   enquiries,
@@ -275,6 +279,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const uploadInProgressRef = useRef(false);
   const adminGalleryScrollRef = useRef<HTMLDivElement | null>(null);
 
+  // Dynamic library manager modals & Categories tab search/confirmation
+  const [categoryManagerOpen, setCategoryManagerOpen] = useState(false);
+  const [silhouetteManagerOpen, setSilhouetteManagerOpen] = useState(false);
+  const [categoryTabSearch, setCategoryTabSearch] = useState('');
+  const [confirmDeleteCategory, setConfirmDeleteCategory] = useState<Category | null>(null);
+  const [categoryModalError, setCategoryModalError] = useState<string | null>(null);
+
   // Category editor modal
   const [categoryModal, setCategoryModal] = useState<{
     isNew: boolean;
@@ -288,27 +299,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     swatchHex: string;
     imageUrl: string;
     imagePublicId: string;
+    active: boolean;
     visible: boolean;
+    isDefault: boolean;
     sortOrder: number;
   } | null>(null);
 
-  // Banner editor modal
+  // Banner builder modal & carousel settings state
   const [bannerModal, setBannerModal] = useState<{
     isNew: boolean;
-    id?: string;
-    kicker: string;
-    headline: string;
-    subheadline: string;
-    primaryCtaLabel: string;
-    primaryCtaRoute: PageRoute;
-    secondaryCtaLabel: string;
-    secondaryCtaRoute: PageRoute;
-    theme: 'dark' | 'light';
-    imageUrl: string;
-    imagePublicId: string;
-    active: boolean;
-    sortOrder: number;
+    banner: HeroBanner | null;
   } | null>(null);
+  const [carouselDraft, setCarouselDraft] = useState<BannerCarouselSettings>(() =>
+    normalizeCarouselSettings(brandSettings.bannerCarousel)
+  );
+  const [savingCarousel, setSavingCarousel] = useState(false);
+
+  useEffect(() => {
+    setCarouselDraft(normalizeCarouselSettings(brandSettings.bannerCarousel));
+  }, [brandSettings.bannerCarousel]);
 
   // Branding, Website Content & Policy local drafts
   const [brandTagline, setBrandTagline] = useState(brandSettings.brandTagline);
@@ -462,7 +471,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         saveBannerToFirestore({ ...current, sortOrder: Math.max(0, swapOrder) }, false),
         saveBannerToFirestore({ ...swap, sortOrder: Math.max(0, currentOrder) }, false),
       ]);
-      notify(`Reordered campaign banner "${current.headline}".`);
+      notify(`Reordered campaign banner "${getBannerDisplayTitle(current)}".`);
     } catch {
       notify('Unable to update banner order.');
     }
@@ -483,7 +492,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const openAddProductModal = () => {
-    const defaultCat = categories[0];
+    const defaultCat = getDefaultCategory(categories);
+    const defaultSil = getDefaultSilhouette(silhouettes, defaultCat?.silhouette);
     setSelectedPhotoIdx(0);
     setDraggedPhotoIdx(null);
     setDragOverPhotoIdx(null);
@@ -511,7 +521,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       fit: 'Tailored Fit',
       featuresText: 'Reinforced stitching\nSupports custom chest logo embroidery',
       careText: 'Machine wash cold\nWarm iron',
-      silhouette: defaultCat?.silhouette || 'formal-blazer',
+      silhouette: defaultSil?.slug || 'formal-blazer',
       stock: '100',
       featured: false,
       published: true,
@@ -543,6 +553,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       sku: prod.sku,
       description: prod.description,
       categoryId: prod.categoryId,
+      originalCategoryId: prod.categoryId,
+      originalCategorySlug: prod.categorySlug,
+      originalCategoryName: prod.categoryName,
       price: String(basePrice),
       salePrice: sale ? String(sale) : '',
       moq: String(prod.moq || 25),
@@ -574,8 +587,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       typeof publishOverride === 'boolean' ? publishOverride : productModal.published;
     setBusyAction('save-product');
     try {
-      const cat =
-        categories.find((c) => c.id === productModal.categoryId) || categories[0];
+      const matchedCat = categories.find((c) => c.id === productModal.categoryId);
+      const isPreservingLegacyCat =
+        !matchedCat &&
+        !productModal.isNew &&
+        productModal.originalCategoryId &&
+        productModal.categoryId === productModal.originalCategoryId;
+      const fallbackCat = getDefaultCategory(categories);
+      const resolvedCategoryId = isPreservingLegacyCat
+        ? productModal.originalCategoryId!
+        : matchedCat?.id || fallbackCat?.id || 'cat-1';
+      const resolvedCategorySlug = isPreservingLegacyCat
+        ? productModal.originalCategorySlug || slugify(productModal.originalCategoryName || 'uniforms')
+        : matchedCat?.slug || fallbackCat?.slug || 'formal-uniforms';
+      const resolvedCategoryName = isPreservingLegacyCat
+        ? productModal.originalCategoryName || 'Archived Category'
+        : matchedCat?.name || fallbackCat?.name || 'Formal Uniforms';
+
       await saveProductToFirestore(
         {
           productId: productModal.productId,
@@ -583,9 +611,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           slug: productModal.slug || slugify(productModal.name),
           sku: productModal.sku,
           description: productModal.description,
-          categoryId: cat?.id || 'cat-1',
-          categorySlug: cat?.slug || 'formal-uniforms',
-          categoryName: cat?.name || 'Formal Uniforms',
+          categoryId: resolvedCategoryId,
+          categorySlug: resolvedCategorySlug,
+          categoryName: resolvedCategoryName,
           price: Number(productModal.price) || 0,
           salePrice: productModal.salePrice ? Number(productModal.salePrice) : null,
           moq: Number(productModal.moq) || 25,
@@ -856,13 +884,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!categoryModal || !categoryModal.name.trim()) return;
+    const cleanSlug = normalizeSlug(categoryModal.slug || categoryModal.name, 128);
+    const dupErr = findDuplicateCategory(categories, {
+      id: categoryModal.id,
+      name: categoryModal.name,
+      slug: cleanSlug,
+    });
+    if (dupErr) {
+      setCategoryModalError(dupErr);
+      return;
+    }
+    setCategoryModalError(null);
     setBusyAction('save-category');
     try {
-      await saveCategoryToFirestore(
+      const savedId = await saveCategoryToFirestore(
         {
           id: categoryModal.id,
-          name: categoryModal.name,
-          slug: categoryModal.slug || slugify(categoryModal.name),
+          name: categoryModal.name.trim(),
+          slug: cleanSlug,
           shortDesc: categoryModal.shortDesc,
           fabricFocus: categoryModal.fabricFocus,
           moqNote: categoryModal.moqNote,
@@ -870,15 +909,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           swatchHex: categoryModal.swatchHex,
           imageUrl: categoryModal.imageUrl || undefined,
           imagePublicId: categoryModal.imagePublicId || undefined,
-          visible: categoryModal.visible,
+          active: categoryModal.active,
+          visible: categoryModal.active ? categoryModal.visible : false,
+          isDefault: categoryModal.isDefault,
           sortOrder: categoryModal.sortOrder,
         },
         categoryModal.isNew
       );
+      if (categoryModal.isDefault) {
+        const nextList = categoryModal.isNew
+          ? [
+              ...categories,
+              {
+                id: savedId,
+                slug: cleanSlug,
+                name: categoryModal.name.trim(),
+                shortDesc: categoryModal.shortDesc,
+                fabricFocus: categoryModal.fabricFocus,
+                moqNote: categoryModal.moqNote,
+                silhouette: categoryModal.silhouette,
+                swatchHex: categoryModal.swatchHex,
+                active: categoryModal.active,
+                visible: categoryModal.active ? categoryModal.visible : false,
+                isDefault: true,
+                sortOrder: categoryModal.sortOrder,
+              },
+            ]
+          : categories;
+        await setDefaultCategoryInFirestore(savedId, nextList);
+      }
       setCategoryModal(null);
       notify(categoryModal.isNew ? 'Category added to Firestore.' : 'Category updated.');
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to save category.');
+      setCategoryModalError(err instanceof Error ? err.message : 'Failed to save category.');
     } finally {
       setBusyAction(null);
     }
@@ -895,7 +958,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         }
       }
       await deleteCategoryFromFirestore(cat.id);
-      notify(`Deleted category ${cat.name}.`);
+      setConfirmDeleteCategory(null);
+      notify(`Deleted category "${cat.name}". Existing product records were preserved.`);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to delete category.');
     } finally {
@@ -903,44 +967,193 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleSaveBanner = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!bannerModal || !bannerModal.headline.trim()) return;
+  const productCategoryOptions = useMemo<SearchableOption[]>(() => {
+    const sorted = [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
+    const activeOnly = sorted.filter((c) => c.active !== false);
+    const opts: SearchableOption[] = activeOnly.map((c) => ({
+      value: c.id,
+      label: c.name,
+      sublabel: `/${c.slug}`,
+      badge: c.isDefault ? 'Default' : !c.visible ? 'Hidden' : undefined,
+      thumbnail: (
+        <GarmentVisual
+          silhouette={c.silhouette}
+          colorHex={c.swatchHex}
+          imageUrl={c.imageUrl}
+          alt={c.name}
+        />
+      ),
+    }));
+
+    if (productModal && !productModal.isNew && productModal.categoryId) {
+      const alreadyIncluded = opts.some((o) => o.value === productModal.categoryId);
+      if (!alreadyIncluded) {
+        const inactiveMatch = sorted.find((c) => c.id === productModal.categoryId);
+        if (inactiveMatch) {
+          opts.unshift({
+            value: inactiveMatch.id,
+            label: inactiveMatch.name,
+            sublabel: `/${inactiveMatch.slug}`,
+            badge: 'Inactive · Current',
+            isLegacy: true,
+            thumbnail: (
+              <GarmentVisual
+                silhouette={inactiveMatch.silhouette}
+                colorHex={inactiveMatch.swatchHex}
+                imageUrl={inactiveMatch.imageUrl}
+                alt={inactiveMatch.name}
+              />
+            ),
+          });
+        } else {
+          opts.unshift({
+            value: productModal.categoryId,
+            label: productModal.originalCategoryName || 'Archived Category',
+            sublabel: productModal.originalCategorySlug
+              ? `/${productModal.originalCategorySlug}`
+              : productModal.categoryId,
+            badge: 'Archived · Current',
+            isLegacy: true,
+          });
+        }
+      }
+    }
+    return opts;
+  }, [categories, productModal]);
+
+  const productSilhouetteOptions = useMemo<SearchableOption[]>(() => {
+    const sorted = [...silhouettes].sort((a, b) => a.sortOrder - b.sortOrder);
+    const activeOnly = sorted.filter((s) => s.active);
+    const opts: SearchableOption[] = activeOnly.map((s) => ({
+      value: s.slug,
+      label: s.name,
+      sublabel: s.slug,
+      badge: s.isDefault ? 'Default' : undefined,
+      thumbnail: (
+        <GarmentVisual
+          silhouette={s.slug}
+          silhouettePreviewUrl={s.previewImageUrl}
+          alt={s.name}
+        />
+      ),
+    }));
+
+    if (productModal && productModal.silhouette) {
+      const alreadyIncluded = opts.some((o) => o.value === productModal.silhouette);
+      if (!alreadyIncluded) {
+        const inactiveMatch = sorted.find((s) => s.slug === productModal.silhouette);
+        opts.unshift({
+          value: productModal.silhouette,
+          label: inactiveMatch
+            ? inactiveMatch.name
+            : formatSilhouetteLabel(productModal.silhouette, silhouettes),
+          sublabel: productModal.silhouette,
+          badge: inactiveMatch ? 'Disabled · Current' : 'Legacy · Current',
+          isLegacy: true,
+          thumbnail: (
+            <GarmentVisual
+              silhouette={productModal.silhouette}
+              silhouettePreviewUrl={inactiveMatch?.previewImageUrl}
+              alt={inactiveMatch?.name || productModal.silhouette}
+            />
+          ),
+        });
+      }
+    }
+    return opts;
+  }, [silhouettes, productModal]);
+
+  const categoryModalSilhouetteOptions = useMemo<SearchableOption[]>(() => {
+    const sorted = [...silhouettes].sort((a, b) => a.sortOrder - b.sortOrder);
+    const activeOnly = sorted.filter((s) => s.active);
+    const opts: SearchableOption[] = activeOnly.map((s) => ({
+      value: s.slug,
+      label: s.name,
+      sublabel: s.slug,
+      badge: s.isDefault ? 'Default' : undefined,
+      thumbnail: (
+        <GarmentVisual
+          silhouette={s.slug}
+          silhouettePreviewUrl={s.previewImageUrl}
+          alt={s.name}
+        />
+      ),
+    }));
+    if (categoryModal && categoryModal.silhouette && !opts.some((o) => o.value === categoryModal.silhouette)) {
+      const match = sorted.find((s) => s.slug === categoryModal.silhouette);
+      opts.unshift({
+        value: categoryModal.silhouette,
+        label: match ? match.name : formatSilhouetteLabel(categoryModal.silhouette, silhouettes),
+        sublabel: categoryModal.silhouette,
+        badge: match ? 'Disabled · Current' : 'Legacy · Current',
+        isLegacy: true,
+        thumbnail: (
+          <GarmentVisual
+            silhouette={categoryModal.silhouette}
+            silhouettePreviewUrl={match?.previewImageUrl}
+            alt={match?.name || categoryModal.silhouette}
+          />
+        ),
+      });
+    }
+    return opts;
+  }, [silhouettes, categoryModal]);
+
+  const filteredCategoriesTab = useMemo(() => {
+    const q = categoryTabSearch.trim().toLowerCase();
+    if (!q) return categories;
+    return categories.filter(
+      (cat) =>
+        cat.name.toLowerCase().includes(q) ||
+        cat.slug.toLowerCase().includes(q) ||
+        (cat.shortDesc || '').toLowerCase().includes(q)
+    );
+  }, [categories, categoryTabSearch]);
+
+  const handleSaveBanner = async (payload: BannerSavePayload, isNew: boolean) => {
     setBusyAction('save-banner');
     try {
-      await saveBannerToFirestore(
-        {
-          id: bannerModal.id,
-          kicker: bannerModal.kicker,
-          headline: bannerModal.headline,
-          subheadline: bannerModal.subheadline,
-          primaryCtaLabel: bannerModal.primaryCtaLabel,
-          primaryCtaRoute: bannerModal.primaryCtaRoute,
-          secondaryCtaLabel: bannerModal.secondaryCtaLabel,
-          secondaryCtaRoute: bannerModal.secondaryCtaRoute,
-          theme: bannerModal.theme,
-          imageUrl: bannerModal.imageUrl || undefined,
-          imagePublicId: bannerModal.imagePublicId || undefined,
-          active: bannerModal.active,
-          sortOrder: bannerModal.sortOrder,
-        },
-        bannerModal.isNew
-      );
+      await saveBannerToFirestore(payload, isNew);
       setBannerModal(null);
-      notify(bannerModal.isNew ? 'Homepage banner published.' : 'Homepage banner updated.');
+      notify(
+        !payload.active
+          ? isNew
+            ? 'Homepage banner saved as draft (hidden).'
+            : 'Homepage banner saved as draft.'
+          : isNew
+            ? 'Homepage banner published live.'
+            : 'Homepage banner updated.'
+      );
     } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to save banner.');
+      const msg = err instanceof Error ? err.message : 'Failed to save banner.';
+      notify(msg);
+      throw err;
     } finally {
       setBusyAction(null);
+    }
+  };
+
+  const handleSaveCarouselSettings = async () => {
+    setSavingCarousel(true);
+    try {
+      await saveBannerCarouselSettingsToFirestore(carouselDraft);
+      notify('Homepage carousel playback settings saved.');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to save carousel settings.');
+    } finally {
+      setSavingCarousel(false);
     }
   };
 
   const handleDeleteBanner = async (ban: HeroBanner) => {
     setBusyAction(`delete-banner-${ban.id}`);
     try {
-      if (ban.imagePublicId) {
+      const publicIds = [ban.imagePublicId, ban.mobileImagePublicId].filter(
+        (id): id is string => Boolean(id && id.trim())
+      );
+      for (const pubId of publicIds) {
         try {
-          await deleteImageFromCloudinary(ban.imagePublicId);
+          await deleteImageFromCloudinary(pubId);
         } catch {
           // Proceed with Firestore delete
         }
@@ -1164,19 +1377,31 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {activeTab === 'products' && (
-              <button
-                type="button"
-                onClick={openAddProductModal}
-                className="px-2.5 sm:px-4 py-2 bg-black text-white text-[11px] sm:text-xs font-medium hover:bg-neutral-800 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Product</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setSilhouetteManagerOpen(true)}
+                  className="px-2.5 sm:px-3.5 py-2 border border-[#D4D4D4] bg-white text-black text-[11px] sm:text-xs font-medium hover:border-black inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <Settings2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Silhouettes</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openAddProductModal}
+                  className="px-2.5 sm:px-4 py-2 bg-black text-white text-[11px] sm:text-xs font-medium hover:bg-neutral-800 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Product</span>
+                </button>
+              </>
             )}
             {activeTab === 'categories' && (
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  const defaultSil = getDefaultSilhouette(silhouettes);
+                  setCategoryModalError(null);
                   setCategoryModal({
                     isNew: true,
                     name: '',
@@ -1184,14 +1409,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     shortDesc: '',
                     fabricFocus: '',
                     moqNote: 'Single sets & bulk from 25 units',
-                    silhouette: 'formal-blazer',
+                    silhouette: defaultSil?.slug || 'formal-blazer',
                     swatchHex: '#141414',
                     imageUrl: '',
                     imagePublicId: '',
+                    active: true,
                     visible: true,
-                    sortOrder: categories.length + 1,
-                  })
-                }
+                    isDefault: categories.length === 0,
+                    sortOrder:
+                      categories.length > 0
+                        ? Math.max(...categories.map((c) => c.sortOrder || 0)) + 1
+                        : 1,
+                  });
+                }}
                 className="px-2.5 sm:px-4 py-2 bg-black text-white text-[11px] sm:text-xs font-medium hover:bg-neutral-800 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -1204,18 +1434,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 onClick={() =>
                   setBannerModal({
                     isNew: true,
-                    kicker: 'CHOUDHARY & SONS Campaign',
-                    headline: '',
-                    subheadline: '',
-                    primaryCtaLabel: 'Explore Collection',
-                    primaryCtaRoute: 'products',
-                    secondaryCtaLabel: 'Request Bulk Quote',
-                    secondaryCtaRoute: 'bulk-orders',
-                    theme: 'dark',
-                    imageUrl: '',
-                    imagePublicId: '',
-                    active: true,
-                    sortOrder: banners.length + 1,
+                    banner: null,
                   })
                 }
                 className="px-2.5 sm:px-4 py-2 bg-black text-white text-[11px] sm:text-xs font-medium hover:bg-neutral-800 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
@@ -1686,14 +1905,72 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {/* 3. CATEGORIES MANAGEMENT */}
           {activeTab === 'categories' && (
             <div className="space-y-5">
-              <div>
-                <h1 className="font-display text-2xl font-semibold text-black">
-                  Categories Management
-                </h1>
-                <p className="mt-1 text-xs text-neutral-500">
-                  Add, edit, upload original category photography to Cloudinary (choudhary-sons/categories/), toggle visibility, or remove categories.
-                </p>
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                <div>
+                  <h1 className="font-display text-2xl font-semibold text-black">
+                    Categories Management
+                  </h1>
+                  <p className="mt-1 text-xs text-neutral-500">
+                    Add, edit, reorder, set a default category, toggle active product assignment or storefront visibility, and upload original category photography to Cloudinary.
+                  </p>
+                </div>
+                {categories.length > 0 && (
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={categoryTabSearch}
+                      onChange={(e) => setCategoryTabSearch(e.target.value)}
+                      placeholder="Search categories..."
+                      className="w-full pl-9 pr-3 py-2 text-xs bg-white border border-[#DCDCDC] focus:border-black focus:outline-none"
+                    />
+                  </div>
+                )}
               </div>
+
+              {confirmDeleteCategory && (
+                <div className="p-4 border border-red-300 bg-red-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-semibold text-red-900">
+                        Delete category &ldquo;{confirmDeleteCategory.name}&rdquo;?
+                      </p>
+                      <p className="text-red-800 mt-0.5">
+                        {(() => {
+                          const linked = products.filter(
+                            (p) =>
+                              p.categoryId === confirmDeleteCategory.id ||
+                              p.categorySlug === confirmDeleteCategory.slug
+                          ).length;
+                          return linked > 0
+                            ? `${linked} existing product(s) reference this category. Deleting removes it from future assignments while preserving existing products safely.`
+                            : 'No existing products use this category. It will be removed from Firestore.';
+                        })()}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteCategory(null)}
+                      className="px-3 py-1.5 bg-white border border-[#D4D4D4] text-black hover:border-black cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyAction === `delete-category-${confirmDeleteCategory.id}`}
+                      onClick={() => void handleDeleteCategory(confirmDeleteCategory)}
+                      className="px-3.5 py-1.5 bg-red-600 text-white font-medium hover:bg-red-700 disabled:opacity-50 cursor-pointer"
+                    >
+                      {busyAction === `delete-category-${confirmDeleteCategory.id}`
+                        ? 'Deleting...'
+                        : 'Confirm Delete'}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {categories.length === 0 ? (
                 <div className="bg-white border border-[#E5E5E5] p-12 text-center space-y-3">
@@ -1706,10 +1983,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     Seed Default 7 Uniform Categories
                   </button>
                 </div>
+              ) : filteredCategoriesTab.length === 0 ? (
+                <div className="bg-white border border-[#E5E5E5] p-10 text-center text-xs text-neutral-500">
+                  No categories match &ldquo;{categoryTabSearch}&rdquo;.
+                </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {categories.map((cat, idx) => {
-                    const count = products.filter((p) => p.categoryId === cat.id || p.categorySlug === cat.slug).length;
+                  {filteredCategoriesTab.map((cat) => {
+                    const idx = categories.findIndex((c) => c.id === cat.id);
+                    const count = products.filter(
+                      (p) => p.categoryId === cat.id || p.categorySlug === cat.slug
+                    ).length;
+                    const isActive = cat.active !== false;
                     return (
                       <div
                         key={cat.id}
@@ -1726,10 +2011,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <div className="flex-1 min-w-0 flex flex-col justify-between">
                           <div>
                             <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <h2 className="font-display text-base font-semibold text-black">
-                                  {cat.name}
-                                </h2>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <h2 className="font-display text-base font-semibold text-black">
+                                    {cat.name}
+                                  </h2>
+                                  {cat.isDefault && (
+                                    <span className="px-1.5 py-0.5 text-[10px] font-mono bg-black text-white">
+                                      Default
+                                    </span>
+                                  )}
+                                  {!isActive && (
+                                    <span className="px-1.5 py-0.5 text-[10px] font-mono border border-amber-300 bg-amber-50 text-amber-800">
+                                      Inactive
+                                    </span>
+                                  )}
+                                </div>
                                 <p className="text-[11px] font-mono text-neutral-500">
                                   /{cat.slug} · {count} styles · Order #{cat.sortOrder}
                                 </p>
@@ -1737,7 +2034,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                               <div className="flex items-center gap-1 shrink-0">
                                 <button
                                   type="button"
-                                  disabled={idx === 0}
+                                  disabled={idx <= 0}
                                   onClick={() => void handleMoveCategoryOrder(idx, -1)}
                                   aria-label={`Move ${cat.name} up`}
                                   className="p-1 border border-[#E5E5E5] text-neutral-500 hover:text-black hover:border-black disabled:opacity-30 cursor-pointer"
@@ -1746,28 +2043,68 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                 </button>
                                 <button
                                   type="button"
-                                  disabled={idx === categories.length - 1}
+                                  disabled={idx < 0 || idx === categories.length - 1}
                                   onClick={() => void handleMoveCategoryOrder(idx, 1)}
                                   aria-label={`Move ${cat.name} down`}
                                   className="p-1 border border-[#E5E5E5] text-neutral-500 hover:text-black hover:border-black disabled:opacity-30 cursor-pointer"
                                 >
                                   <ArrowDown className="w-3.5 h-3.5" />
                                 </button>
+                                {!cat.isDefault && (
+                                  <button
+                                    type="button"
+                                    title="Set as default category"
+                                    onClick={() =>
+                                      void setDefaultCategoryInFirestore(cat.id, categories).then(
+                                        () => notify(`"${cat.name}" set as default category.`)
+                                      )
+                                    }
+                                    className="p-1 border border-[#E5E5E5] text-neutral-500 hover:text-black hover:border-black cursor-pointer"
+                                  >
+                                    <Star className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
                                 <button
                                   type="button"
+                                  onClick={() => {
+                                    const nextActive = !isActive;
+                                    void saveCategoryToFirestore(
+                                      {
+                                        ...cat,
+                                        active: nextActive,
+                                        visible: nextActive ? cat.visible : false,
+                                      },
+                                      false
+                                    ).then(() =>
+                                      notify(
+                                        `"${cat.name}" marked ${nextActive ? 'Active' : 'Inactive'}.`
+                                      )
+                                    );
+                                  }}
+                                  className={`px-2 py-1 text-[11px] font-mono border cursor-pointer ${
+                                    isActive
+                                      ? 'bg-white text-black border-[#DCDCDC] hover:border-black'
+                                      : 'bg-amber-50 text-amber-800 border-amber-300'
+                                  }`}
+                                >
+                                  {isActive ? 'Active' : 'Inactive'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!isActive}
                                   onClick={() =>
                                     void saveCategoryToFirestore(
                                       { ...cat, visible: !cat.visible },
                                       false
-                                    ).then(() => notify('Category visibility updated.'))
+                                    ).then(() => notify('Storefront visibility updated.'))
                                   }
-                                  className={`px-2.5 py-1 text-[11px] font-mono border cursor-pointer ${
-                                    cat.visible
+                                  className={`px-2 py-1 text-[11px] font-mono border disabled:opacity-40 cursor-pointer ${
+                                    cat.visible && isActive
                                       ? 'bg-black text-white border-black'
                                       : 'bg-white text-neutral-500 border-[#DCDCDC]'
                                   }`}
                                 >
-                                  {cat.visible ? 'Visible' : 'Hidden'}
+                                  {cat.visible && isActive ? 'Visible' : 'Hidden'}
                                 </button>
                               </div>
                             </div>
@@ -1778,12 +2115,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                           <div className="mt-3 pt-2.5 border-t border-[#F0F0F0] flex items-center justify-between text-xs">
                             <span className="text-[11px] text-neutral-500 truncate">
-                              {cat.fabricFocus}
+                              {cat.fabricFocus || formatSilhouetteLabel(cat.silhouette, silhouettes)}
                             </span>
                             <div className="flex items-center gap-3 shrink-0">
                               <button
                                 type="button"
-                                onClick={() =>
+                                onClick={() => {
+                                  setCategoryModalError(null);
                                   setCategoryModal({
                                     isNew: false,
                                     id: cat.id,
@@ -1796,18 +2134,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     swatchHex: cat.swatchHex,
                                     imageUrl: cat.imageUrl || '',
                                     imagePublicId: cat.imagePublicId || '',
+                                    active: isActive,
                                     visible: cat.visible,
+                                    isDefault: Boolean(cat.isDefault),
                                     sortOrder: cat.sortOrder,
-                                  })
-                                }
+                                  });
+                                }}
                                 className="font-medium text-black hover:underline cursor-pointer"
                               >
                                 Edit
                               </button>
                               <button
                                 type="button"
-                                onClick={() => void handleDeleteCategory(cat)}
-                                className="text-neutral-400 hover:text-black cursor-pointer"
+                                onClick={() => setConfirmDeleteCategory(cat)}
+                                className="text-neutral-400 hover:text-red-600 cursor-pointer"
                               >
                                 Delete
                               </button>
@@ -2215,119 +2555,275 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   Homepage Banners
                 </h1>
                 <p className="mt-1 text-xs text-neutral-500">
-                  Upload original campaign photography to Cloudinary (choudhary-sons/banners/), edit headlines, descriptions, and button destinations live.
+                  Build image-only, editorial overlay, split, or custom responsive hero banners with live Desktop, Tablet, and Mobile preview. Uploads save directly to Cloudinary (choudhary-sons/banners/).
                 </p>
               </div>
 
-              <div className="space-y-4">
-                {banners.map((ban, idx) => (
-                  <div
-                    key={ban.id}
-                    className="bg-white border border-[#E5E5E5] p-5 flex flex-col md:flex-row md:items-center justify-between gap-5"
-                  >
-                    <div className="flex items-start gap-4 flex-1 min-w-0">
-                      <div
-                        className={`w-28 h-20 shrink-0 border border-[#E5E5E5] overflow-hidden flex items-center justify-center ${
-                          ban.theme === 'dark' ? 'bg-black text-white' : 'bg-[#F8F8F8] text-black'
-                        }`}
-                      >
-                        {ban.imageUrl ? (
-                          <img
-                            src={ban.imageUrl}
-                            alt={ban.headline}
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <span className="text-[10px] font-mono uppercase">{ban.theme}</span>
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-mono uppercase text-neutral-500">
-                          {ban.kicker} · Order #{ban.sortOrder}
-                        </p>
-                        <h3 className="mt-1 font-display text-lg font-semibold text-black">
-                          {ban.headline}
-                        </h3>
-                        <p className="mt-1 text-xs text-neutral-600 line-clamp-2">
-                          {ban.subheadline}
-                        </p>
-                        <p className="mt-2 text-[11px] font-mono text-neutral-500">
-                          CTA 1: {ban.primaryCtaLabel} ({ban.primaryCtaRoute}) · CTA 2:{' '}
-                          {ban.secondaryCtaLabel} ({ban.secondaryCtaRoute})
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => void handleMoveBannerOrder(idx, -1)}
-                        aria-label={`Move ${ban.headline} up`}
-                        className="p-1.5 border border-[#E5E5E5] text-neutral-500 hover:text-black hover:border-black disabled:opacity-30 cursor-pointer"
-                      >
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === banners.length - 1}
-                        onClick={() => void handleMoveBannerOrder(idx, 1)}
-                        aria-label={`Move ${ban.headline} down`}
-                        className="p-1.5 border border-[#E5E5E5] text-neutral-500 hover:text-black hover:border-black disabled:opacity-30 cursor-pointer"
-                      >
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void saveBannerToFirestore({ ...ban, active: !ban.active }, false).then(
-                            () => notify('Banner active state updated.')
-                          )
-                        }
-                        className={`px-3 py-1.5 text-xs font-mono border cursor-pointer ${
-                          ban.active
-                            ? 'bg-black text-white border-black'
-                            : 'bg-white text-neutral-500 border-[#DCDCDC]'
-                        }`}
-                      >
-                        {ban.active ? 'Active' : 'Hidden'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setBannerModal({
-                            isNew: false,
-                            id: ban.id,
-                            kicker: ban.kicker,
-                            headline: ban.headline,
-                            subheadline: ban.subheadline,
-                            primaryCtaLabel: ban.primaryCtaLabel,
-                            primaryCtaRoute: ban.primaryCtaRoute,
-                            secondaryCtaLabel: ban.secondaryCtaLabel,
-                            secondaryCtaRoute: ban.secondaryCtaRoute,
-                            theme: ban.theme,
-                            imageUrl: ban.imageUrl || '',
-                            imagePublicId: ban.imagePublicId || '',
-                            active: ban.active,
-                            sortOrder: ban.sortOrder,
-                          })
-                        }
-                        className="px-3 py-1.5 border border-[#DCDCDC] text-xs hover:border-black cursor-pointer"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteBanner(ban)}
-                        className="p-2 text-neutral-400 hover:text-black cursor-pointer"
-                        aria-label="Delete banner"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
+              {/* HOMEPAGE CAROUSEL CONFIGURATION CARD */}
+              <div className="bg-white border border-[#E5E5E5] p-5 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#EFEFEF]">
+                  <div>
+                    <h2 className="font-display text-sm font-semibold text-black">
+                      Homepage Banner Carousel Settings
+                    </h2>
+                    <p className="text-[11px] text-neutral-500">
+                      Control sliding speed, transition style, navigation arrows, pagination dots, hover/interaction pause, and mobile swipe.
+                    </p>
                   </div>
-                ))}
+                  <button
+                    type="button"
+                    disabled={savingCarousel}
+                    onClick={() => void handleSaveCarouselSettings()}
+                    className="px-4 py-2 bg-black text-white text-xs font-semibold hover:bg-neutral-800 disabled:opacity-50 cursor-pointer"
+                  >
+                    {savingCarousel ? 'Saving...' : 'Save Carousel Settings'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+                  <div>
+                    <label className="block font-medium mb-1">Transition Style</label>
+                    <select
+                      value={carouselDraft.transitionStyle}
+                      onChange={(e) =>
+                        setCarouselDraft((prev) => ({
+                          ...prev,
+                          transitionStyle: e.target.value === 'fade' ? 'fade' : 'slide',
+                        }))
+                      }
+                      className="w-full px-3 py-2 border border-[#D4D4D4] bg-white"
+                    >
+                      <option value="slide">Horizontal Slide</option>
+                      <option value="fade">Crossfade</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block font-medium mb-1">
+                      Slide Duration ({(carouselDraft.slideDurationMs / 1000).toFixed(1)}s)
+                    </label>
+                    <input
+                      type="number"
+                      min={2}
+                      max={30}
+                      step={0.5}
+                      value={+(carouselDraft.slideDurationMs / 1000).toFixed(1)}
+                      onChange={(e) => {
+                        const sec = Math.max(2, Math.min(30, Number(e.target.value) || 6.5));
+                        setCarouselDraft((prev) => ({
+                          ...prev,
+                          slideDurationMs: Math.round(sec * 1000),
+                        }));
+                      }}
+                      className="w-full px-3 py-2 border border-[#D4D4D4] font-mono tabular-nums"
+                    />
+                  </div>
+
+                  <div className="space-y-2 pt-1">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={carouselDraft.autoSlide}
+                        onChange={(e) =>
+                          setCarouselDraft((prev) => ({ ...prev, autoSlide: e.target.checked }))
+                        }
+                        className="accent-black"
+                      />
+                      <span>Enable Auto-Slide</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={carouselDraft.showArrows}
+                        onChange={(e) =>
+                          setCarouselDraft((prev) => ({ ...prev, showArrows: e.target.checked }))
+                        }
+                        className="accent-black"
+                      />
+                      <span>Show Navigation Arrows</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={carouselDraft.showDots}
+                        onChange={(e) =>
+                          setCarouselDraft((prev) => ({ ...prev, showDots: e.target.checked }))
+                        }
+                        className="accent-black"
+                      />
+                      <span>Show Pagination Dots</span>
+                    </label>
+                  </div>
+
+                  <div className="space-y-2 pt-1">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={carouselDraft.pauseOnHover}
+                        onChange={(e) =>
+                          setCarouselDraft((prev) => ({ ...prev, pauseOnHover: e.target.checked }))
+                        }
+                        className="accent-black"
+                      />
+                      <span>Pause on Hover</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={carouselDraft.pauseOnInteract}
+                        onChange={(e) =>
+                          setCarouselDraft((prev) => ({
+                            ...prev,
+                            pauseOnInteract: e.target.checked,
+                          }))
+                        }
+                        className="accent-black"
+                      />
+                      <span>Pause on User Interaction</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={carouselDraft.enableSwipe}
+                        onChange={(e) =>
+                          setCarouselDraft((prev) => ({ ...prev, enableSwipe: e.target.checked }))
+                        }
+                        className="accent-black"
+                      />
+                      <span>Mobile Swipe Support</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+
+              {/* BANNER LIST */}
+              <div className="space-y-4">
+                {banners.length === 0 && (
+                  <div className="bg-white border border-[#E5E5E5] p-8 text-center space-y-2">
+                    <p className="font-display text-base font-semibold text-black">
+                      No homepage banners yet
+                    </p>
+                    <p className="text-xs text-neutral-500">
+                      Click "Add Banner" above to create an image-only or fully customized campaign banner.
+                    </p>
+                  </div>
+                )}
+
+                {banners.map((ban, idx) => {
+                  const resolved = resolveBannerConfig(ban);
+                  const displayTitle = getBannerDisplayTitle(ban);
+                  const enabledButtons =
+                    resolved.layout.mode === 'image-only'
+                      ? []
+                      : resolved.buttons.filter((b) => b.enabled && b.label.trim());
+
+                  return (
+                    <div
+                      key={ban.id}
+                      className="bg-white border border-[#E5E5E5] p-5 flex flex-col md:flex-row md:items-center justify-between gap-5"
+                    >
+                      <div className="flex items-start gap-4 flex-1 min-w-0">
+                        <div
+                          className={`w-32 h-20 shrink-0 border border-[#E5E5E5] overflow-hidden flex items-center justify-center relative ${
+                            ban.theme === 'dark' ? 'bg-black text-white' : 'bg-[#F8F8F8] text-black'
+                          }`}
+                        >
+                          {ban.imageUrl || ban.mobileImageUrl ? (
+                            <img
+                              src={ban.imageUrl || ban.mobileImageUrl}
+                              alt={displayTitle}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <span className="text-[10px] font-mono uppercase">{ban.theme}</span>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-mono uppercase text-neutral-500">
+                            {getLayoutModeLabel(resolved.layout.mode)} · Order #{ban.sortOrder}
+                            {ban.mobileImageUrl ? ' · Custom Mobile Photo' : ''}
+                          </p>
+                          <h3 className="mt-1 font-display text-lg font-semibold text-black truncate">
+                            {displayTitle}
+                          </h3>
+                          {resolved.layout.mode !== 'image-only' &&
+                            resolved.texts.description.visible &&
+                            resolved.texts.description.text.trim() && (
+                              <p className="mt-1 text-xs text-neutral-600 line-clamp-2">
+                                {resolved.texts.description.text}
+                              </p>
+                            )}
+                          <p className="mt-2 text-[11px] font-mono text-neutral-500">
+                            {resolved.layout.mode === 'image-only'
+                              ? 'Image Only · No text or buttons rendered'
+                              : enabledButtons.length === 0
+                                ? 'No buttons enabled'
+                                : enabledButtons
+                                    .map((b, bIdx) => `Btn ${bIdx + 1}: ${b.label} (${b.destination})`)
+                                    .join(' · ')}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          onClick={() => void handleMoveBannerOrder(idx, -1)}
+                          aria-label={`Move ${displayTitle} up`}
+                          className="p-1.5 border border-[#E5E5E5] text-neutral-500 hover:text-black hover:border-black disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === banners.length - 1}
+                          onClick={() => void handleMoveBannerOrder(idx, 1)}
+                          aria-label={`Move ${displayTitle} down`}
+                          className="p-1.5 border border-[#E5E5E5] text-neutral-500 hover:text-black hover:border-black disabled:opacity-30 cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void saveBannerToFirestore({ ...ban, active: !ban.active }, false).then(
+                              () => notify('Banner active state updated.')
+                            )
+                          }
+                          className={`px-3 py-1.5 text-xs font-mono border cursor-pointer ${
+                            ban.active
+                              ? 'bg-black text-white border-black'
+                              : 'bg-white text-neutral-500 border-[#DCDCDC]'
+                          }`}
+                        >
+                          {ban.active ? 'Active' : 'Draft'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setBannerModal({
+                              isNew: false,
+                              banner: ban,
+                            })
+                          }
+                          className="px-3 py-1.5 border border-[#DCDCDC] text-xs hover:border-black cursor-pointer"
+                        >
+                          Customize
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteBanner(ban)}
+                          className="p-2 text-neutral-400 hover:text-black cursor-pointer"
+                          aria-label="Delete banner"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -2956,20 +3452,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-black mb-1">Category *</label>
-                  <select
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block font-medium text-black">Category *</label>
+                    <button
+                      type="button"
+                      onClick={() => setCategoryManagerOpen(true)}
+                      className="text-[11px] font-medium text-neutral-600 hover:text-black underline underline-offset-2 cursor-pointer"
+                    >
+                      Manage Categories
+                    </button>
+                  </div>
+                  <SearchableLibrarySelect
                     value={productModal.categoryId}
-                    onChange={(e) =>
-                      setProductModal({ ...productModal, categoryId: e.target.value })
-                    }
-                    className="w-full px-3 py-2 border border-[#D4D4D4] bg-white"
-                  >
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
+                    options={productCategoryOptions}
+                    placeholder="Select category..."
+                    searchPlaceholder="Search categories..."
+                    emptyText="No matching active categories."
+                    manageLabel="Manage Categories"
+                    onChange={(val) => setProductModal({ ...productModal, categoryId: val })}
+                    onOpenManage={() => setCategoryManagerOpen(true)}
+                    ariaLabel="Product Category"
+                  />
                 </div>
 
                 <div>
@@ -3049,25 +3552,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block font-medium text-black mb-1">
-                    Studio Fallback Silhouette
-                  </label>
-                  <select
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block font-medium text-black">
+                      Studio Fallback Silhouette
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setSilhouetteManagerOpen(true)}
+                      className="text-[11px] font-medium text-neutral-600 hover:text-black underline underline-offset-2 cursor-pointer"
+                    >
+                      Manage Silhouettes
+                    </button>
+                  </div>
+                  <SearchableLibrarySelect
                     value={productModal.silhouette}
-                    onChange={(e) =>
+                    options={productSilhouetteOptions}
+                    placeholder="Select studio silhouette..."
+                    searchPlaceholder="Search silhouettes..."
+                    emptyText="No matching active silhouettes."
+                    manageLabel="Manage Silhouettes"
+                    onChange={(val) =>
                       setProductModal({
                         ...productModal,
-                        silhouette: e.target.value as GarmentSilhouette,
+                        silhouette: val as GarmentSilhouette,
                       })
                     }
-                    className="w-full px-3 py-2 border border-[#D4D4D4] bg-white"
-                  >
-                    {SILHOUETTE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                    onOpenManage={() => setSilhouetteManagerOpen(true)}
+                    ariaLabel="Studio Fallback Silhouette"
+                  />
                 </div>
 
                 <div className="sm:col-span-2">
@@ -3668,21 +4180,45 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </button>
             </div>
             <form onSubmit={handleSaveCategory} className="mt-4 space-y-3.5 text-xs">
-              <div>
-                <label className="block font-medium mb-1">Category Name *</label>
-                <input
-                  type="text"
-                  required
-                  value={categoryModal.name}
-                  onChange={(e) =>
-                    setCategoryModal({
-                      ...categoryModal,
-                      name: e.target.value,
-                      slug: categoryModal.isNew ? slugify(e.target.value) : categoryModal.slug,
-                    })
-                  }
-                  className="w-full px-3 py-2 border border-[#D4D4D4]"
-                />
+              {categoryModalError && (
+                <div className="p-3 border border-red-200 bg-red-50 text-red-700 text-xs">
+                  {categoryModalError}
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium mb-1">Category Name *</label>
+                  <input
+                    type="text"
+                    required
+                    value={categoryModal.name}
+                    onChange={(e) =>
+                      setCategoryModal({
+                        ...categoryModal,
+                        name: e.target.value,
+                        slug: categoryModal.isNew
+                          ? normalizeSlug(e.target.value, 128)
+                          : categoryModal.slug,
+                      })
+                    }
+                    className="w-full px-3 py-2 border border-[#D4D4D4]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium mb-1">Unique Slug *</label>
+                  <input
+                    type="text"
+                    required
+                    value={categoryModal.slug}
+                    onChange={(e) =>
+                      setCategoryModal({
+                        ...categoryModal,
+                        slug: normalizeSlug(e.target.value, 128),
+                      })
+                    }
+                    className="w-full px-3 py-2 border border-[#D4D4D4] font-mono"
+                  />
+                </div>
               </div>
               <div>
                 <label className="block font-medium mb-1">Description</label>
@@ -3695,27 +4231,68 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   className="w-full px-3 py-2 border border-[#D4D4D4]"
                 />
               </div>
-              <div>
-                <label className="block font-medium mb-1">Fabric Focus</label>
-                <input
-                  type="text"
-                  value={categoryModal.fabricFocus}
-                  onChange={(e) =>
-                    setCategoryModal({ ...categoryModal, fabricFocus: e.target.value })
-                  }
-                  className="w-full px-3 py-2 border border-[#D4D4D4]"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium mb-1">Fabric Focus</label>
+                  <input
+                    type="text"
+                    value={categoryModal.fabricFocus}
+                    onChange={(e) =>
+                      setCategoryModal({ ...categoryModal, fabricFocus: e.target.value })
+                    }
+                    className="w-full px-3 py-2 border border-[#D4D4D4]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium mb-1">MOQ Note</label>
+                  <input
+                    type="text"
+                    value={categoryModal.moqNote}
+                    onChange={(e) =>
+                      setCategoryModal({ ...categoryModal, moqNote: e.target.value })
+                    }
+                    className="w-full px-3 py-2 border border-[#D4D4D4]"
+                  />
+                </div>
               </div>
-              <div>
-                <label className="block font-medium mb-1">MOQ Note</label>
-                <input
-                  type="text"
-                  value={categoryModal.moqNote}
-                  onChange={(e) =>
-                    setCategoryModal({ ...categoryModal, moqNote: e.target.value })
-                  }
-                  className="w-full px-3 py-2 border border-[#D4D4D4]"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block font-medium">Default Studio Silhouette</label>
+                    <button
+                      type="button"
+                      onClick={() => setSilhouetteManagerOpen(true)}
+                      className="text-[11px] text-neutral-600 hover:text-black underline cursor-pointer"
+                    >
+                      Manage Silhouettes
+                    </button>
+                  </div>
+                  <SearchableLibrarySelect
+                    value={categoryModal.silhouette}
+                    options={categoryModalSilhouetteOptions}
+                    searchPlaceholder="Search silhouettes..."
+                    manageLabel="Manage Silhouettes"
+                    onChange={(val) => setCategoryModal({ ...categoryModal, silhouette: val })}
+                    onOpenManage={() => setSilhouetteManagerOpen(true)}
+                    ariaLabel="Category default silhouette"
+                  />
+                </div>
+                <div>
+                  <label className="block font-medium mb-1">Display Order</label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={1000}
+                    value={categoryModal.sortOrder}
+                    onChange={(e) =>
+                      setCategoryModal({
+                        ...categoryModal,
+                        sortOrder: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    className="w-full px-3 py-2 border border-[#D4D4D4] font-mono"
+                  />
+                </div>
               </div>
               <div className="space-y-2">
                 <label className="block font-medium">
@@ -3799,29 +4376,66 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   )}
                 </div>
               </div>
-              <label className="inline-flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={categoryModal.visible}
-                  onChange={(e) =>
-                    setCategoryModal({ ...categoryModal, visible: e.target.checked })
-                  }
-                />
-                <span>Visible on public storefront</span>
-              </label>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={categoryModal.active}
+                    onChange={(e) =>
+                      setCategoryModal({
+                        ...categoryModal,
+                        active: e.target.checked,
+                        visible: e.target.checked ? categoryModal.visible : false,
+                      })
+                    }
+                  />
+                  <span>Active (available in Product Form)</span>
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={categoryModal.visible && categoryModal.active}
+                    disabled={!categoryModal.active}
+                    onChange={(e) =>
+                      setCategoryModal({ ...categoryModal, visible: e.target.checked })
+                    }
+                  />
+                  <span className={!categoryModal.active ? 'text-neutral-400' : ''}>
+                    Visible on public storefront
+                  </span>
+                </label>
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={categoryModal.isDefault}
+                    onChange={(e) =>
+                      setCategoryModal({
+                        ...categoryModal,
+                        isDefault: e.target.checked,
+                        active: e.target.checked ? true : categoryModal.active,
+                      })
+                    }
+                  />
+                  <span>Default category</span>
+                </label>
+              </div>
               <div className="pt-4 border-t border-[#EFEFEF] flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setCategoryModal(null)}
+                  onClick={() => {
+                    setCategoryModal(null);
+                    setCategoryModalError(null);
+                  }}
                   className="px-4 py-2 border border-[#DCDCDC] cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-black text-white font-semibold cursor-pointer"
+                  disabled={busyAction === 'save-category'}
+                  className="px-5 py-2 bg-black text-white font-semibold disabled:opacity-50 cursor-pointer"
                 >
-                  Save Category
+                  {busyAction === 'save-category' ? 'Saving...' : 'Save Category'}
                 </button>
               </div>
             </form>
@@ -3829,242 +4443,54 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
       )}
 
-      {/* BANNER ADD / EDIT MODAL */}
+      {/* INLINE CATEGORY LIBRARY MANAGER MODAL (opened from Product Form without losing edits) */}
+      <CategoryLibraryModal
+        open={categoryManagerOpen}
+        categories={categories}
+        products={products}
+        silhouettes={silhouettes}
+        onClose={() => setCategoryManagerOpen(false)}
+        onNotify={notify}
+        onSelectCategory={
+          productModal
+            ? (cat) => {
+                setProductModal((prev) => (prev ? { ...prev, categoryId: cat.id } : prev));
+              }
+            : undefined
+        }
+      />
+
+      {/* INLINE SILHOUETTE LIBRARY MANAGER MODAL (opened from Product Form, Products bar, or Category Form) */}
+      <SilhouetteLibraryModal
+        open={silhouetteManagerOpen}
+        silhouettes={silhouettes}
+        hasLiveSilhouettes={hasLiveSilhouettes}
+        products={products}
+        onClose={() => setSilhouetteManagerOpen(false)}
+        onNotify={notify}
+        onSelectSilhouette={
+          productModal
+            ? (slug) => {
+                setProductModal((prev) => (prev ? { ...prev, silhouette: slug } : prev));
+              }
+            : categoryModal
+              ? (slug) => {
+                  setCategoryModal((prev) => (prev ? { ...prev, silhouette: slug } : prev));
+                }
+              : undefined
+        }
+      />
+
+      {/* RESPONSIVE BANNER BUILDER MODAL */}
       {bannerModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60">
-          <div className="fixed inset-0" onClick={() => setBannerModal(null)} />
-          <div className="relative z-10 w-full max-w-xl bg-white border border-black/15 p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-4 border-b border-[#EFEFEF]">
-              <h2 className="font-display text-lg font-semibold">
-                {bannerModal.isNew ? 'Add Homepage Banner' : 'Edit Homepage Banner'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setBannerModal(null)}
-                className="w-8 h-8 inline-flex items-center justify-center cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleSaveBanner} className="mt-4 space-y-3.5 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-medium mb-1">Kicker Label</label>
-                  <input
-                    type="text"
-                    value={bannerModal.kicker}
-                    onChange={(e) => setBannerModal({ ...bannerModal, kicker: e.target.value })}
-                    className="w-full px-3 py-2 border border-[#D4D4D4]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium mb-1">Banner Surface Theme</label>
-                  <select
-                    value={bannerModal.theme}
-                    onChange={(e) =>
-                      setBannerModal({
-                        ...bannerModal,
-                        theme: e.target.value as 'dark' | 'light',
-                      })
-                    }
-                    className="w-full px-3 py-2 border border-[#D4D4D4] bg-white"
-                  >
-                    <option value="dark">Black Monochrome</option>
-                    <option value="light">Off-White Editorial</option>
-                  </select>
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-medium mb-1">Headline *</label>
-                  <input
-                    type="text"
-                    required
-                    value={bannerModal.headline}
-                    onChange={(e) =>
-                      setBannerModal({ ...bannerModal, headline: e.target.value })
-                    }
-                    className="w-full px-3 py-2 border border-[#D4D4D4]"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-medium mb-1">Description</label>
-                  <textarea
-                    rows={2}
-                    value={bannerModal.subheadline}
-                    onChange={(e) =>
-                      setBannerModal({ ...bannerModal, subheadline: e.target.value })
-                    }
-                    className="w-full px-3 py-2 border border-[#D4D4D4]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium mb-1">Primary Button Text</label>
-                  <input
-                    type="text"
-                    value={bannerModal.primaryCtaLabel}
-                    onChange={(e) =>
-                      setBannerModal({ ...bannerModal, primaryCtaLabel: e.target.value })
-                    }
-                    className="w-full px-3 py-2 border border-[#D4D4D4]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium mb-1">Primary Button Link</label>
-                  <select
-                    value={bannerModal.primaryCtaRoute}
-                    onChange={(e) =>
-                      setBannerModal({
-                        ...bannerModal,
-                        primaryCtaRoute: e.target.value as PageRoute,
-                      })
-                    }
-                    className="w-full px-3 py-2 border border-[#D4D4D4] bg-white"
-                  >
-                    {ROUTE_OPTIONS.map((r) => (
-                      <option key={r.value} value={r.value}>
-                        {r.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-medium mb-1">Secondary Button Text</label>
-                  <input
-                    type="text"
-                    value={bannerModal.secondaryCtaLabel}
-                    onChange={(e) =>
-                      setBannerModal({ ...bannerModal, secondaryCtaLabel: e.target.value })
-                    }
-                    className="w-full px-3 py-2 border border-[#D4D4D4]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-medium mb-1">Secondary Button Link</label>
-                  <select
-                    value={bannerModal.secondaryCtaRoute}
-                    onChange={(e) =>
-                      setBannerModal({
-                        ...bannerModal,
-                        secondaryCtaRoute: e.target.value as PageRoute,
-                      })
-                    }
-                    className="w-full px-3 py-2 border border-[#D4D4D4] bg-white"
-                  >
-                    {ROUTE_OPTIONS.map((r) => (
-                      <option key={r.value} value={r.value}>
-                        {r.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="sm:col-span-2 space-y-2">
-                  <label className="block font-medium">
-                    Banner Background Photo (Cloudinary · choudhary-sons/banners/)
-                  </label>
-                  {bannerModal.imageUrl && (
-                    <div className="w-full max-w-xs aspect-[16/9] border border-[#E5E5E5] bg-[#F8F8F8] overflow-hidden">
-                      <img
-                        src={bannerModal.imageUrl}
-                        alt={bannerModal.headline || 'Banner preview'}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                  )}
-                  <div className="flex items-center gap-3">
-                    <label className="inline-flex items-center gap-2 px-3.5 py-2 border border-[#D4D4D4] hover:border-black cursor-pointer">
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>
-                        {busyAction === 'upload-banner-image'
-                          ? 'Uploading...'
-                          : bannerModal.imageUrl
-                            ? 'Replace Banner Image'
-                            : 'Upload Banner Image'}
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          if (!file) return;
-                          setBusyAction('upload-banner-image');
-                          try {
-                            const prevPublicId = bannerModal.imagePublicId;
-                            const asset = await uploadImageToCloudinary('banners', file);
-                            if (prevPublicId && prevPublicId !== asset.publicId) {
-                              try {
-                                await deleteImageFromCloudinary(prevPublicId);
-                              } catch {
-                                // Non-fatal cleanup
-                              }
-                            }
-                            setBannerModal({
-                              ...bannerModal,
-                              imageUrl: asset.url,
-                              imagePublicId: asset.publicId,
-                            });
-                            notify('Banner photograph uploaded to Cloudinary.');
-                          } catch (err) {
-                            notify(err instanceof Error ? err.message : 'Upload failed.');
-                          } finally {
-                            setBusyAction(null);
-                          }
-                        }}
-                      />
-                    </label>
-                    {bannerModal.imageUrl && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            if (bannerModal.imagePublicId) {
-                              await deleteImageFromCloudinary(bannerModal.imagePublicId);
-                            }
-                            setBannerModal({
-                              ...bannerModal,
-                              imageUrl: '',
-                              imagePublicId: '',
-                            });
-                            notify('Banner image removed.');
-                          } catch (err) {
-                            notify(err instanceof Error ? err.message : 'Failed to remove image.');
-                          }
-                        }}
-                        className="text-neutral-500 hover:text-black cursor-pointer"
-                      >
-                        Remove image
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <label className="inline-flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={bannerModal.active}
-                  onChange={(e) => setBannerModal({ ...bannerModal, active: e.target.checked })}
-                />
-                <span>Active on Homepage</span>
-              </label>
-              <div className="pt-4 border-t border-[#EFEFEF] flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setBannerModal(null)}
-                  className="px-4 py-2 border border-[#DCDCDC] cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2 bg-black text-white font-semibold cursor-pointer"
-                >
-                  Save Banner
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <BannerBuilderModal
+          banner={bannerModal.banner}
+          isNew={bannerModal.isNew}
+          defaultSortOrder={banners.length + 1}
+          onClose={() => setBannerModal(null)}
+          onSave={handleSaveBanner}
+          onNotify={notify}
+        />
       )}
 
       {/* LIVE STOREFRONT PRODUCT PREVIEW MODAL (Draft or Published) */}

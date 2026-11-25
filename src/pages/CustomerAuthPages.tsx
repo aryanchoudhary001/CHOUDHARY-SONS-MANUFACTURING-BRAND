@@ -31,6 +31,9 @@ interface CustomerAuthPagesProps {
 
 type AuthMethod = 'phone' | 'email';
 
+// Disabled while Firebase project remains on Starter tier (Phone Auth requires Blaze billing).
+const PHONE_OTP_AUTH_ENABLED = false;
+
 declare global {
   interface Window {
     csRecaptchaVerifier?: RecaptchaVerifier | null;
@@ -85,7 +88,9 @@ export const CustomerAuthPages: React.FC<CustomerAuthPagesProps> = ({
   onAuthSuccess,
 }) => {
   const isRegister = mode === 'register';
-  const [authMethod, setAuthMethod] = useState<AuthMethod>(isRegister ? 'email' : 'phone');
+  const [authMethod, setAuthMethod] = useState<AuthMethod>(
+    PHONE_OTP_AUTH_ENABLED && !isRegister ? 'phone' : 'email'
+  );
 
   // Email / Password state
   const [fullName, setFullName] = useState('');
@@ -371,12 +376,14 @@ export const CustomerAuthPages: React.FC<CustomerAuthPagesProps> = ({
                 ? 'Enter your registered email to receive a secure password reset link.'
                 : isRegister
                   ? 'Register once to manage orders, saved uniform styles, and institutional enquiries.'
-                  : 'Verify with your mobile number (OTP), email & password, or Google account.'}
+                  : PHONE_OTP_AUTH_ENABLED
+                    ? 'Verify with your mobile number (OTP), email & password, or Google account.'
+                    : 'Sign in with your email & password or continue with your Google account.'}
             </p>
           </div>
 
           {/* Auth Method Switcher (Mobile OTP vs Email & Password) */}
-          {!resetMode && mode === 'login' && (
+          {PHONE_OTP_AUTH_ENABLED && !resetMode && mode === 'login' && (
             <div className="grid grid-cols-2 border border-[#E5E5E5] p-1 mb-6 bg-[#FAFAFA]">
               <button
                 type="button"
@@ -432,10 +439,10 @@ export const CustomerAuthPages: React.FC<CustomerAuthPagesProps> = ({
           )}
 
           {/* Invisible reCAPTCHA mount node for genuine Firebase Phone Auth */}
-          <div ref={recaptchaContainerRef} id="cs-phone-recaptcha" />
+          {PHONE_OTP_AUTH_ENABLED && <div ref={recaptchaContainerRef} id="cs-phone-recaptcha" />}
 
           {/* METHOD 1: GENUINE FIREBASE MOBILE OTP */}
-          {!resetMode && mode === 'login' && authMethod === 'phone' ? (
+          {PHONE_OTP_AUTH_ENABLED && !resetMode && mode === 'login' && authMethod === 'phone' ? (
             otpStep === 'enter-phone' ? (
               <form onSubmit={handleSendOtp} className="space-y-4">
                 <div>

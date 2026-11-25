@@ -114,8 +114,9 @@ export const ProductsPage: React.FC<ProductsPageProps> = ({
             >
               All ({products.length})
             </button>
-            {categories
-              .filter((c) => c.active)
+            {[...categories]
+              .filter((c) => c.visible && c.active !== false)
+              .sort((a, b) => a.sortOrder - b.sortOrder)
               .map((cat) => {
                 const count = products.filter((p) => p.categorySlug === cat.slug).length;
                 return (

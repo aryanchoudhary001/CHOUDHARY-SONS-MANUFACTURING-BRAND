@@ -90,6 +90,8 @@
         "imageUrl": { "type": "string", "maxLength": 2048 },
         "imagePublicId": { "type": "string", "maxLength": 255 },
         "visible": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "isDefault": { "type": "boolean" },
         "sortOrder": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -116,7 +118,7 @@
       "properties": {
         "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "kicker": { "type": "string", "maxLength": 120 },
-        "headline": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "headline": { "type": "string", "maxLength": 180 },
         "subheadline": { "type": "string", "maxLength": 500 },
         "primaryCtaLabel": { "type": "string", "maxLength": 60 },
         "primaryCtaRoute": { "type": "string", "maxLength": 60 },
@@ -125,6 +127,9 @@
         "theme": { "type": "string", "enum": ["dark", "light"] },
         "imageUrl": { "type": "string", "maxLength": 2048 },
         "imagePublicId": { "type": "string", "maxLength": 255 },
+        "mobileImageUrl": { "type": "string", "maxLength": 2048 },
+        "mobileImagePublicId": { "type": "string", "maxLength": 255 },
+        "bannerConfig": { "type": "object", "description": "Optional structured responsive banner builder settings (layout, image fit/position, independent optional texts, flexible buttons, responsive desktop/tablet/mobile overrides)." },
         "active": { "type": "boolean" },
         "sortOrder": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -184,6 +189,10 @@
             "smooth-slide",
             "minimal-motion"
           ]
+        },
+        "bannerCarousel": {
+          "type": "object",
+          "description": "Homepage hero carousel playback, transition, navigation, pause, and swipe settings."
         },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -408,6 +417,35 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "Silhouette": {
+      "title": "Silhouette",
+      "description": "Reusable studio fallback garment silhouette managed in Admin for product fallback display.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 60, "pattern": "^[a-z0-9\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 500 },
+        "previewImageUrl": { "type": "string", "maxLength": 2048 },
+        "previewImagePublicId": { "type": "string", "maxLength": 255 },
+        "active": { "type": "boolean" },
+        "isDefault": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "slug",
+        "name",
+        "description",
+        "active",
+        "isDefault",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -422,6 +460,10 @@
     "/categories/{categoryId}": {
       "schema": { "$ref": "#/entities/Category" },
       "description": "Uniform categories readable publicly when visible=true; managed strictly by admins."
+    },
+    "/silhouettes/{silhouetteId}": {
+      "schema": { "$ref": "#/entities/Silhouette" },
+      "description": "Studio fallback garment silhouette library readable publicly when active=true; managed strictly by admins."
     },
     "/banners/{bannerId}": {
       "schema": { "$ref": "#/entities/HeroBanner" },
