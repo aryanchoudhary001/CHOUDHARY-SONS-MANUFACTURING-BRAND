@@ -1,4 +1,4 @@
-import { createApiApp } from '../server/app.js';
+import { createApiApp } from '../server/app.ts';
 
 // Vercel Serverless Function entrypoint for all /api/* routes (and /robots.txt, /sitemap.xml).
 // Reuses the single shared Express API app without calling app.listen().

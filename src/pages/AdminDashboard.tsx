@@ -74,10 +74,15 @@ import {
   normalizeSlug,
 } from '../lib/catalogLibraries';
 import {
+  CloudinaryApiError,
   checkCloudinaryStatus,
   deleteImageFromCloudinary,
   normalizeProductImageAngle,
+  runLiveCloudinaryUploadTest,
   uploadImageToCloudinary,
+  type CloudinaryLiveUploadTestResult,
+  type CloudinaryStatusResponse,
+  type DiagnosticCheckState,
 } from '../lib/cloudinary';
 import {
   firebaseProjectInfo,
@@ -415,7 +420,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [newAdminEmail, setNewAdminEmail] = useState('');
   const [newAdminName, setNewAdminName] = useState('');
   const [connCheckResult, setConnCheckResult] = useState<string | null>(null);
-  const [cloudinaryCheckResult, setCloudinaryCheckResult] = useState<string | null>(null);
+  const [cloudinaryReport, setCloudinaryReport] = useState<CloudinaryStatusResponse | null>(null);
+  const [cloudinaryReportError, setCloudinaryReportError] = useState<{
+    message: string;
+    recommendedAction?: string;
+    requestId?: string;
+    checkedAt: string;
+  } | null>(null);
+  const [verifyingCloudinary, setVerifyingCloudinary] = useState(false);
+  const [liveUploadTestResult, setLiveUploadTestResult] =
+    useState<CloudinaryLiveUploadTestResult | null>(null);
+  const [testingLiveUpload, setTestingLiveUpload] = useState(false);
 
   const notify = (msg: string) => {
     setStatusToast(msg);
@@ -666,6 +681,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         ? productModal.originalCategoryName || 'Archived Category'
         : matchedCat?.name || fallbackCat?.name || 'Formal Uniforms';
 
+      const validPhotos = productModal.photos.filter(
+        (p) => typeof p.url === 'string' && /^https?:\/\//i.test(p.url.trim())
+      );
+
       await saveProductToFirestore(
         {
           productId: productModal.productId,
@@ -679,9 +698,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           price: Number(productModal.price) || 0,
           salePrice: productModal.salePrice ? Number(productModal.salePrice) : null,
           moq: Number(productModal.moq) || 25,
-          images: productModal.photos.map((p) => p.url),
-          imagePublicIds: productModal.photos.map((p) => p.publicId),
-          imageAngles: productModal.photos.map((p) => p.angle),
+          images: validPhotos.map((p) => p.url.trim()),
+          imagePublicIds: validPhotos.map((p) => p.publicId),
+          imageAngles: validPhotos.map((p) => p.angle),
           sizes: productModal.sizes,
           colours: productModal.colours,
           fabric: productModal.fabric,
@@ -3523,72 +3542,254 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
 
               {/* Firebase & Cloudinary Diagnostics */}
-              <div className="bg-white border border-[#E5E5E5] p-6 space-y-3 text-xs">
-                <h2 className="font-display text-base font-semibold text-black">
-                  Firebase &amp; Cloudinary Environment
-                </h2>
-                <p className="text-neutral-600">
-                  Firebase Project ID:{' '}
-                  <span className="font-mono text-black">{firebaseProjectInfo.projectId}</span>
-                </p>
-                <p className="text-neutral-600">
-                  Firestore Database:{' '}
-                  <span className="font-mono text-black">{firebaseProjectInfo.firestoreDatabaseId}</span>
-                </p>
-                <p className="text-neutral-600">
-                  Media Hosting:{' '}
-                  <span className="font-mono text-black">
-                    Cloudinary Signed Uploads (x56ktp1h · choudhary_sons_products)
-                  </span>
-                </p>
-                <div className="pt-2 flex flex-wrap items-center gap-3">
+              <div className="bg-white border border-[#E5E5E5] p-6 space-y-4 text-xs">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-base font-semibold text-black">
+                      Firebase &amp; Cloudinary Environment
+                    </h2>
+                    <p className="mt-0.5 text-[11px] text-neutral-600">
+                      Each backend, SDK, signing, and live upload check is reported independently. No secrets are ever displayed.
+                    </p>
+                  </div>
+                  {(cloudinaryReport?.verifiedAt || cloudinaryReportError?.checkedAt) && (
+                    <div className="text-right font-mono text-[11px] tabular-nums text-neutral-500">
+                      <div>
+                        Last verified:{' '}
+                        <span className="text-neutral-800">
+                          {new Date(
+                            cloudinaryReport?.verifiedAt || cloudinaryReportError!.checkedAt
+                          ).toLocaleString()}
+                        </span>
+                      </div>
+                      {(cloudinaryReport?.requestId || cloudinaryReportError?.requestId) && (
+                        <div>
+                          Request ID:{' '}
+                          <span className="text-neutral-800">
+                            {cloudinaryReport?.requestId || cloudinaryReportError?.requestId}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-b border-[#EFEFEF] py-3">
+                  <div>
+                    <div className="text-[11px] text-neutral-500">Firebase Project ID</div>
+                    <div className="mt-0.5 font-mono text-black break-all">
+                      {firebaseProjectInfo.projectId}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-neutral-500">Firestore Database</div>
+                    <div className="mt-0.5 font-mono text-black break-all">
+                      {firebaseProjectInfo.firestoreDatabaseId}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[11px] text-neutral-500">Media Hosting</div>
+                    <div className="mt-0.5 font-mono text-black">
+                      Cloudinary Signed ({cloudinaryReport?.cloudName || 'x56ktp1h'} ·{' '}
+                      {cloudinaryReport?.uploadPreset || 'choudhary_sons_products'})
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     onClick={async () => {
                       const res = await testConnection();
                       setConnCheckResult(res.message);
                     }}
-                    className="px-4 py-2 border border-black text-xs font-medium hover:bg-black hover:text-white cursor-pointer"
+                    className="px-4 py-2 border border-black text-xs font-medium whitespace-nowrap hover:bg-black hover:text-white cursor-pointer"
                   >
                     Test Firestore Connection
                   </button>
                   <button
                     type="button"
+                    disabled={verifyingCloudinary || testingLiveUpload}
                     onClick={async () => {
-                      setCloudinaryCheckResult('Checking Cloudinary connectivity & permissions...');
+                      setVerifyingCloudinary(true);
+                      setCloudinaryReportError(null);
                       try {
                         const status = await checkCloudinaryStatus();
-                        setCloudinaryCheckResult(
-                          status.diagnosticMessage ||
-                            (status.configured
-                              ? `Cloudinary ready (${status.cloudName} · signed mode active).`
-                              : 'Cloudinary API key/secret missing in server Secrets.')
-                        );
+                        setCloudinaryReport(status);
                       } catch (err) {
-                        setCloudinaryCheckResult(
-                          err instanceof Error ? err.message : 'Cloudinary check failed.'
-                        );
+                        setCloudinaryReport(null);
+                        if (err instanceof CloudinaryApiError) {
+                          setCloudinaryReportError({
+                            message: err.message,
+                            recommendedAction: err.recommendedAction,
+                            requestId: err.requestId,
+                            checkedAt: new Date().toISOString(),
+                          });
+                        } else {
+                          setCloudinaryReportError({
+                            message:
+                              err instanceof Error
+                                ? err.message
+                                : 'Cloudinary backend is unavailable. Check the backend runtime and server logs.',
+                            checkedAt: new Date().toISOString(),
+                          });
+                        }
+                      } finally {
+                        setVerifyingCloudinary(false);
                       }
                     }}
-                    className="px-4 py-2 border border-black text-xs font-medium hover:bg-black hover:text-white cursor-pointer"
+                    className="px-4 py-2 bg-black text-white text-xs font-medium whitespace-nowrap hover:bg-neutral-800 disabled:opacity-50 cursor-pointer"
                   >
-                    Verify Cloudinary Signing
+                    {verifyingCloudinary ? 'Verifying Signing...' : 'Verify Cloudinary Signing'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={testingLiveUpload || verifyingCloudinary}
+                    onClick={async () => {
+                      setTestingLiveUpload(true);
+                      try {
+                        const result = await runLiveCloudinaryUploadTest();
+                        setLiveUploadTestResult(result);
+                      } finally {
+                        setTestingLiveUpload(false);
+                      }
+                    }}
+                    className="px-4 py-2 border border-black text-xs font-medium whitespace-nowrap hover:bg-black hover:text-white disabled:opacity-50 cursor-pointer"
+                  >
+                    {testingLiveUpload ? 'Running Live Upload Test...' : 'Run Live Upload Test'}
                   </button>
                   <button
                     type="button"
                     disabled={busyAction === 'seed-db'}
                     onClick={() => void handleSeedDatabase()}
-                    className="px-4 py-2 border border-[#DCDCDC] text-xs hover:border-black cursor-pointer"
+                    className="px-4 py-2 border border-[#DCDCDC] text-xs whitespace-nowrap hover:border-black cursor-pointer"
                   >
                     Re-seed Sample Catalog
                   </button>
                 </div>
+
                 {connCheckResult && (
-                  <p className="font-mono text-neutral-700">{connCheckResult}</p>
+                  <p className="font-mono text-[11px] text-neutral-700 border-l-2 border-black pl-3 py-0.5">
+                    Firestore: {connCheckResult}
+                  </p>
                 )}
-                {cloudinaryCheckResult && (
-                  <p className="font-mono text-neutral-700">{cloudinaryCheckResult}</p>
-                )}
+
+                {/* Independent 5-Check Cloudinary Diagnostic Matrix */}
+                {(cloudinaryReport || cloudinaryReportError || liveUploadTestResult) && (() => {
+                  const renderStateLabel = (state: DiagnosticCheckState | 'not_run') => {
+                    if (state === 'pass') return { text: 'PASS', cls: 'text-emerald-800 font-semibold' };
+                    if (state === 'fail') return { text: 'FAIL', cls: 'text-red-700 font-semibold' };
+                    if (state === 'warning') return { text: 'WARNING', cls: 'text-amber-800 font-semibold' };
+                    if (state === 'skipped') return { text: 'SKIPPED', cls: 'text-neutral-500 font-medium' };
+                    return { text: 'NOT RUN', cls: 'text-neutral-500 font-medium' };
+                  };
+
+                  const rows: Array<{
+                    label: string;
+                    state: DiagnosticCheckState | 'not_run';
+                    detail: string;
+                  }> = [
+                    {
+                      label: '1. Backend API availability',
+                      state: cloudinaryReportError
+                        ? 'fail'
+                        : cloudinaryReport?.checks?.backendApi.state ||
+                          (cloudinaryReport ? 'pass' : 'not_run'),
+                      detail: cloudinaryReportError
+                        ? cloudinaryReportError.message
+                        : cloudinaryReport?.checks?.backendApi.message ||
+                          'Click "Verify Cloudinary Signing" to test the backend API endpoint.',
+                    },
+                    {
+                      label: '2. Cloudinary environment configuration',
+                      state: cloudinaryReportError
+                        ? 'skipped'
+                        : cloudinaryReport?.checks?.environment.state ||
+                          (cloudinaryReport ? (cloudinaryReport.configured ? 'pass' : 'fail') : 'not_run'),
+                      detail: cloudinaryReportError
+                        ? 'Cannot inspect backend environment variables while backend API check failed.'
+                        : cloudinaryReport?.checks?.environment.message ||
+                          'Not checked yet.',
+                    },
+                    {
+                      label: '3. Cloudinary SDK initialization',
+                      state: cloudinaryReportError
+                        ? 'skipped'
+                        : cloudinaryReport?.checks?.sdkInitialization.state || 'not_run',
+                      detail: cloudinaryReportError
+                        ? 'Skipped until backend API responds.'
+                        : cloudinaryReport?.checks?.sdkInitialization.message ||
+                          'Not checked yet.',
+                    },
+                    {
+                      label: '4. Signature generation',
+                      state: cloudinaryReportError
+                        ? 'skipped'
+                        : cloudinaryReport?.checks?.signatureGeneration.state || 'not_run',
+                      detail: cloudinaryReportError
+                        ? 'Skipped until backend API responds.'
+                        : cloudinaryReport?.checks?.signatureGeneration.message ||
+                          'Not checked yet.',
+                    },
+                    {
+                      label: '5. Actual upload test',
+                      state: liveUploadTestResult
+                        ? liveUploadTestResult.ok
+                          ? 'pass'
+                          : 'fail'
+                        : 'not_run',
+                      detail: liveUploadTestResult
+                        ? `${liveUploadTestResult.message}${
+                            liveUploadTestResult.requestId
+                              ? ` (Request ID: ${liveUploadTestResult.requestId})`
+                              : ''
+                          }`
+                        : 'Not run yet. Click "Run Live Upload Test" to verify real signed image delivery and cleanup.',
+                    },
+                  ];
+
+                  if (cloudinaryReport?.checks?.accountConnectivity) {
+                    rows.push({
+                      label: 'Account & preset reachability (Admin API)',
+                      state: cloudinaryReport.checks.accountConnectivity.state,
+                      detail: cloudinaryReport.checks.accountConnectivity.message,
+                    });
+                  }
+
+                  const recommendedAction =
+                    liveUploadTestResult && !liveUploadTestResult.ok && liveUploadTestResult.recommendedAction
+                      ? liveUploadTestResult.recommendedAction
+                      : cloudinaryReportError?.recommendedAction ||
+                        cloudinaryReport?.recommendedAction;
+
+                  return (
+                    <div className="border border-[#E5E5E5] divide-y divide-[#EFEFEF]">
+                      {rows.map((row) => {
+                        const badge = renderStateLabel(row.state);
+                        return (
+                          <div
+                            key={row.label}
+                            className="px-3.5 py-2.5 grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 items-baseline bg-[#FAFAFA]/60"
+                          >
+                            <div className="sm:col-span-4 font-medium text-black">{row.label}</div>
+                            <div className={`sm:col-span-2 font-mono text-[11px] ${badge.cls}`}>
+                              {badge.text}
+                            </div>
+                            <div className="sm:col-span-6 text-[11px] text-neutral-700 leading-relaxed">
+                              {row.detail}
+                            </div>
+                          </div>
+                        );
+                      })}
+                      {recommendedAction && (
+                        <div className="px-3.5 py-3 bg-[#F8F8F8] text-[11px] text-neutral-800 leading-relaxed">
+                          <span className="font-semibold text-black">Recommended action: </span>
+                          {recommendedAction}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}

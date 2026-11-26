@@ -75,7 +75,22 @@ export interface UploadProgressInfo {
   label: string;
 }
 
+export type DiagnosticCheckState = 'pass' | 'fail' | 'warning' | 'skipped';
+
+export interface DiagnosticCheckItem {
+  ok: boolean;
+  state: DiagnosticCheckState;
+  status: string;
+  message: string;
+}
+
 export interface CloudinaryStatusResponse {
+  success?: boolean;
+  status?: 'configured' | 'missing_configuration' | 'sdk_init_failed' | 'signature_failed';
+  message?: string;
+  recommendedAction?: string;
+  requestId?: string;
+  verifiedAt?: string;
   configured: boolean;
   cloudValid?: boolean;
   uploadPermitted?: boolean;
@@ -83,7 +98,53 @@ export interface CloudinaryStatusResponse {
   cloudName: string;
   uploadPreset: string;
   folders: Record<CloudinaryFolder, string>;
+  missingEnvVars?: string[];
   diagnosticMessage?: string;
+  checks?: {
+    backendApi: DiagnosticCheckItem;
+    environment: DiagnosticCheckItem;
+    sdkInitialization: DiagnosticCheckItem;
+    signatureGeneration: DiagnosticCheckItem;
+    accountConnectivity: DiagnosticCheckItem;
+  };
+}
+
+export interface CloudinaryLiveUploadTestResult {
+  ok: boolean;
+  testedAt: string;
+  message: string;
+  recommendedAction?: string;
+  requestId?: string;
+  url?: string;
+  publicId?: string;
+  cleanedUp?: boolean;
+}
+
+export class CloudinaryApiError extends Error {
+  httpStatus?: number;
+  code?: string;
+  requestId?: string;
+  recommendedAction?: string;
+  missingEnvVars?: string[];
+
+  constructor(
+    message: string,
+    details?: {
+      httpStatus?: number;
+      code?: string;
+      requestId?: string;
+      recommendedAction?: string;
+      missingEnvVars?: string[];
+    }
+  ) {
+    super(message);
+    this.name = 'CloudinaryApiError';
+    this.httpStatus = details?.httpStatus;
+    this.code = details?.code;
+    this.requestId = details?.requestId;
+    this.recommendedAction = details?.recommendedAction;
+    this.missingEnvVars = details?.missingEnvVars;
+  }
 }
 
 const ALLOWED_IMAGE_MIME_TYPES = new Set([
@@ -101,6 +162,13 @@ const AUTH_TIMEOUT_MS = 15_000;
 const SIGN_TIMEOUT_MS = 15_000;
 const UPLOAD_TIMEOUT_MS = 45_000;
 const DELETE_TIMEOUT_MS = 20_000;
+
+// Minimal valid 1x1 transparent PNG (67 bytes) for live signed-upload verification
+const ONE_BY_ONE_PNG_BYTES = new Uint8Array([
+  137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0,
+  0, 31, 21, 196, 137, 0, 0, 0, 10, 73, 68, 65, 84, 120, 156, 99, 0, 1, 0, 0, 5, 0, 1, 13, 10, 45,
+  180, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+]);
 
 function withTimeout<T>(promise: Promise<T>, ms: number, timeoutMessage: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -132,9 +200,19 @@ async function fetchWithTimeout(
     return await fetch(url, { ...init, signal: controller.signal });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error(timeoutMessage);
+      throw new CloudinaryApiError(timeoutMessage, {
+        code: 'BACKEND_TIMEOUT',
+        recommendedAction: 'Confirm the backend server is running and retry.',
+      });
     }
-    throw err;
+    throw new CloudinaryApiError(
+      'Cloudinary backend is unavailable. Check the backend runtime and server logs.',
+      {
+        code: 'BACKEND_UNAVAILABLE',
+        recommendedAction:
+          'Verify the backend API server is running on port 3000 (or deployed on Vercel) and reachable from the browser.',
+      }
+    );
   } finally {
     window.clearTimeout(timer);
   }
@@ -153,12 +231,135 @@ async function parseJsonSafe<T>(res: Response): Promise<T | null> {
 async function getAdminBearerToken(): Promise<string> {
   const user = auth.currentUser;
   if (!user) {
-    throw new Error('Administrator sign-in is required before uploading or deleting images.');
+    throw new CloudinaryApiError(
+      'Administrator sign-in is required before verifying or uploading images.',
+      {
+        httpStatus: 401,
+        code: 'AUTH_REQUIRED',
+        recommendedAction: 'Sign in with an authorized administrator account and try again.',
+      }
+    );
   }
   return withTimeout(
     user.getIdToken(),
     AUTH_TIMEOUT_MS,
     'Timed out retrieving Firebase admin session token. Refresh the page and sign in again.'
+  );
+}
+
+interface BackendErrorShape {
+  error?: string;
+  message?: string;
+  code?: string;
+  requestId?: string;
+  recommendedAction?: string;
+  missingEnvVars?: string[];
+}
+
+function buildBackendApiError(
+  res: Response,
+  data: BackendErrorShape | null,
+  endpointLabel: string
+): CloudinaryApiError {
+  const requestId = data?.requestId || res.headers.get('X-Request-Id') || undefined;
+  const code = data?.code;
+  const missingEnvVars = Array.isArray(data?.missingEnvVars) ? data.missingEnvVars : undefined;
+
+  if (code === 'CLOUDINARY_CONFIG_MISSING' || res.status === 503) {
+    const missingSuffix =
+      missingEnvVars && missingEnvVars.length > 0 ? ` Missing: ${missingEnvVars.join(', ')}.` : '';
+    return new CloudinaryApiError(
+      `Cloudinary credentials are not configured in the backend environment.${missingSuffix}`,
+      {
+        httpStatus: res.status,
+        code: code || 'CLOUDINARY_CONFIG_MISSING',
+        requestId,
+        missingEnvVars,
+        recommendedAction:
+          data?.recommendedAction ||
+          'Add CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in Google AI Studio Settings -> Secrets (or Vercel Environment Variables), then restart/redeploy.',
+      }
+    );
+  }
+
+  if (code === 'SIGNATURE_GENERATION_FAILED') {
+    return new CloudinaryApiError(
+      'Cloudinary signature validation failed. Check the signing parameters and backend configuration.',
+      {
+        httpStatus: res.status,
+        code,
+        requestId,
+        recommendedAction:
+          data?.recommendedAction ||
+          'Verify CLOUDINARY_API_SECRET has no extra spaces or quotes and inspect server logs with the Request ID.',
+      }
+    );
+  }
+
+  if (res.status === 401) {
+    return new CloudinaryApiError(
+      data?.error ||
+        'Administrator session token was rejected by the backend (HTTP 401). Sign out and sign back in.',
+      {
+        httpStatus: 401,
+        code: code || 'AUTH_TOKEN_INVALID',
+        requestId,
+        recommendedAction: 'Refresh the admin session or sign in again with an authorized admin account.',
+      }
+    );
+  }
+
+  if (res.status === 403) {
+    return new CloudinaryApiError(
+      data?.error || 'Your signed-in account does not have administrator upload privileges (HTTP 403).',
+      {
+        httpStatus: 403,
+        code: code || 'ADMIN_FORBIDDEN',
+        requestId,
+        recommendedAction: 'Verify your account UID is provisioned in the admins collection.',
+      }
+    );
+  }
+
+  if (res.status === 404 && !data?.error) {
+    return new CloudinaryApiError(
+      `Cloudinary backend is unavailable (${endpointLabel} returned HTTP 404). Check the backend runtime and server logs.`,
+      {
+        httpStatus: 404,
+        code: 'BACKEND_ROUTE_MISSING',
+        requestId,
+        recommendedAction: 'Ensure the backend API server and /api/cloudinary/* routes are deployed.',
+      }
+    );
+  }
+
+  if (res.status >= 500 && !data) {
+    return new CloudinaryApiError(
+      'Cloudinary backend is unavailable. Check the backend runtime and server logs.',
+      {
+        httpStatus: res.status,
+        code: 'BACKEND_UNAVAILABLE',
+        requestId,
+        recommendedAction:
+          'The backend returned a non-JSON server error. Inspect backend server logs for startup or module errors.',
+      }
+    );
+  }
+
+  const baseMessage =
+    data?.error ||
+    data?.message ||
+    `Cloudinary backend request failed at ${endpointLabel} (HTTP ${res.status}).`;
+
+  return new CloudinaryApiError(
+    requestId ? `${baseMessage} (Request ID: ${requestId})` : baseMessage,
+    {
+      httpStatus: res.status,
+      code,
+      requestId,
+      recommendedAction: data?.recommendedAction,
+      missingEnvVars,
+    }
   );
 }
 
@@ -173,14 +374,19 @@ export async function checkCloudinaryStatus(): Promise<CloudinaryStatusResponse>
       },
     },
     SIGN_TIMEOUT_MS,
-    'Timed out while checking Cloudinary server status.'
+    'Timed out while checking Cloudinary backend status.'
   );
-  const data = await parseJsonSafe<CloudinaryStatusResponse & { error?: string }>(res);
+
+  const data = await parseJsonSafe<CloudinaryStatusResponse & BackendErrorShape>(res);
   if (!res.ok || !data) {
-    throw new Error(
-      data?.error || `Unable to verify Cloudinary backend configuration (HTTP ${res.status}).`
-    );
+    throw buildBackendApiError(res, data, '/api/cloudinary/status');
   }
+
+  if (!data.requestId) {
+    const headerReqId = res.headers.get('X-Request-Id');
+    if (headerReqId) data.requestId = headerReqId;
+  }
+
   return data;
 }
 
@@ -230,22 +436,28 @@ function postFormDataWithProgress(
 
     xhr.onerror = () => {
       finishReject(
-        new Error(
-          'Network error while uploading directly to Cloudinary. Check internet connection, ad blockers, or firewall rules blocking api.cloudinary.com.'
+        new CloudinaryApiError(
+          'Network error while uploading directly to Cloudinary. Check internet connection, ad blockers, or firewall rules blocking api.cloudinary.com.',
+          { code: 'CLOUDINARY_NETWORK_ERROR' }
         )
       );
     };
 
     xhr.ontimeout = () => {
       finishReject(
-        new Error(
-          `Upload to Cloudinary timed out after ${Math.round(timeoutMs / 1000)} seconds. Please retry.`
+        new CloudinaryApiError(
+          `Upload to Cloudinary timed out after ${Math.round(timeoutMs / 1000)} seconds. Please retry.`,
+          { code: 'CLOUDINARY_UPLOAD_TIMEOUT' }
         )
       );
     };
 
     xhr.onabort = () => {
-      finishReject(new Error('Upload to Cloudinary was aborted before completion.'));
+      finishReject(
+        new CloudinaryApiError('Upload to Cloudinary was aborted before completion.', {
+          code: 'CLOUDINARY_UPLOAD_ABORTED',
+        })
+      );
     };
 
     try {
@@ -269,12 +481,20 @@ export async function uploadImageToCloudinary(
   onProgress?: (info: UploadProgressInfo) => void
 ): Promise<UploadedCloudinaryAsset> {
   if (!file.type || (!ALLOWED_IMAGE_MIME_TYPES.has(file.type) && !file.type.startsWith('image/'))) {
-    throw new Error(
-      `"${file.name}": Only standard image files (JPG, PNG, WebP, AVIF, SVG) are permitted.`
+    throw new CloudinaryApiError(
+      `"${file.name}": Only standard image files (JPG, PNG, WebP, AVIF, SVG) are permitted.`,
+      { code: 'INVALID_FILE_TYPE' }
     );
   }
+  if (file.size <= 0) {
+    throw new CloudinaryApiError(`"${file.name}": File is empty and cannot be uploaded.`, {
+      code: 'EMPTY_FILE',
+    });
+  }
   if (file.size > MAX_IMAGE_BYTES) {
-    throw new Error(`"${file.name}": Image file must be smaller than 10 MB.`);
+    throw new CloudinaryApiError(`"${file.name}": Image file must be smaller than 10 MB.`, {
+      code: 'FILE_TOO_LARGE',
+    });
   }
 
   onProgress?.({ stage: 'auth', percent: 5, label: `Verifying admin session for "${file.name}"...` });
@@ -300,16 +520,16 @@ export async function uploadImageToCloudinary(
     `Timed out waiting for server signing endpoint (/api/cloudinary/sign) for "${file.name}".`
   );
 
-  const signData = await parseJsonSafe<{
-    cloudName?: string;
-    apiKey?: string;
-    timestamp?: string;
-    signature?: string;
-    assetFolder?: string;
-    uploadPreset?: string;
-    error?: string;
-    code?: string;
-  }>(signRes);
+  const signData = await parseJsonSafe<
+    BackendErrorShape & {
+      cloudName?: string;
+      apiKey?: string;
+      timestamp?: string;
+      signature?: string;
+      assetFolder?: string;
+      uploadPreset?: string;
+    }
+  >(signRes);
 
   if (
     !signRes.ok ||
@@ -320,16 +540,10 @@ export async function uploadImageToCloudinary(
     !signData.signature ||
     !signData.assetFolder
   ) {
-    if (signRes.status === 404 && !signData?.error) {
-      throw new Error(
-        'Cloudinary signing endpoint (/api/cloudinary/sign) returned HTTP 404. Ensure the latest Vercel API deployment is live.'
-      );
-    }
-    throw new Error(
-      signData?.error ||
-        `Failed to obtain a signed Cloudinary upload token from the server (HTTP ${signRes.status}).`
-    );
+    throw buildBackendApiError(signRes, signData, '/api/cloudinary/sign');
   }
+
+  const signRequestId = signData.requestId || signRes.headers.get('X-Request-Id') || undefined;
 
   // 2. Upload original file directly to Cloudinary (zero transformations or alterations)
   const formData = new FormData();
@@ -374,18 +588,60 @@ export async function uploadImageToCloudinary(
 
   if (!uploadRes.ok || !uploadData?.secure_url || !uploadData?.public_id) {
     const cldMessage = uploadData?.error?.message || `HTTP ${uploadRes.status}`;
-    if (cldMessage.toLowerCase().includes('invalid cloud_name')) {
-      throw new Error(
-        `Cloudinary rejected cloud name "${signData.cloudName}" (${cldMessage}). Verify CLOUDINARY_CLOUD_NAME in server environment variables.`
+    const lowerMsg = cldMessage.toLowerCase();
+
+    if (lowerMsg.includes('invalid signature')) {
+      throw new CloudinaryApiError(
+        'Cloudinary signature validation failed. Check the signing parameters and backend configuration.',
+        {
+          httpStatus: uploadRes.status,
+          code: 'INVALID_SIGNATURE',
+          requestId: signRequestId,
+          recommendedAction:
+            'Confirm CLOUDINARY_API_SECRET matches your Cloudinary Console API Secret and that server time is accurate.',
+        }
       );
     }
-    if (uploadRes.status === 403 && cldMessage.toLowerCase().includes('missing permissions')) {
-      throw new Error(
-        `Cloudinary cloud "${signData.cloudName}" denied upload (HTTP 403: ${cldMessage}). Verify API Key permissions in Cloudinary Console.`
+
+    if (lowerMsg.includes('invalid cloud_name')) {
+      throw new CloudinaryApiError(
+        `Cloudinary rejected cloud name "${signData.cloudName}" (${cldMessage}). Verify CLOUDINARY_CLOUD_NAME in server environment variables.`,
+        {
+          httpStatus: uploadRes.status,
+          code: 'INVALID_CLOUD_NAME',
+          requestId: signRequestId,
+        }
       );
     }
-    throw new Error(
-      `Cloudinary upload failed for "${file.name}" (cloud "${signData.cloudName}", HTTP ${uploadRes.status}): ${cldMessage}`
+
+    if (uploadRes.status === 403 && lowerMsg.includes('missing permissions')) {
+      throw new CloudinaryApiError(
+        `Cloudinary cloud "${signData.cloudName}" denied upload (HTTP 403: ${cldMessage}). Verify API Key permissions in Cloudinary Console.`,
+        {
+          httpStatus: uploadRes.status,
+          code: 'MISSING_PERMISSIONS',
+          requestId: signRequestId,
+        }
+      );
+    }
+
+    throw new CloudinaryApiError(
+      `Cloudinary upload failed for "${file.name}" (cloud "${signData.cloudName}", HTTP ${uploadRes.status}): ${cldMessage}`,
+      {
+        httpStatus: uploadRes.status,
+        code: 'CLOUDINARY_UPLOAD_FAILED',
+        requestId: signRequestId,
+      }
+    );
+  }
+
+  if (!uploadData.secure_url.startsWith('https://')) {
+    throw new CloudinaryApiError(
+      `Cloudinary returned a non-HTTPS URL for "${file.name}". Refusing to save insecure image URL.`,
+      {
+        code: 'INSECURE_UPLOAD_URL',
+        requestId: signRequestId,
+      }
     );
   }
 
@@ -419,9 +675,61 @@ export async function deleteImageFromCloudinary(publicId: string): Promise<boole
     'Timed out while deleting asset from Cloudinary.'
   );
 
-  const data = await parseJsonSafe<{ deleted?: boolean; error?: string }>(res);
+  const data = await parseJsonSafe<BackendErrorShape & { deleted?: boolean }>(res);
   if (!res.ok) {
-    throw new Error(data?.error || `Failed to delete asset from Cloudinary (HTTP ${res.status}).`);
+    throw buildBackendApiError(res, data, '/api/cloudinary/delete');
   }
   return Boolean(data?.deleted);
+}
+
+/**
+ * Performs an explicit, non-destructive end-to-end live upload test:
+ * 1. Requests a signed token from /api/cloudinary/sign
+ * 2. Uploads a tiny 1x1 PNG probe to choudhary-sons/branding
+ * 3. Verifies a valid HTTPS secure_url is returned
+ * 4. Cleans up the probe asset immediately via /api/cloudinary/delete
+ */
+export async function runLiveCloudinaryUploadTest(): Promise<CloudinaryLiveUploadTestResult> {
+  const testedAt = new Date().toISOString();
+  try {
+    const probeFile = new File(
+      [ONE_BY_ONE_PNG_BYTES],
+      `choudhary-sons-upload-probe-${Date.now()}.png`,
+      { type: 'image/png' }
+    );
+
+    const uploaded = await uploadImageToCloudinary('branding', probeFile);
+    let cleanedUp = false;
+    try {
+      cleanedUp = await deleteImageFromCloudinary(uploaded.publicId);
+    } catch {
+      cleanedUp = false;
+    }
+
+    return {
+      ok: true,
+      testedAt,
+      url: uploaded.url,
+      publicId: uploaded.publicId,
+      cleanedUp,
+      message: cleanedUp
+        ? 'Live signed upload succeeded (HTTPS URL verified) and temporary test image was cleaned up.'
+        : 'Live signed upload succeeded (HTTPS URL verified). Cleanup of the temporary 1x1 test probe could not be confirmed.',
+    };
+  } catch (err) {
+    if (err instanceof CloudinaryApiError) {
+      return {
+        ok: false,
+        testedAt,
+        message: err.message,
+        recommendedAction: err.recommendedAction,
+        requestId: err.requestId,
+      };
+    }
+    return {
+      ok: false,
+      testedAt,
+      message: err instanceof Error ? err.message : 'Live Cloudinary upload test failed.',
+    };
+  }
 }

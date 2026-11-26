@@ -733,8 +733,8 @@ export const ProductMediaIntelligencePanel: React.FC<ProductMediaIntelligencePan
             }
           );
 
-          if (!asset.url || !asset.publicId) {
-            throw new Error(`Cloudinary did not return a valid URL for "${item.filename}".`);
+          if (!asset.url || !asset.url.startsWith('https://') || !asset.publicId) {
+            throw new Error(`Cloudinary did not return a valid HTTPS URL for "${item.filename}".`);
           }
 
           uploadedCount++;
@@ -865,6 +865,10 @@ export const ProductMediaIntelligencePanel: React.FC<ProductMediaIntelligencePan
           message: `${info.label} (${info.percent}%)`,
         });
       });
+
+      if (!asset.url || !asset.url.startsWith('https://') || !asset.publicId) {
+        throw new Error(`Cloudinary did not return a valid HTTPS URL for "${file.name}".`);
+      }
 
       // Clean up replaced Cloudinary asset if it had a publicId
       if (oldPhoto?.publicId && oldPhoto.publicId !== asset.publicId) {
