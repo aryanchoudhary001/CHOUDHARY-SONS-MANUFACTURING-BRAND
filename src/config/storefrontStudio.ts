@@ -1,17 +1,23 @@
 import type React from 'react';
 import {
   AnimationPresetId,
+  BannerFontFamily,
+  BannerTemplateItem,
   CategoryDisplayConfig,
   FeaturedProductCardOptions,
   FeaturedProductsConfig,
   FooterExtrasConfig,
   HomepageLayoutConfig,
+  HomepageLayoutDraftSnapshot,
   HomepageSectionConfig,
   HorizontalPromoBannerConfig,
+  PageDesignKey,
+  PageLayoutConfig,
   PageRoute,
   ProductAspectRatioOption,
   PromoCardsSectionConfig,
   SavedCustomTheme,
+  SectionLibraryType,
   ShopAllCtaConfig,
   SmallPromoCardItem,
   StudioFontId,
@@ -1035,6 +1041,309 @@ export const DEFAULT_HOMEPAGE_LAYOUT: HomepageLayoutConfig = {
   footerExtras: { ...DEFAULT_FOOTER_EXTRAS },
 };
 
+export interface SectionLibraryCatalogItem {
+  type: SectionLibraryType;
+  label: string;
+  category: 'Banners & Hero' | 'Catalog & Products' | 'Editorial & Brand' | 'Promotional & CTA';
+  description: string;
+  defaultKicker: string;
+  defaultTitle: string;
+  defaultSubtitle: string;
+  defaultLayout: string;
+  defaultBannerDisplayMode?: 'single' | 'carousel' | 'grid' | 'split' | 'strip';
+}
+
+export const SECTION_LIBRARY_CATALOG: SectionLibraryCatalogItem[] = [
+  {
+    type: 'hero-banner',
+    label: 'Hero Banner Slider',
+    category: 'Banners & Hero',
+    description: 'Full-width hero carousel or single banner referencing selected Banners.',
+    defaultKicker: 'SIGNATURE CAMPAIGN',
+    defaultTitle: 'Featured Institutional Showcase',
+    defaultSubtitle: 'Precision uniform manufacturing across every corporate division.',
+    defaultLayout: 'carousel',
+    defaultBannerDisplayMode: 'carousel',
+  },
+  {
+    type: 'editorial-banner',
+    label: 'Editorial Banner Block',
+    category: 'Banners & Hero',
+    description: 'Editorial feature banner or lookbook presentation.',
+    defaultKicker: 'EDITORIAL LOOKBOOK',
+    defaultTitle: 'Architectural Uniform Tailoring',
+    defaultSubtitle: 'Crafted from mill-verified fabrics with custom institutional branding.',
+    defaultLayout: 'editorial-large',
+    defaultBannerDisplayMode: 'single',
+  },
+  {
+    type: 'horizontal-promo',
+    label: 'Horizontal Promo Strip',
+    category: 'Promotional & CTA',
+    description: 'Sleek horizontal announcement or campaign strip.',
+    defaultKicker: 'ATELIER PROGRAM',
+    defaultTitle: 'Factory-Direct Corporate Uniforms · MOQ 25 Units',
+    defaultSubtitle: 'Pre-production swatches, custom embroidery & archived size grading.',
+    defaultLayout: 'split-minimal',
+    defaultBannerDisplayMode: 'strip',
+  },
+  {
+    type: 'multi-image-banner',
+    label: 'Multi-Image Panel Grid (3/4 Panels)',
+    category: 'Banners & Hero',
+    description: 'SNITCH-inspired 2, 3, or 4 column clickable image panels.',
+    defaultKicker: 'COLLECTION PANELS',
+    defaultTitle: 'Curated Uniform Divisions',
+    defaultSubtitle: 'Select any image panel to open its corresponding collection.',
+    defaultLayout: '3-col',
+    defaultBannerDisplayMode: 'grid',
+  },
+  {
+    type: 'campaign-slider',
+    label: 'Campaign Carousel Section',
+    category: 'Banners & Hero',
+    description: 'Interactive multi-slide campaign deck with dots, arrows, and auto-play.',
+    defaultKicker: 'CAMPAIGN DECK',
+    defaultTitle: 'Seasonal Institutional Releases',
+    defaultSubtitle: 'Browse active campaign visuals and department capsules.',
+    defaultLayout: 'carousel',
+    defaultBannerDisplayMode: 'carousel',
+  },
+  {
+    type: 'category-grid',
+    label: 'Category Grid Showcase',
+    category: 'Catalog & Products',
+    description: 'Interactive category grid linking directly to filtered catalog pages.',
+    defaultKicker: 'SHOP BY DIVISION',
+    defaultTitle: 'Explore Uniform Categories',
+    defaultSubtitle: 'Corporate, industrial, hospitality, healthcare, and bespoke lines.',
+    defaultLayout: 'compact-grid',
+  },
+  {
+    type: 'product-collection',
+    label: 'Product Collection Showcase',
+    category: 'Catalog & Products',
+    description: 'Curated product grid filtered by chosen category or specific product IDs.',
+    defaultKicker: 'COLLECTION EDIT',
+    defaultTitle: 'Signature Product Lineup',
+    defaultSubtitle: 'Select categories or individual products to spotlight here.',
+    defaultLayout: 'grid',
+  },
+  {
+    type: 'featured-products',
+    label: 'Featured Products Grid',
+    category: 'Catalog & Products',
+    description: 'Displays products marked as Featured across active divisions.',
+    defaultKicker: 'FEATURED APPAREL',
+    defaultTitle: 'Curated Featured Uniforms',
+    defaultSubtitle: 'High-specification garments preferred by enterprise procurement teams.',
+    defaultLayout: 'grid',
+  },
+  {
+    type: 'trending-products',
+    label: 'Trending Apparel Carousel/Grid',
+    category: 'Catalog & Products',
+    description: 'Trending commercial uniform garments in horizontal slider or grid layout.',
+    defaultKicker: 'TRENDING NOW',
+    defaultTitle: 'Most Requested Styles',
+    defaultSubtitle: 'Top-performing uniforms across corporate & field deployments.',
+    defaultLayout: 'carousel',
+  },
+  {
+    type: 'best-sellers',
+    label: 'Best Sellers Showcase',
+    category: 'Catalog & Products',
+    description: 'Spotlight your most reordered institutional uniforms.',
+    defaultKicker: 'BEST SELLERS',
+    defaultTitle: 'Enterprise Best Sellers',
+    defaultSubtitle: 'Proven silhouettes engineered for durability and consistent reorders.',
+    defaultLayout: 'grid',
+  },
+  {
+    type: 'new-arrivals',
+    label: 'New Arrivals Grid',
+    category: 'Catalog & Products',
+    description: 'Freshly launched products sorted by latest additions.',
+    defaultKicker: 'NEW RELEASES',
+    defaultTitle: 'New Arrivals & Capsule Drops',
+    defaultSubtitle: 'Recently introduced uniform silhouettes ready for sampling or bulk rollout.',
+    defaultLayout: 'grid',
+  },
+  {
+    type: 'brand-story',
+    label: 'Brand Story & Heritage Block',
+    category: 'Editorial & Brand',
+    description: 'Editorial narrative highlighting CHOUDHARY & SONS manufacturing craft.',
+    defaultKicker: 'OUR HERITAGE',
+    defaultTitle: 'Engineered for Identity, Built at Scale',
+    defaultSubtitle: 'Direct factory control from fabric sourcing to final quality audit.',
+    defaultLayout: 'editorial-split',
+  },
+  {
+    type: 'custom-uniform-promo',
+    label: 'Custom Uniform Studio Promo',
+    category: 'Promotional & CTA',
+    description: 'Drives traffic to the interactive Customise Uniforms Studio.',
+    defaultKicker: 'BESPOKE ATELIER',
+    defaultTitle: 'Design Your Own Company Uniform',
+    defaultSubtitle: 'Configure colors, upload logos, specify embroidery, and submit bulk measurements.',
+    defaultLayout: 'dark-band',
+  },
+  {
+    type: 'industry-collection',
+    label: 'Industry Collection Band',
+    category: 'Catalog & Products',
+    description: 'Highlights uniform programs tailored by industry sector.',
+    defaultKicker: 'SECTOR PROGRAMS',
+    defaultTitle: 'Uniform Solutions by Industry',
+    defaultSubtitle: 'Tailored programs for corporate, aviation, hospitality, industrial & healthcare.',
+    defaultLayout: '4-col',
+  },
+  {
+    type: 'text-and-image',
+    label: 'Split Text & Image Section',
+    category: 'Editorial & Brand',
+    description: 'Balanced 2-column layout pairing editorial text with custom imagery.',
+    defaultKicker: 'SPOTLIGHT',
+    defaultTitle: 'Tailoring Specifications & Fabric Craft',
+    defaultSubtitle: 'Detailed craftsmanship standards engineered for repeated daily wear.',
+    defaultLayout: 'split-right',
+  },
+  {
+    type: 'image-gallery',
+    label: 'Editorial Image Gallery Strip',
+    category: 'Banners & Hero',
+    description: 'Multi-image lookbook strip with clickable links on each photo.',
+    defaultKicker: 'LOOKBOOK GALLERY',
+    defaultTitle: 'In Field & Boardroom',
+    defaultSubtitle: 'Upload or select editorial imagery from Cloudinary.',
+    defaultLayout: '4-col',
+  },
+  {
+    type: 'promo-cards',
+    label: 'Small Promotional Cards',
+    category: 'Promotional & CTA',
+    description: '2 or 3 compact clickable promotion cards with clean CTAs.',
+    defaultKicker: 'QUICK COLLECTIONS',
+    defaultTitle: 'Explore Direct Programs',
+    defaultSubtitle: 'Focused entry points into primary institutional categories.',
+    defaultLayout: '3-col',
+  },
+  {
+    type: 'custom-content',
+    label: 'Custom Editorial / Announcement Block',
+    category: 'Editorial & Brand',
+    description: 'Flexible custom copy block with optional background, bold typography & CTA.',
+    defaultKicker: 'ANNOUNCEMENT',
+    defaultTitle: 'Institutional Procurement Desk Open',
+    defaultSubtitle: 'Speak directly with our production desk for multi-branch uniform programs.',
+    defaultLayout: 'centered',
+  },
+];
+
+export interface PageLayoutCatalogItem {
+  pageKey: PageDesignKey;
+  label: string;
+  description: string;
+  lockedCoreDescription: string;
+}
+
+export const PAGE_LAYOUT_CATALOG: PageLayoutCatalogItem[] = [
+  {
+    pageKey: 'home',
+    label: 'Home Page',
+    description: 'Primary storefront showcase managed via Homepage Builder & Banners.',
+    lockedCoreDescription: 'Main Storefront Navigation & Footer Chrome',
+  },
+  {
+    pageKey: 'products',
+    label: 'Products Catalog Page',
+    description: 'Add top promotional banners, collection notes, or bottom editorial sections.',
+    lockedCoreDescription: 'Search, Category Filter, Sort & Product Catalog Grid',
+  },
+  {
+    pageKey: 'categories',
+    label: 'Categories Page',
+    description: 'Enhance division browsing with hero banners and featured industry cards.',
+    lockedCoreDescription: 'Active Divisions Index & Bespoke Entry Card',
+  },
+  {
+    pageKey: 'product-detail',
+    label: 'Product Detail Page',
+    description: 'Add fabric guarantees, bulk enquiry prompts, or cross-sell banners below details.',
+    lockedCoreDescription: 'Product Gallery, Color/Size Selector, Add to Cart & Bulk Quote',
+  },
+  {
+    pageKey: 'custom-uniforms',
+    label: 'Custom Uniforms Page',
+    description: 'Add custom top hero campaigns or post-builder case studies cleanly.',
+    lockedCoreDescription: 'Interactive Garment Customizer, Logo Upload, Measurements & Quote Studio',
+  },
+  {
+    pageKey: 'industries',
+    label: 'Industries Page',
+    description: 'Pair industry divisions with sector banners and institutional testimonials.',
+    lockedCoreDescription: 'Sector Breakdown & Recommended Uniform Garments',
+  },
+  {
+    pageKey: 'bulk-orders',
+    label: 'Bulk Orders Page',
+    description: 'Add factory turnaround highlights or client banners around the quotation form.',
+    lockedCoreDescription: 'Institutional Bulk Quotation & Enquiry Form',
+  },
+  {
+    pageKey: 'about',
+    label: 'About Page',
+    description: 'Showcase factory gallery strips, heritage banners, and capability grids.',
+    lockedCoreDescription: 'CHOUDHARY & SONS Brand Story & Office Information',
+  },
+  {
+    pageKey: 'contact',
+    label: 'Contact Page',
+    description: 'Add dispatch desk announcements or factory tour lookbooks around the contact form.',
+    lockedCoreDescription: 'Customer & Institutional Contact Form & Direct Desk Details',
+  },
+];
+
+export function createSectionFromLibrary(
+  sectionType: SectionLibraryType,
+  sortOrder: number
+): HomepageSectionConfig {
+  const catalog =
+    SECTION_LIBRARY_CATALOG.find((item) => item.type === sectionType) || SECTION_LIBRARY_CATALOG[0];
+  return {
+    id: `sec-${sectionType}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+    sectionType,
+    label: catalog.label,
+    visible: true,
+    sortOrder,
+    kicker: catalog.defaultKicker,
+    title: catalog.defaultTitle,
+    subtitle: catalog.defaultSubtitle,
+    layout: catalog.defaultLayout,
+    maxItems: 8,
+    selectedCategorySlugs: [],
+    selectedProductIds: [],
+    backgroundColor: '',
+    textColor: '',
+    paddingY: 64,
+    widthMode: 'contained',
+    headingFont: 'outfit',
+    bodyFont: 'plus-jakarta',
+    headingBold: true,
+    bodyBold: false,
+    animationStyle: 'fade-up',
+    showHeader: true,
+    bannerIds: [],
+    bannerDisplayMode: catalog.defaultBannerDisplayMode || 'single',
+    bodyContent: '',
+    ctaLabel: 'Explore Collection',
+    ctaLinkType: 'products',
+    ctaTarget: 'products',
+    customImages: [],
+  };
+}
+
 function normalizeHorizontalBanner(
   raw: Partial<HorizontalPromoBannerConfig> | undefined,
   fallback: HorizontalPromoBannerConfig
@@ -1128,57 +1437,206 @@ function normalizePromoCards(
   };
 }
 
-export function normalizeHomepageLayoutConfig(
-  raw?: Partial<HomepageLayoutConfig> | null
-): HomepageLayoutConfig {
+export function normalizeSectionItem(
+  rawSec: Partial<HomepageSectionConfig>,
+  fallback?: HomepageSectionConfig,
+  indexFallback = 1
+): HomepageSectionConfig {
+  const def = fallback || {
+    id: typeof rawSec.id === 'string' ? rawSec.id : `sec-${indexFallback}`,
+    sectionType: (rawSec.sectionType || 'custom-content') as SectionLibraryType,
+    label: typeof rawSec.label === 'string' && rawSec.label.trim() ? rawSec.label : 'Custom Section',
+    visible: true,
+    sortOrder: indexFallback,
+    kicker: '',
+    title: 'Custom Section',
+    subtitle: '',
+    layout: 'grid',
+    maxItems: 8,
+    selectedCategorySlugs: [],
+    selectedProductIds: [],
+  };
+
+  return {
+    ...def,
+    id: typeof rawSec.id === 'string' && rawSec.id.trim() ? rawSec.id.trim() : def.id,
+    sectionType: rawSec.sectionType || def.sectionType,
+    label:
+      typeof rawSec.label === 'string' && rawSec.label.trim()
+        ? rawSec.label.slice(0, 120)
+        : def.label,
+    visible: rawSec.visible !== undefined ? Boolean(rawSec.visible) : def.visible,
+    sortOrder: typeof rawSec.sortOrder === 'number' ? rawSec.sortOrder : def.sortOrder,
+    kicker: typeof rawSec.kicker === 'string' ? rawSec.kicker.slice(0, 120) : def.kicker,
+    title: typeof rawSec.title === 'string' ? rawSec.title.slice(0, 180) : def.title,
+    subtitle: typeof rawSec.subtitle === 'string' ? rawSec.subtitle.slice(0, 450) : def.subtitle,
+    layout: typeof rawSec.layout === 'string' && rawSec.layout ? rawSec.layout : def.layout,
+    maxItems:
+      typeof rawSec.maxItems === 'number'
+        ? Math.min(24, Math.max(1, Math.round(rawSec.maxItems)))
+        : def.maxItems,
+    selectedCategorySlugs: Array.isArray(rawSec.selectedCategorySlugs)
+      ? rawSec.selectedCategorySlugs.filter((x) => typeof x === 'string').slice(0, 24)
+      : def.selectedCategorySlugs,
+    selectedProductIds: Array.isArray(rawSec.selectedProductIds)
+      ? rawSec.selectedProductIds.filter((x) => typeof x === 'string').slice(0, 24)
+      : def.selectedProductIds,
+    backgroundColor:
+      typeof rawSec.backgroundColor === 'string' ? rawSec.backgroundColor.slice(0, 32) : def.backgroundColor,
+    textColor:
+      typeof rawSec.textColor === 'string' ? rawSec.textColor.slice(0, 32) : def.textColor,
+    paddingY:
+      typeof rawSec.paddingY === 'number'
+        ? Math.min(160, Math.max(0, Math.round(rawSec.paddingY)))
+        : def.paddingY,
+    widthMode:
+      rawSec.widthMode === 'full-bleed' || rawSec.widthMode === 'narrow' || rawSec.widthMode === 'contained'
+        ? rawSec.widthMode
+        : def.widthMode,
+    headingFont:
+      typeof rawSec.headingFont === 'string'
+        ? (rawSec.headingFont as StudioFontId | BannerFontFamily)
+        : def.headingFont,
+    bodyFont:
+      typeof rawSec.bodyFont === 'string'
+        ? (rawSec.bodyFont as StudioFontId | BannerFontFamily)
+        : def.bodyFont,
+    headingBold: rawSec.headingBold !== undefined ? Boolean(rawSec.headingBold) : def.headingBold,
+    bodyBold: rawSec.bodyBold !== undefined ? Boolean(rawSec.bodyBold) : def.bodyBold,
+    animationStyle: rawSec.animationStyle || def.animationStyle,
+    showHeader: rawSec.showHeader !== undefined ? Boolean(rawSec.showHeader) : def.showHeader ?? true,
+    bannerIds: Array.isArray(rawSec.bannerIds)
+      ? rawSec.bannerIds.filter((id) => typeof id === 'string' && id.trim().length > 0).slice(0, 12)
+      : def.bannerIds,
+    bannerDisplayMode: rawSec.bannerDisplayMode || def.bannerDisplayMode,
+    carouselSettings: rawSec.carouselSettings || def.carouselSettings,
+    bodyContent: typeof rawSec.bodyContent === 'string' ? rawSec.bodyContent.slice(0, 2400) : def.bodyContent,
+    ctaLabel: typeof rawSec.ctaLabel === 'string' ? rawSec.ctaLabel.slice(0, 60) : def.ctaLabel,
+    ctaLinkType: rawSec.ctaLinkType || def.ctaLinkType,
+    ctaTarget: typeof rawSec.ctaTarget === 'string' ? rawSec.ctaTarget.slice(0, 300) : def.ctaTarget,
+    customImages: Array.isArray(rawSec.customImages)
+      ? rawSec.customImages
+          .filter((img) => img && typeof img === 'object' && typeof img.id === 'string')
+          .slice(0, 12)
+      : def.customImages,
+  };
+}
+
+function normalizePageLayouts(
+  raw?: Partial<Record<PageDesignKey, PageLayoutConfig>> | null
+): Partial<Record<PageDesignKey, PageLayoutConfig>> {
+  const result: Partial<Record<PageDesignKey, PageLayoutConfig>> = {};
+  if (!raw || typeof raw !== 'object') return result;
+
+  PAGE_LAYOUT_CATALOG.forEach((meta) => {
+    const incoming = raw[meta.pageKey];
+    if (!incoming || typeof incoming !== 'object') return;
+    result[meta.pageKey] = {
+      pageKey: meta.pageKey,
+      enabled: incoming.enabled !== undefined ? Boolean(incoming.enabled) : true,
+      heroBannerIds: Array.isArray(incoming.heroBannerIds)
+        ? incoming.heroBannerIds.filter((x) => typeof x === 'string').slice(0, 10)
+        : [],
+      topSections: Array.isArray(incoming.topSections)
+        ? incoming.topSections
+            .filter((s) => s && typeof s.id === 'string')
+            .map((s, idx) => normalizeSectionItem(s, undefined, idx + 1))
+            .sort((a, b) => a.sortOrder - b.sortOrder)
+            .map((s, idx) => ({ ...s, sortOrder: idx + 1 }))
+        : [],
+      bottomSections: Array.isArray(incoming.bottomSections)
+        ? incoming.bottomSections
+            .filter((s) => s && typeof s.id === 'string')
+            .map((s, idx) => normalizeSectionItem(s, undefined, idx + 1))
+            .sort((a, b) => a.sortOrder - b.sortOrder)
+            .map((s, idx) => ({ ...s, sortOrder: idx + 1 }))
+        : [],
+      typographyOverride: incoming.typographyOverride
+        ? {
+            headingFont: incoming.typographyOverride.headingFont,
+            bodyFont: incoming.typographyOverride.bodyFont,
+            headingBold: Boolean(incoming.typographyOverride.headingBold),
+            bodyBold: Boolean(incoming.typographyOverride.bodyBold),
+          }
+        : undefined,
+      pageHeaderOverride: incoming.pageHeaderOverride
+        ? {
+            enabled: Boolean(incoming.pageHeaderOverride.enabled),
+            kicker:
+              typeof incoming.pageHeaderOverride.kicker === 'string'
+                ? incoming.pageHeaderOverride.kicker.slice(0, 100)
+                : '',
+            title:
+              typeof incoming.pageHeaderOverride.title === 'string'
+                ? incoming.pageHeaderOverride.title.slice(0, 160)
+                : '',
+            subtitle:
+              typeof incoming.pageHeaderOverride.subtitle === 'string'
+                ? incoming.pageHeaderOverride.subtitle.slice(0, 400)
+                : '',
+          }
+        : undefined,
+      updatedAt: typeof incoming.updatedAt === 'string' ? incoming.updatedAt : undefined,
+    };
+  });
+
+  return result;
+}
+
+function normalizeSnapshotCore(
+  raw?: Partial<HomepageLayoutDraftSnapshot> | null
+): HomepageLayoutDraftSnapshot {
   const rawSections = Array.isArray(raw?.sections) ? raw.sections : [];
-  const byId = new Map<string, Partial<HomepageSectionConfig>>();
+  const defaultById = new Map<string, HomepageSectionConfig>(
+    DEFAULT_HOMEPAGE_SECTIONS.map((d) => [d.id, d])
+  );
+  const rawById = new Map<string, Partial<HomepageSectionConfig>>();
+
   rawSections.forEach((sec) => {
-    if (sec && typeof sec.id === 'string') {
-      byId.set(sec.id, sec);
+    if (sec && typeof sec.id === 'string' && sec.id.trim()) {
+      rawById.set(sec.id, sec);
     }
   });
 
-  // Detect whether existing Firestore doc already uses the Step 1 section list
   const hasStep1Sections =
-    byId.has('custom-uniform-banner') ||
-    byId.has('shop-all-cta') ||
-    byId.has('campaign-banner-2') ||
-    byId.has('promo-cards');
+    rawById.has('custom-uniform-banner') ||
+    rawById.has('shop-all-cta') ||
+    rawById.has('campaign-banner-2') ||
+    rawById.has('promo-cards');
 
-  const merged: HomepageSectionConfig[] = DEFAULT_HOMEPAGE_SECTIONS.map((def) => {
-    const found = byId.get(def.id);
-    if (!found) return { ...def };
-    return {
-      ...def,
-      visible:
-        !hasStep1Sections && def.id === 'editorial-campaigns'
-          ? false
-          : !hasStep1Sections && def.id === 'brand-editorial'
-            ? false
-            : !hasStep1Sections && def.id === 'bulk-enquiry'
-              ? false
-              : found.visible !== undefined
-                ? Boolean(found.visible)
-                : def.visible,
-      sortOrder:
-        hasStep1Sections && typeof found.sortOrder === 'number' ? found.sortOrder : def.sortOrder,
-      kicker: typeof found.kicker === 'string' ? found.kicker.slice(0, 120) : def.kicker,
-      title: typeof found.title === 'string' ? found.title.slice(0, 160) : def.title,
-      subtitle: typeof found.subtitle === 'string' ? found.subtitle.slice(0, 400) : def.subtitle,
-      layout: typeof found.layout === 'string' && found.layout ? found.layout : def.layout,
-      maxItems:
-        typeof found.maxItems === 'number'
-          ? Math.min(16, Math.max(1, Math.round(found.maxItems)))
-          : def.maxItems,
-      selectedCategorySlugs: Array.isArray(found.selectedCategorySlugs)
-        ? found.selectedCategorySlugs.filter((x) => typeof x === 'string').slice(0, 20)
-        : def.selectedCategorySlugs,
-      selectedProductIds: Array.isArray(found.selectedProductIds)
-        ? found.selectedProductIds.filter((x) => typeof x === 'string').slice(0, 20)
-        : def.selectedProductIds,
-    };
-  }).sort((a, b) => a.sortOrder - b.sortOrder);
+  const mergedSections: HomepageSectionConfig[] = [];
+  const seenIds = new Set<string>();
+
+  // 1) Preserve existing/added/duplicated sections in raw.sections
+  rawSections.forEach((rawSec, idx) => {
+    if (!rawSec || typeof rawSec.id !== 'string' || !rawSec.id.trim()) return;
+    if (seenIds.has(rawSec.id)) return;
+    seenIds.add(rawSec.id);
+
+    const def = defaultById.get(rawSec.id);
+    const normalized = normalizeSectionItem(rawSec, def, idx + 1);
+
+    if (def && !hasStep1Sections) {
+      if (def.id === 'editorial-campaigns' || def.id === 'brand-editorial' || def.id === 'bulk-enquiry') {
+        normalized.visible = false;
+      }
+      normalized.sortOrder = def.sortOrder;
+    }
+
+    mergedSections.push(normalized);
+  });
+
+  // 2) Append any missing default sections for backward compatibility
+  DEFAULT_HOMEPAGE_SECTIONS.forEach((def) => {
+    if (!seenIds.has(def.id)) {
+      seenIds.add(def.id);
+      mergedSections.push({ ...def });
+    }
+  });
+
+  const sortedSections = mergedSections
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((s, idx) => ({ ...s, sortOrder: idx + 1 }));
 
   const rawCta = raw?.shopAllCta;
   const shopAllCta: ShopAllCtaConfig = {
@@ -1250,9 +1708,14 @@ export function normalizeHomepageLayoutConfig(
       typeof rawFooter?.copyrightText === 'string' ? rawFooter.copyrightText.slice(0, 160) : '',
   };
 
+  const bannerTemplates: BannerTemplateItem[] = Array.isArray(raw?.bannerTemplates)
+    ? raw.bannerTemplates
+        .filter((t) => t && typeof t.id === 'string' && typeof t.name === 'string' && t.bannerConfig)
+        .slice(0, 30)
+    : [];
+
   return {
-    version: 1,
-    sections: merged.map((s, idx) => ({ ...s, sortOrder: idx + 1 })),
+    sections: sortedSections,
     footerVisible: raw?.footerVisible !== undefined ? Boolean(raw.footerVisible) : true,
     customUniformBanner: normalizeHorizontalBanner(
       raw?.customUniformBanner,
@@ -1266,5 +1729,114 @@ export function normalizeHomepageLayoutConfig(
     promoCards: normalizePromoCards(raw?.promoCards),
     categorySettings,
     footerExtras,
+    pageLayouts: normalizePageLayouts(raw?.pageLayouts),
+    bannerTemplates,
   };
 }
+
+export function normalizeHomepageLayoutConfig(
+  raw?: Partial<HomepageLayoutConfig> | null
+): HomepageLayoutConfig {
+  const core = normalizeSnapshotCore(raw);
+  return {
+    version: 1,
+    ...core,
+    publishStatus: raw?.publishStatus === 'draft' ? 'draft' : 'published',
+    publishedAt: typeof raw?.publishedAt === 'string' ? raw.publishedAt : null,
+    draftUpdatedAt: typeof raw?.draftUpdatedAt === 'string' ? raw.draftUpdatedAt : null,
+    draftState:
+      raw?.draftState && typeof raw.draftState === 'object'
+        ? normalizeSnapshotCore(raw.draftState)
+        : null,
+    previousPublished:
+      raw?.previousPublished && typeof raw.previousPublished === 'object'
+        ? normalizeSnapshotCore(raw.previousPublished)
+        : null,
+  };
+}
+
+export function extractLayoutSnapshot(
+  config: HomepageLayoutConfig | HomepageLayoutDraftSnapshot
+): HomepageLayoutDraftSnapshot {
+  const norm = normalizeSnapshotCore(config);
+  return JSON.parse(JSON.stringify(norm)) as HomepageLayoutDraftSnapshot;
+}
+
+/** Public storefront pages always read ONLY the published root state (never draftState). */
+export function getPublishedHomepageLayout(
+  raw?: Partial<HomepageLayoutConfig> | null
+): HomepageLayoutConfig {
+  const norm = normalizeHomepageLayoutConfig(raw);
+  return {
+    ...norm,
+    draftState: null,
+  };
+}
+
+/** Admin Design Studio edits the working draft (or falls back to live published layout). */
+export function getDraftHomepageLayout(
+  raw?: Partial<HomepageLayoutConfig> | null
+): HomepageLayoutConfig {
+  const norm = normalizeHomepageLayoutConfig(raw);
+  if (!norm.draftState) return norm;
+  return {
+    version: 1,
+    ...norm.draftState,
+    publishStatus: norm.publishStatus || 'draft',
+    publishedAt: norm.publishedAt || null,
+    draftUpdatedAt: norm.draftUpdatedAt || null,
+    draftState: norm.draftState,
+    previousPublished: norm.previousPublished || null,
+  };
+}
+
+export function buildSavedDraftLayoutConfig(
+  currentStored: HomepageLayoutConfig | undefined | null,
+  editedDraft: HomepageLayoutConfig
+): HomepageLayoutConfig {
+  const live = normalizeHomepageLayoutConfig(currentStored);
+  const draftSnap = extractLayoutSnapshot(editedDraft);
+  return {
+    ...live,
+    publishStatus: 'draft',
+    draftUpdatedAt: new Date().toISOString(),
+    draftState: draftSnap,
+  };
+}
+
+export function buildPublishedLayoutConfig(
+  currentStored: HomepageLayoutConfig | undefined | null,
+  editedLayout: HomepageLayoutConfig
+): HomepageLayoutConfig {
+  const live = normalizeHomepageLayoutConfig(currentStored);
+  const previousSnapshot = extractLayoutSnapshot(live);
+  const nextSnapshot = extractLayoutSnapshot(editedLayout);
+  return {
+    version: 1,
+    ...nextSnapshot,
+    publishStatus: 'published',
+    publishedAt: new Date().toISOString(),
+    draftUpdatedAt: null,
+    draftState: null,
+    previousPublished: previousSnapshot,
+  };
+}
+
+export function buildRestoredLayoutConfig(
+  currentStored: HomepageLayoutConfig | undefined | null
+): HomepageLayoutConfig | null {
+  const live = normalizeHomepageLayoutConfig(currentStored);
+  if (!live.previousPublished) return null;
+  const restored = extractLayoutSnapshot(live.previousPublished);
+  const currentAsPrev = extractLayoutSnapshot(live);
+  return {
+    version: 1,
+    ...restored,
+    publishStatus: 'published',
+    publishedAt: new Date().toISOString(),
+    draftUpdatedAt: null,
+    draftState: null,
+    previousPublished: currentAsPrev,
+  };
+}
+

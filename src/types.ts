@@ -113,17 +113,100 @@ export type BannerLayoutMode =
   | 'image-with-text'
   | 'text-overlay'
   | 'split'
+  | 'full-hero'
+  | 'horizontal-promo'
+  | 'editorial-large'
+  | 'three-panel'
+  | 'four-panel'
+  | 'text-only'
+  | 'showcase'
+  | 'custom-grid'
+  | 'custom-aspect'
   | 'custom';
 
 export type BannerImageFit = 'cover' | 'contain';
 export type BannerImagePosition = 'center' | 'left' | 'right' | 'top' | 'bottom' | 'custom';
 export type BannerAlign = 'left' | 'center' | 'right';
 export type BannerVerticalPosition = 'top' | 'center' | 'bottom';
-export type BannerFontFamily = 'display' | 'sans' | 'serif' | 'mono';
-export type BannerFontWeight = '400' | '500' | '600' | '700';
+export type BannerFontFamily = 'display' | 'sans' | 'serif' | 'mono' | StudioFontId;
+export type BannerFontWeight = '300' | '400' | '500' | '600' | '700' | '800' | '900';
 export type BannerButtonStyle = 'solid' | 'outline' | 'text';
 export type BannerButtonSize = 'sm' | 'md' | 'lg';
 export type BannerButtonLayout = 'inline' | 'stacked';
+
+export type BannerClickAction =
+  | 'none'
+  | 'entire-banner'
+  | 'panels'
+  | 'text-area'
+  | 'buttons-only';
+
+export type BannerDestinationType =
+  | 'none'
+  | 'home'
+  | 'products'
+  | 'product'
+  | 'category'
+  | 'collection'
+  | 'custom-uniforms'
+  | 'custom-uniform-studio'
+  | 'bulk-orders'
+  | 'contact'
+  | 'internal'
+  | 'external';
+
+export interface BannerDestination {
+  type: BannerDestinationType;
+  target: string; // route slug, category slug, product id, collection key, or https url
+  label?: string;
+  openInNewTab?: boolean;
+}
+
+export type BannerWidthMode = 'full-bleed' | 'contained' | 'custom';
+export type BannerAspectRatio = 'auto' | '16/9' | '21/9' | '4/3' | '3/2' | '3/4' | '1/1';
+
+export type BannerMotionMode =
+  | 'static'
+  | 'auto-carousel'
+  | 'manual-carousel'
+  | 'dots-carousel'
+  | 'multi-panel-slider'
+  | 'editorial-slider'
+  | 'continuous-strip'
+  | 'text-ticker'
+  | 'product-slider';
+
+export interface BannerMotionConfig {
+  mode: BannerMotionMode;
+  autoSlide: boolean;
+  slideIntervalMs: number;
+  transitionStyle: 'fade' | 'slide' | 'zoom-fade' | 'smooth-panel';
+  showArrows: boolean;
+  showDots: boolean;
+  showCounter: boolean;
+  pauseOnHover: boolean;
+  enableSwipe: boolean;
+  hoverZoom: boolean;
+  textAnimation: 'none' | 'fade-up' | 'slide-in' | 'luxury-reveal';
+  tickerSpeedSec?: number;
+  tickerText?: string;
+}
+
+export interface BannerPanelConfig {
+  id: string;
+  imageUrl: string;
+  imagePublicId?: string;
+  altText?: string;
+  kicker?: string;
+  title?: string;
+  subtitle?: string;
+  ctaLabel?: string;
+  overlayOpacity?: number;
+  textColor?: string;
+  fontFamily?: BannerFontFamily;
+  isBold?: boolean;
+  destination: BannerDestination;
+}
 
 export interface BannerImageConfig {
   visible: boolean;
@@ -140,6 +223,9 @@ export interface BannerTextElementConfig {
   fontFamily: BannerFontFamily;
   fontSize: string;
   fontWeight: BannerFontWeight;
+  isBold?: boolean;
+  isItalic?: boolean;
+  textTransform?: 'none' | 'uppercase' | 'capitalize';
   color: string;
   letterSpacing: string;
   lineHeight: string;
@@ -155,13 +241,15 @@ export interface BannerTextsConfig {
   description: BannerTextElementConfig;
   supportingText: BannerTextElementConfig;
   footerText: BannerTextElementConfig;
+  promotionalText?: BannerTextElementConfig;
+  extraLines?: BannerTextElementConfig[];
 }
 
 export interface BannerButtonConfig {
   id: string;
   enabled: boolean;
   label: string;
-  destinationType: 'internal' | 'external';
+  destinationType: 'internal' | 'external' | BannerDestinationType;
   destination: string;
   style: BannerButtonStyle;
   bgColor: string;
@@ -170,6 +258,7 @@ export interface BannerButtonConfig {
   size: BannerButtonSize;
   position: BannerAlign;
   order: number;
+  isBold?: boolean;
 }
 
 export interface BannerLayoutConfig {
@@ -187,6 +276,13 @@ export interface BannerLayoutConfig {
   desktopHeight: number;
   tabletHeight: number;
   mobileHeight: number;
+  widthMode?: BannerWidthMode;
+  maxWidthPx?: number;
+  aspectRatio?: BannerAspectRatio;
+  sectionSpacingY?: number;
+  borderRadius?: number;
+  contentPaddingPx?: number;
+  imageGapPx?: number;
 }
 
 export interface BannerResponsiveConfig {
@@ -226,6 +322,16 @@ export interface BannerResponsiveConfig {
 
 export interface BannerConfig {
   version: 2;
+  bannerName?: string;
+  bannerType?: 'hero' | 'editorial' | 'promo' | 'campaign' | 'collection' | 'announcement' | 'custom';
+  status?: 'draft' | 'published';
+  tabletImageUrl?: string;
+  tabletImagePublicId?: string;
+  panels?: BannerPanelConfig[];
+  clickAction?: BannerClickAction;
+  bannerDestination?: BannerDestination;
+  motion?: BannerMotionConfig;
+  pageTargets?: PageDesignKey[];
   image: BannerImageConfig;
   texts: BannerTextsConfig;
   buttons: BannerButtonConfig[];
@@ -661,7 +767,7 @@ export interface FeaturedProductsConfig {
   showCollectionTabs: boolean;
 }
 
-export type HomepageSectionId =
+export type BuiltInHomepageSectionId =
   | 'hero-banner'
   | 'custom-uniform-banner'
   | 'shop-by-category'
@@ -675,8 +781,56 @@ export type HomepageSectionId =
   | 'bulk-enquiry'
   | 'testimonials';
 
+export type HomepageSectionId = BuiltInHomepageSectionId | (string & {});
+
+export type SectionLibraryType =
+  | 'hero-banner'
+  | 'editorial-banner'
+  | 'horizontal-promo'
+  | 'multi-image-banner'
+  | 'campaign-slider'
+  | 'category-grid'
+  | 'product-collection'
+  | 'featured-products'
+  | 'trending-products'
+  | 'best-sellers'
+  | 'new-arrivals'
+  | 'brand-story'
+  | 'custom-uniform-promo'
+  | 'industry-collection'
+  | 'text-and-image'
+  | 'image-gallery'
+  | 'promo-cards'
+  | 'custom-content'
+  | 'shop-all-cta'
+  | 'brand-editorial'
+  | 'testimonials'
+  | 'bulk-enquiry';
+
+export type PageDesignKey =
+  | 'home'
+  | 'products'
+  | 'categories'
+  | 'product-detail'
+  | 'custom-uniforms'
+  | 'industries'
+  | 'bulk-orders'
+  | 'about'
+  | 'contact';
+
+export interface HomepageSectionImageItem {
+  id: string;
+  imageUrl: string;
+  imagePublicId?: string;
+  title?: string;
+  subtitle?: string;
+  linkType?: BannerDestinationType;
+  linkTarget?: string;
+}
+
 export interface HomepageSectionConfig {
   id: HomepageSectionId;
+  sectionType?: SectionLibraryType;
   label: string;
   visible: boolean;
   sortOrder: number;
@@ -687,6 +841,25 @@ export interface HomepageSectionConfig {
   maxItems?: number;
   selectedCategorySlugs?: string[];
   selectedProductIds?: string[];
+  // Extended Design Studio styling & content fields
+  backgroundColor?: string;
+  textColor?: string;
+  paddingY?: number;
+  widthMode?: 'full-bleed' | 'contained' | 'narrow';
+  headingFont?: StudioFontId | BannerFontFamily;
+  bodyFont?: StudioFontId | BannerFontFamily;
+  headingBold?: boolean;
+  bodyBold?: boolean;
+  animationStyle?: 'none' | 'fade-up' | 'stagger' | 'zoom' | 'slide';
+  showHeader?: boolean;
+  bannerIds?: string[];
+  bannerDisplayMode?: 'single' | 'carousel' | 'grid' | 'split' | 'strip';
+  carouselSettings?: Partial<BannerCarouselSettings>;
+  bodyContent?: string;
+  ctaLabel?: string;
+  ctaLinkType?: BannerDestinationType;
+  ctaTarget?: string;
+  customImages?: HomepageSectionImageItem[];
 }
 
 export interface HorizontalPromoBannerConfig {
@@ -756,8 +929,42 @@ export interface FooterExtrasConfig {
   copyrightText: string;
 }
 
-export interface HomepageLayoutConfig {
-  version: 1;
+export interface PageTypographyOverride {
+  headingFont?: StudioFontId;
+  bodyFont?: StudioFontId;
+  headingBold?: boolean;
+  bodyBold?: boolean;
+}
+
+export interface PageLayoutConfig {
+  pageKey: PageDesignKey;
+  enabled: boolean;
+  heroBannerIds?: string[];
+  topSections: HomepageSectionConfig[];
+  bottomSections: HomepageSectionConfig[];
+  typographyOverride?: PageTypographyOverride;
+  pageHeaderOverride?: {
+    enabled: boolean;
+    kicker?: string;
+    title?: string;
+    subtitle?: string;
+  };
+  updatedAt?: string;
+}
+
+export interface BannerTemplateItem {
+  id: string;
+  name: string;
+  category: 'hero' | 'editorial' | 'promo' | 'collection' | 'industry' | 'announcement';
+  description: string;
+  theme: 'dark' | 'light';
+  bannerConfig: BannerConfig;
+  defaultImageUrl?: string;
+  isBuiltIn?: boolean;
+  createdAt?: string;
+}
+
+export interface HomepageLayoutDraftSnapshot {
   sections: HomepageSectionConfig[];
   footerVisible: boolean;
   customUniformBanner?: HorizontalPromoBannerConfig;
@@ -766,6 +973,17 @@ export interface HomepageLayoutConfig {
   promoCards?: PromoCardsSectionConfig;
   categorySettings?: CategoryDisplayConfig;
   footerExtras?: FooterExtrasConfig;
+  pageLayouts?: Partial<Record<PageDesignKey, PageLayoutConfig>>;
+  bannerTemplates?: BannerTemplateItem[];
+}
+
+export interface HomepageLayoutConfig extends HomepageLayoutDraftSnapshot {
+  version: 1;
+  publishStatus?: 'published' | 'draft';
+  publishedAt?: string | null;
+  draftUpdatedAt?: string | null;
+  draftState?: HomepageLayoutDraftSnapshot | null;
+  previousPublished?: HomepageLayoutDraftSnapshot | null;
 }
 
 // --- STEP 2: CUSTOMISE UNIFORMS STUDIO TYPES ---
@@ -1043,6 +1261,7 @@ export type PageRoute =
 
 export type AdminTab =
   | 'overview'
+  | 'design-studio'
   | 'products'
   | 'categories'
   | 'featured-products'

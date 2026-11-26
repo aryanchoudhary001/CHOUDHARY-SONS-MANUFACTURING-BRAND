@@ -3,15 +3,21 @@ import {
   BannerButtonConfig,
   BannerCarouselSettings,
   BannerConfig,
+  BannerDestination,
+  BannerDestinationType,
   BannerFontFamily,
   BannerImagePosition,
   BannerLayoutMode,
+  BannerMotionConfig,
+  BannerPanelConfig,
   BannerTextElementConfig,
   HeroBanner,
   PageRoute,
+  Product,
 } from '../types';
 
 export const INTERNAL_BANNER_ROUTES: { value: PageRoute; label: string }[] = [
+  { value: 'home', label: 'Homepage' },
   { value: 'products', label: 'Products Catalog' },
   { value: 'custom-uniforms', label: 'Custom Uniforms Page' },
   { value: 'bulk-orders', label: 'Bulk Orders Page' },
@@ -75,13 +81,68 @@ export function isValidBannerUrl(url: string): boolean {
   }
 }
 
-export function isValidDestination(type: 'internal' | 'external', destination: string): boolean {
+export function isValidDestination(type: string, destination: string): boolean {
   const trimmed = destination.trim();
+  if (type === 'none') return true;
+  if (type === 'home' || type === 'custom-uniforms' || type === 'custom-uniform-studio' || type === 'bulk-orders' || type === 'contact' || type === 'products') {
+    return true;
+  }
   if (!trimmed) return false;
   if (type === 'internal') {
     return VALID_INTERNAL_ROUTE_SET.has(trimmed);
   }
-  return isValidBannerUrl(trimmed);
+  if (type === 'external') {
+    return isValidBannerUrl(trimmed);
+  }
+  return trimmed.length > 0;
+}
+
+export function createDefaultBannerMotion(
+  overrides: Partial<BannerMotionConfig> = {}
+): BannerMotionConfig {
+  return {
+    mode: 'auto-carousel',
+    autoSlide: true,
+    slideIntervalMs: 6500,
+    transitionStyle: 'slide',
+    showArrows: true,
+    showDots: true,
+    showCounter: true,
+    pauseOnHover: true,
+    enableSwipe: true,
+    hoverZoom: true,
+    textAnimation: 'fade-up',
+    tickerSpeedSec: 22,
+    tickerText: '',
+    ...overrides,
+  };
+}
+
+export function createDefaultBannerPanel(
+  index: number,
+  theme: 'dark' | 'light' = 'dark',
+  overrides: Partial<BannerPanelConfig> = {}
+): BannerPanelConfig {
+  const dark = theme === 'dark';
+  return {
+    id: `panel-${index + 1}-${Date.now().toString(36)}`,
+    imageUrl: '',
+    imagePublicId: '',
+    altText: `Editorial Panel ${index + 1}`,
+    kicker: `DIVISION 0${index + 1}`,
+    title: `Collection Highlight ${index + 1}`,
+    subtitle: 'Tailored institutional craftsmanship & mill-verified fabrics.',
+    ctaLabel: 'Explore',
+    overlayOpacity: dark ? 38 : 18,
+    textColor: dark ? '#FFFFFF' : '#0A0A0A',
+    fontFamily: 'display',
+    isBold: true,
+    destination: {
+      type: 'products',
+      target: 'products',
+    },
+    ...overrides,
+  };
 }
 
 export function createDefaultTextElement(
@@ -93,6 +154,9 @@ export function createDefaultTextElement(
     fontFamily: 'sans',
     fontSize: '16px',
     fontWeight: '400',
+    isBold: false,
+    isItalic: false,
+    textTransform: 'none',
     color: '#FFFFFF',
     letterSpacing: '0em',
     lineHeight: '1.5',
@@ -124,6 +188,7 @@ export function createDefaultButton(
     size: 'md',
     position: 'left',
     order: index + 1,
+    isBold: true,
     ...overrides,
   };
 }
@@ -141,8 +206,21 @@ export function createDefaultBannerConfig(
 
   return {
     version: 2,
+    bannerName: '',
+    bannerType: 'hero',
+    status: 'published',
+    tabletImageUrl: '',
+    tabletImagePublicId: '',
+    panels: [],
+    clickAction: 'buttons-only',
+    bannerDestination: {
+      type: 'products',
+      target: 'products',
+    },
+    motion: createDefaultBannerMotion(),
+    pageTargets: ['home'],
     image: {
-      visible: true,
+      visible: mode !== 'text-only',
       fit: 'cover',
       position: 'center',
       customX: 50,
@@ -155,7 +233,9 @@ export function createDefaultBannerConfig(
         text: '',
         fontFamily: 'mono',
         fontSize: '11px',
-        fontWeight: '500',
+        fontWeight: '600',
+        isBold: true,
+        textTransform: 'uppercase',
         color: mutedText,
         letterSpacing: '0.2em',
         lineHeight: '1.4',
@@ -169,7 +249,8 @@ export function createDefaultBannerConfig(
         text: '',
         fontFamily: 'display',
         fontSize: '56px',
-        fontWeight: '600',
+        fontWeight: '700',
+        isBold: true,
         color: primaryText,
         letterSpacing: '-0.03em',
         lineHeight: '1.06',
@@ -211,7 +292,7 @@ export function createDefaultBannerConfig(
         text: '',
         fontFamily: 'mono',
         fontSize: '11px',
-        fontWeight: '400',
+        fontWeight: '500',
         color: mutedText,
         letterSpacing: '0.14em',
         lineHeight: '1.4',
@@ -220,6 +301,23 @@ export function createDefaultBannerConfig(
         maxWidth: '540px',
         textShadow: false,
       }),
+      promotionalText: createDefaultTextElement({
+        visible: false,
+        text: '',
+        fontFamily: 'mono',
+        fontSize: '12px',
+        fontWeight: '700',
+        isBold: true,
+        textTransform: 'uppercase',
+        color: primaryText,
+        letterSpacing: '0.16em',
+        lineHeight: '1.4',
+        align: 'left',
+        verticalPosition: 'top',
+        maxWidth: '520px',
+        textShadow: false,
+      }),
+      extraLines: [],
     },
     buttons: isImageOnly ? [] : [createDefaultButton(theme, 0), createDefaultButton(theme, 1)],
     layout: {
@@ -228,15 +326,22 @@ export function createDefaultBannerConfig(
       verticalPosition: 'center',
       contentAlign: 'left',
       contentWidth: '680px',
-      overlayOpacity: isImageOnly ? 0 : 52,
+      overlayOpacity: isImageOnly ? 0 : 48,
       overlayColor: dark ? '#000000' : '#FFFFFF',
       backgroundColor: dark ? '#090909' : '#F6F6F6',
       textAreaBgEnabled: false,
       textAreaBgColor: dark ? '#090909' : '#FFFFFF',
       textAreaBgOpacity: 78,
-      desktopHeight: 620,
-      tabletHeight: 540,
-      mobileHeight: 460,
+      desktopHeight: mode === 'full-hero' ? 760 : mode === 'horizontal-promo' ? 240 : 620,
+      tabletHeight: mode === 'full-hero' ? 620 : mode === 'horizontal-promo' ? 210 : 540,
+      mobileHeight: mode === 'full-hero' ? 500 : mode === 'horizontal-promo' ? 190 : 440,
+      widthMode: 'full-bleed',
+      maxWidthPx: 1440,
+      aspectRatio: 'auto',
+      sectionSpacingY: 0,
+      borderRadius: 0,
+      contentPaddingPx: 40,
+      imageGapPx: 12,
     },
     responsive: {
       desktop: {
@@ -258,8 +363,8 @@ export function createDefaultBannerConfig(
       },
       mobile: {
         customized: false,
-        height: 460,
-        headlineSize: '32px',
+        height: 440,
+        headlineSize: '30px',
         descriptionSize: '14px',
         textAlign: 'left',
         contentVerticalPosition: 'center',
@@ -286,7 +391,6 @@ export function resolveBannerConfig(banner: HeroBanner): BannerConfig {
   const raw = banner.bannerConfig;
 
   if (!raw) {
-    // Legacy banner: hydrate directly from existing top-level fields
     const legacyButtons: BannerButtonConfig[] = [];
     if (banner.primaryCtaLabel && banner.primaryCtaLabel.trim()) {
       legacyButtons.push(
@@ -315,12 +419,15 @@ export function resolveBannerConfig(banner: HeroBanner): BannerConfig {
 
     return {
       ...base,
+      bannerName: banner.headline || banner.kicker || `Banner ${banner.sortOrder}`,
+      status: banner.active ? 'published' : 'draft',
       image: {
         ...base.image,
         visible: Boolean(banner.imageUrl),
         altText: banner.headline || 'Choudhary & Sons Homepage Banner',
       },
       texts: {
+        ...base.texts,
         kicker: {
           ...base.texts.kicker,
           visible: Boolean(banner.kicker && banner.kicker.trim()),
@@ -351,6 +458,12 @@ export function resolveBannerConfig(banner: HeroBanner): BannerConfig {
     ...(incoming || {}),
     visible: typeof incoming?.visible === 'boolean' ? incoming.visible : fallback.visible,
     text: typeof incoming?.text === 'string' ? incoming.text : fallback.text,
+    isBold:
+      typeof incoming?.isBold === 'boolean'
+        ? incoming.isBold
+        : Number(incoming?.fontWeight || fallback.fontWeight) >= 700,
+    isItalic: typeof incoming?.isItalic === 'boolean' ? incoming.isItalic : Boolean(fallback.isItalic),
+    textTransform: incoming?.textTransform || fallback.textTransform || 'none',
   });
 
   const mergedButtons: BannerButtonConfig[] = Array.isArray(raw.buttons)
@@ -360,14 +473,43 @@ export function resolveBannerConfig(banner: HeroBanner): BannerConfig {
         id: b.id || `btn-${idx + 1}`,
         enabled: typeof b.enabled === 'boolean' ? b.enabled : true,
         label: typeof b.label === 'string' ? b.label : '',
-        destinationType: b.destinationType === 'external' ? 'external' : 'internal',
+        destinationType: b.destinationType || 'internal',
         destination: typeof b.destination === 'string' ? b.destination : 'products',
         order: typeof b.order === 'number' ? b.order : idx + 1,
       }))
     : [];
 
+  const panels: BannerPanelConfig[] = Array.isArray(raw.panels)
+    ? raw.panels.slice(0, 4).map((p, idx) => ({
+        ...createDefaultBannerPanel(idx, theme),
+        ...p,
+        id: p.id || `panel-${idx + 1}`,
+        destination: p.destination || { type: 'products', target: 'products' },
+      }))
+    : [];
+
+  const extraLines: BannerTextElementConfig[] = Array.isArray(raw.texts?.extraLines)
+    ? raw.texts.extraLines.slice(0, 5).map((line) => mergeText(createDefaultTextElement(), line))
+    : [];
+
   return {
     version: 2,
+    bannerName:
+      typeof raw.bannerName === 'string' && raw.bannerName.trim()
+        ? raw.bannerName
+        : banner.headline || banner.kicker || `Banner #${banner.sortOrder}`,
+    bannerType: raw.bannerType || 'hero',
+    status: raw.status || (banner.active ? 'published' : 'draft'),
+    tabletImageUrl: typeof raw.tabletImageUrl === 'string' ? raw.tabletImageUrl : '',
+    tabletImagePublicId: typeof raw.tabletImagePublicId === 'string' ? raw.tabletImagePublicId : '',
+    panels,
+    clickAction: raw.clickAction || 'buttons-only',
+    bannerDestination: raw.bannerDestination || {
+      type: 'products',
+      target: banner.primaryCtaRoute || 'products',
+    },
+    motion: createDefaultBannerMotion(raw.motion || {}),
+    pageTargets: Array.isArray(raw.pageTargets) && raw.pageTargets.length > 0 ? raw.pageTargets : ['home'],
     image: {
       ...base.image,
       ...(raw.image || {}),
@@ -378,6 +520,11 @@ export function resolveBannerConfig(banner: HeroBanner): BannerConfig {
       description: mergeText(base.texts.description, raw.texts?.description),
       supportingText: mergeText(base.texts.supportingText, raw.texts?.supportingText),
       footerText: mergeText(base.texts.footerText, raw.texts?.footerText),
+      promotionalText: mergeText(
+        base.texts.promotionalText || createDefaultTextElement(),
+        raw.texts?.promotionalText
+      ),
+      extraLines,
     },
     buttons: mergedButtons.sort((a, b) => a.order - b.order),
     layout: {
@@ -422,17 +569,37 @@ export function getObjectPositionCss(
   }
 }
 
-export function getFontFamilyCss(font: BannerFontFamily): string {
+export function resolveFontCss(font?: BannerFontFamily | string): string {
   switch (font) {
+    case 'outfit':
     case 'display':
-      return '"Plus Jakarta Sans", "Outfit", system-ui, sans-serif';
+      return '"Outfit", "Plus Jakarta Sans", system-ui, sans-serif';
+    case 'plus-jakarta':
+    case 'sans':
+      return '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
+    case 'dm-sans':
+      return '"DM Sans", system-ui, sans-serif';
+    case 'manrope':
+      return '"Manrope", system-ui, sans-serif';
+    case 'playfair':
+      return '"Playfair Display", Georgia, serif';
+    case 'cormorant':
+      return '"Cormorant Garamond", Georgia, serif';
     case 'serif':
+    case 'georgia':
       return 'Georgia, "Times New Roman", serif';
     case 'mono':
-      return '"JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+    case 'ibm-mono':
+      return '"IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
+    case 'system-sans':
+      return 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
     default:
       return '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
   }
+}
+
+export function getFontFamilyCss(font: BannerFontFamily): string {
+  return resolveFontCss(font);
 }
 
 export function hexToRgba(hex: string, opacityPercent: number): string {
@@ -461,6 +628,9 @@ export function getJustifyAlign(align: BannerAlign): string {
 
 export function getBannerDisplayTitle(banner: HeroBanner): string {
   const cfg = resolveBannerConfig(banner);
+  if (cfg.bannerName && cfg.bannerName.trim()) {
+    return cfg.bannerName.trim();
+  }
   if (cfg.texts.headline.visible && cfg.texts.headline.text.trim()) {
     return cfg.texts.headline.text.trim();
   }
@@ -478,15 +648,97 @@ export function getBannerDisplayTitle(banner: HeroBanner): string {
 
 export function getLayoutModeLabel(mode: BannerLayoutMode): string {
   switch (mode) {
+    case 'full-hero':
+      return 'Full-Width Hero Banner';
+    case 'split':
+      return 'Split Banner (Text + Image)';
+    case 'horizontal-promo':
+      return 'Horizontal Strip Promo';
+    case 'editorial-large':
+      return 'Large Editorial Feature';
+    case 'three-panel':
+      return '3-Image Editorial Grid';
+    case 'four-panel':
+      return '4-Image Lookbook Showcase';
     case 'image-only':
-      return 'Image Only';
+      return 'Image-Only Clean Banner';
     case 'image-with-text':
-      return 'Image with Text';
+      return 'Image with Text Below';
     case 'text-overlay':
       return 'Text Overlay on Image';
-    case 'split':
-      return 'Split Layout';
+    case 'text-only':
+      return 'Text-Only Editorial Strip';
+    case 'showcase':
+      return 'Product & Collection Showcase';
+    case 'custom-grid':
+      return 'Custom Multi-Panel Grid';
+    case 'custom-aspect':
+      return 'Custom Aspect Frame';
     case 'custom':
-      return 'Custom Layout';
+    default:
+      return 'Custom Positioned Banner';
+  }
+}
+
+export function executeBannerDestination(
+  dest: BannerDestination | { type?: string; target?: string } | undefined,
+  callbacks: {
+    onNavigate?: (route: PageRoute) => void;
+    onSelectCategory?: (slug: string) => void;
+    onSelectProductById?: (productId: string) => void;
+    products?: Product[];
+  }
+): void {
+  if (!dest) return;
+  const type = (dest.type || 'internal') as BannerDestinationType;
+  const target = (dest.target || '').trim();
+  if (type === 'none') return;
+
+  if (type === 'home' || type === 'custom-uniforms' || type === 'custom-uniform-studio' || type === 'bulk-orders' || type === 'contact' || type === 'products') {
+    const mappedRoute: PageRoute =
+      type === 'custom-uniform-studio' ? 'custom-uniforms' : (type as PageRoute);
+    callbacks.onNavigate?.(mappedRoute);
+    return;
+  }
+
+  if (type === 'category' || type === 'collection') {
+    if (target && callbacks.onSelectCategory) {
+      callbacks.onSelectCategory(target);
+      return;
+    }
+    callbacks.onNavigate?.('products');
+    return;
+  }
+
+  if (type === 'product') {
+    if (target && callbacks.onSelectProductById) {
+      callbacks.onSelectProductById(target);
+      return;
+    }
+    callbacks.onNavigate?.('products');
+    return;
+  }
+
+  if (type === 'internal') {
+    if (VALID_INTERNAL_ROUTE_SET.has(target)) {
+      callbacks.onNavigate?.(target as PageRoute);
+    } else if (target && callbacks.onSelectCategory) {
+      callbacks.onSelectCategory(target);
+    } else {
+      callbacks.onNavigate?.('products');
+    }
+    return;
+  }
+
+  if (type === 'external' && isValidBannerUrl(target) && target) {
+    if (target.startsWith('/')) {
+      window.location.assign(target);
+    } else {
+      const a = document.createElement('a');
+      a.href = target;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.click();
+    }
   }
 }

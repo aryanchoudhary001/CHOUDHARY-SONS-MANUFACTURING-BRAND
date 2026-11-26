@@ -877,3 +877,52 @@ export async function runLiveCloudinaryUploadTest(): Promise<CloudinaryLiveUploa
     };
   }
 }
+
+export interface CloudinaryResourceItem {
+  publicId: string;
+  url: string;
+  width: number;
+  height: number;
+  format: string;
+  bytes: number;
+  folder: string;
+  createdAt: string;
+}
+
+export async function fetchCloudinaryResources(
+  folder: CloudinaryFolder | 'all' = 'all',
+  maxResults = 48
+): Promise<{ cloudName: string; resources: CloudinaryResourceItem[] }> {
+  const token = await getAdminBearerToken();
+  const params = new URLSearchParams({
+    folder,
+    maxResults: String(maxResults),
+  });
+  const res = await fetchWithTimeout(
+    `/api/cloudinary/resources?${params.toString()}`,
+    {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    },
+    SIGN_TIMEOUT_MS,
+    'Timed out while loading existing Cloudinary images.'
+  );
+
+  const data = await parseJsonSafe<
+    BackendErrorShape & {
+      cloudName?: string;
+      resources?: CloudinaryResourceItem[];
+    }
+  >(res);
+
+  if (!res.ok || !data) {
+    throw buildBackendApiError(res, data, '/api/cloudinary/resources');
+  }
+
+  return {
+    cloudName: data.cloudName || '',
+    resources: Array.isArray(data.resources) ? data.resources : [],
+  };
+}

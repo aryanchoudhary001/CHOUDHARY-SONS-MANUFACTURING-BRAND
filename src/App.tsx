@@ -4,6 +4,7 @@ import { BrandLoader } from './components/BrandLoader';
 import { CartDrawer } from './components/CartDrawer';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
+import { PageDesignZoneWrapper } from './components/PageDesignZoneWrapper';
 import { QuickViewModal } from './components/QuickViewModal';
 import {
   getAnimationPresetById,
@@ -795,94 +796,214 @@ export default function App() {
           )}
 
           {route === 'products' && (
-            <ProductsPage
+            <PageDesignZoneWrapper
+              pageKey="products"
+              brandSettings={brandSettings}
+              banners={publicBanners}
               products={publicProducts}
               categories={publicCategories}
-              initialCategory={selectedCategory}
               wishlistIds={activeWishlistIds}
               onToggleWishlist={handleToggleWishlist}
-              onChangeCategory={setSelectedCategory}
+              onNavigate={navigate}
+              onSelectCategory={(slug) => handleSelectCategory(slug as CategorySlug)}
               onSelectProduct={handleSelectProduct}
               onQuickView={setQuickViewProduct}
-              onAddToCart={handleAddToCart}
-            />
+              onQuickAdd={handleQuickAddProduct}
+            >
+              <ProductsPage
+                products={publicProducts}
+                categories={publicCategories}
+                initialCategory={selectedCategory}
+                wishlistIds={activeWishlistIds}
+                onToggleWishlist={handleToggleWishlist}
+                onChangeCategory={setSelectedCategory}
+                onSelectProduct={handleSelectProduct}
+                onQuickView={setQuickViewProduct}
+                onAddToCart={handleAddToCart}
+              />
+            </PageDesignZoneWrapper>
           )}
 
           {route === 'product-detail' && activeProduct && (
-            <ProductDetailPage
-              product={publicProducts.find((p) => p.id === activeProduct.id) || activeProduct}
-              allProducts={publicProducts}
+            <PageDesignZoneWrapper
+              pageKey="product-detail"
+              brandSettings={brandSettings}
+              banners={publicBanners}
+              products={publicProducts}
+              categories={publicCategories}
               wishlistIds={activeWishlistIds}
               onToggleWishlist={handleToggleWishlist}
-              onBack={() => navigate('products')}
+              onNavigate={navigate}
+              onSelectCategory={(slug) => handleSelectCategory(slug as CategorySlug)}
               onSelectProduct={handleSelectProduct}
               onQuickView={setQuickViewProduct}
-              onAddToCart={handleAddToCart}
-              onRequestBulkForProduct={handleRequestBulkForProduct}
-              onNavigate={navigate}
-            />
+              onQuickAdd={handleQuickAddProduct}
+            >
+              <ProductDetailPage
+                product={publicProducts.find((p) => p.id === activeProduct.id) || activeProduct}
+                allProducts={publicProducts}
+                wishlistIds={activeWishlistIds}
+                onToggleWishlist={handleToggleWishlist}
+                onBack={() => navigate('products')}
+                onSelectProduct={handleSelectProduct}
+                onQuickView={setQuickViewProduct}
+                onAddToCart={handleAddToCart}
+                onRequestBulkForProduct={handleRequestBulkForProduct}
+                onNavigate={navigate}
+              />
+            </PageDesignZoneWrapper>
           )}
 
           {route === 'categories' && (
-            <CategoriesPage
-              categories={publicCategories}
+            <PageDesignZoneWrapper
+              pageKey="categories"
+              brandSettings={brandSettings}
+              banners={publicBanners}
               products={publicProducts}
-              onSelectCategory={handleSelectCategory}
+              categories={publicCategories}
+              wishlistIds={activeWishlistIds}
+              onToggleWishlist={handleToggleWishlist}
               onNavigate={navigate}
-            />
+              onSelectCategory={(slug) => handleSelectCategory(slug as CategorySlug)}
+              onSelectProduct={handleSelectProduct}
+              onQuickView={setQuickViewProduct}
+              onQuickAdd={handleQuickAddProduct}
+            >
+              <CategoriesPage
+                categories={publicCategories}
+                products={publicProducts}
+                onSelectCategory={handleSelectCategory}
+                onNavigate={navigate}
+              />
+            </PageDesignZoneWrapper>
           )}
 
           {route === 'custom-uniforms' && (
-            <CustomUniformsPage
+            <PageDesignZoneWrapper
+              pageKey="custom-uniforms"
               brandSettings={brandSettings}
-              customerUser={
-                currentUser
-                  ? {
-                      uid: currentUser.uid,
-                      displayName: currentUser.displayName,
-                      email: currentUser.email,
-                      phoneNumber: currentUser.phoneNumber,
-                    }
-                  : null
-              }
-              customerProfile={customerProfile}
-              initialSavedDesign={editingSavedDesign}
-              initialDesignIntent={editingDesignIntent}
-              onClearInitialDesign={() => {
-                setEditingSavedDesign(null);
-                setEditingDesignIntent(null);
-              }}
+              banners={publicBanners}
+              products={publicProducts}
+              categories={publicCategories}
+              wishlistIds={activeWishlistIds}
+              onToggleWishlist={handleToggleWishlist}
               onNavigate={navigate}
-              onSubmitEnquiry={handleSubmitEnquiry}
-            />
+              onSelectCategory={(slug) => handleSelectCategory(slug as CategorySlug)}
+              onSelectProduct={handleSelectProduct}
+              onQuickView={setQuickViewProduct}
+              onQuickAdd={handleQuickAddProduct}
+            >
+              <CustomUniformsPage
+                brandSettings={brandSettings}
+                customerUser={
+                  currentUser
+                    ? {
+                        uid: currentUser.uid,
+                        displayName: currentUser.displayName,
+                        email: currentUser.email,
+                        phoneNumber: currentUser.phoneNumber,
+                      }
+                    : null
+                }
+                customerProfile={customerProfile}
+                initialSavedDesign={editingSavedDesign}
+                initialDesignIntent={editingDesignIntent}
+                onClearInitialDesign={() => {
+                  setEditingSavedDesign(null);
+                  setEditingDesignIntent(null);
+                }}
+                onNavigate={navigate}
+                onSubmitEnquiry={handleSubmitEnquiry}
+              />
+            </PageDesignZoneWrapper>
           )}
 
           {route === 'industries' && (
-            <IndustriesPage
-              onSelectCategory={handleSelectCategory}
+            <PageDesignZoneWrapper
+              pageKey="industries"
+              brandSettings={brandSettings}
+              banners={publicBanners}
+              products={publicProducts}
+              categories={publicCategories}
+              wishlistIds={activeWishlistIds}
+              onToggleWishlist={handleToggleWishlist}
               onNavigate={navigate}
-            />
+              onSelectCategory={(slug) => handleSelectCategory(slug as CategorySlug)}
+              onSelectProduct={handleSelectProduct}
+              onQuickView={setQuickViewProduct}
+              onQuickAdd={handleQuickAddProduct}
+            >
+              <IndustriesPage
+                onSelectCategory={handleSelectCategory}
+                onNavigate={navigate}
+              />
+            </PageDesignZoneWrapper>
           )}
 
           {route === 'bulk-orders' && (
-            <BulkOrdersPage
+            <PageDesignZoneWrapper
+              pageKey="bulk-orders"
+              brandSettings={brandSettings}
+              banners={publicBanners}
+              products={publicProducts}
               categories={publicCategories}
-              prefillProduct={bulkPrefillProduct}
-              onSubmitEnquiry={handleSubmitPublicEnquiry}
+              wishlistIds={activeWishlistIds}
+              onToggleWishlist={handleToggleWishlist}
               onNavigate={navigate}
-            />
+              onSelectCategory={(slug) => handleSelectCategory(slug as CategorySlug)}
+              onSelectProduct={handleSelectProduct}
+              onQuickView={setQuickViewProduct}
+              onQuickAdd={handleQuickAddProduct}
+            >
+              <BulkOrdersPage
+                categories={publicCategories}
+                prefillProduct={bulkPrefillProduct}
+                onSubmitEnquiry={handleSubmitPublicEnquiry}
+                onNavigate={navigate}
+              />
+            </PageDesignZoneWrapper>
           )}
 
           {route === 'about' && (
-            <AboutPage brandSettings={brandSettings} onNavigate={navigate} />
+            <PageDesignZoneWrapper
+              pageKey="about"
+              brandSettings={brandSettings}
+              banners={publicBanners}
+              products={publicProducts}
+              categories={publicCategories}
+              wishlistIds={activeWishlistIds}
+              onToggleWishlist={handleToggleWishlist}
+              onNavigate={navigate}
+              onSelectCategory={(slug) => handleSelectCategory(slug as CategorySlug)}
+              onSelectProduct={handleSelectProduct}
+              onQuickView={setQuickViewProduct}
+              onQuickAdd={handleQuickAddProduct}
+            >
+              <AboutPage brandSettings={brandSettings} onNavigate={navigate} />
+            </PageDesignZoneWrapper>
           )}
 
           {route === 'contact' && (
-            <ContactPage
+            <PageDesignZoneWrapper
+              pageKey="contact"
               brandSettings={brandSettings}
-              onSubmitEnquiry={handleSubmitPublicEnquiry}
+              banners={publicBanners}
+              products={publicProducts}
+              categories={publicCategories}
+              wishlistIds={activeWishlistIds}
+              onToggleWishlist={handleToggleWishlist}
               onNavigate={navigate}
-            />
+              onSelectCategory={(slug) => handleSelectCategory(slug as CategorySlug)}
+              onSelectProduct={handleSelectProduct}
+              onQuickView={setQuickViewProduct}
+              onQuickAdd={handleQuickAddProduct}
+            >
+              <ContactPage
+                brandSettings={brandSettings}
+                onSubmitEnquiry={handleSubmitPublicEnquiry}
+                onNavigate={navigate}
+              />
+            </PageDesignZoneWrapper>
           )}
 
           {(route === 'login' || route === 'register') && (

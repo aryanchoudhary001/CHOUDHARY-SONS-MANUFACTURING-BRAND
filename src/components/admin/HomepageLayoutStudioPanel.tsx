@@ -5,10 +5,12 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Copy,
   ExternalLink,
   Eye,
   EyeOff,
   GripVertical,
+  History,
   Image as ImageIcon,
   LayoutTemplate,
   Monitor,
@@ -16,6 +18,7 @@ import {
   RotateCcw,
   Save,
   Smartphone,
+  Sparkles,
   Tablet,
   Trash2,
   Upload,
@@ -29,11 +32,19 @@ import {
   DEFAULT_HOMEPAGE_LAYOUT,
   DEFAULT_PROMO_CARDS,
   DEFAULT_SHOP_ALL_CTA,
+  SECTION_LIBRARY_CATALOG,
+  createSectionFromLibrary,
+  getDraftHomepageLayout,
   normalizeHomepageLayoutConfig,
 } from '../../config/storefrontStudio';
 import { INTERNAL_BANNER_ROUTES } from '../../lib/bannerUtils';
 import { deleteImageFromCloudinary, uploadImageToCloudinary } from '../../lib/cloudinary';
-import { saveHomepageLayoutConfigToFirestore } from '../../lib/firestoreService';
+import {
+  publishHomepageLayoutToFirestore,
+  restorePreviousHomepageLayoutInFirestore,
+  saveHomepageLayoutConfigToFirestore,
+  saveHomepageLayoutDraftToFirestore,
+} from '../../lib/firestoreService';
 import {
   AdminTab,
   BrandSettings,
@@ -48,9 +59,11 @@ import {
   PageRoute,
   Product,
   PromoCardsSectionConfig,
+  SectionLibraryType,
   ShopAllCtaConfig,
   SmallPromoCardItem,
 } from '../../types';
+import { SectionConfigEditor } from './SectionConfigEditor';
 
 interface HomepageLayoutStudioPanelProps {
   brandSettings: BrandSettings;
@@ -60,7 +73,24 @@ interface HomepageLayoutStudioPanelProps {
   onNavigateTab: (tab: AdminTab) => void;
   onNotify: (message: string) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onOpenBannerBuilder?: () => void;
+  initialExpandedSectionId?: HomepageSectionId | null;
 }
+
+const CORE_BUILTIN_IDS = new Set<string>([
+  'hero-banner',
+  'custom-uniform-banner',
+  'shop-by-category',
+  'shop-all-cta',
+  'campaign-banner-2',
+  'promo-cards',
+  'featured-products',
+  'new-arrivals',
+  'editorial-campaigns',
+  'brand-editorial',
+  'testimonials',
+  'bulk-enquiry',
+]);
 
 const SECTION_LAYOUT_CHOICES: Partial<
   Record<HomepageSectionId, { id: string; label: string }[]>
@@ -450,14 +480,23 @@ export const HomepageLayoutStudioPanel: React.FC<HomepageLayoutStudioPanelProps>
   onNavigateTab,
   onNotify,
   onDirtyChange,
+  onOpenBannerBuilder,
+  initialExpandedSectionId,
 }) => {
-  const savedLayout = useMemo(
+  const liveSavedLayout = useMemo(
     () => normalizeHomepageLayoutConfig(brandSettings.homepageLayout),
     [brandSettings.homepageLayout]
   );
 
+  const savedLayout = useMemo(
+    () => getDraftHomepageLayout(brandSettings.homepageLayout),
+    [brandSettings.homepageLayout]
+  );
+
   const [draft, setDraft] = useState<HomepageLayoutConfig>(savedLayout);
-  const [expandedId, setExpandedId] = useState<HomepageSectionId | null>('custom-uniform-banner');
+  const [expandedId, setExpandedId] = useState<HomepageSectionId | null>(
+    initialExpandedSectionId ?? 'custom-uniform-banner'
+  );
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [previewViewport, setPreviewViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [saving, setSaving] = useState(false);
@@ -465,11 +504,23 @@ export const HomepageLayoutStudioPanel: React.FC<HomepageLayoutStudioPanelProps>
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [confirmRestoreOpen, setConfirmRestoreOpen] = useState(false);
+  const [showSectionLibrary, setShowSectionLibrary] = useState(false);
+  const [libraryFilter, setLibraryFilter] = useState<string>('All');
+
+  useEffect(() => {
+    if (initialExpandedSectionId) {
+      setExpandedId(initialExpandedSectionId);
+    }
+  }, [initialExpandedSectionId]);
 
   const isDirty = useMemo(
     () => JSON.stringify(draft) !== JSON.stringify(savedLayout),
     [draft, savedLayout]
   );
+
+  const hasSavedDraft =
+    liveSavedLayout.publishStatus === 'draft' && Boolean(liveSavedLayout.draftState);
 
   useEffect(() => {
     onDirtyChange?.(isDirty);
@@ -566,19 +617,105 @@ export const HomepageLayoutStudioPanel: React.FC<HomepageLayoutStudioPanelProps>
     setErrorMessage(null);
     setSaveMessage(null);
     try {
-      const normalized = normalizeHomepageLayoutConfig(draft);
-      await saveHomepageLayoutConfigToFirestore(normalized);
-      setDraft(normalized);
-      const msg = 'Homepage Layout saved and published to the live storefront.';
+      const next = await publishHomepageLayoutToFirestore(brandSettings.homepageLayout, draft);
+      setDraft(next);
+      const msg = 'Homepage Layout published live to the storefront.';
       setSaveMessage(msg);
       onNotify(msg);
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : 'Unable to save Homepage Layout.'
+        err instanceof Error ? err.message : 'Unable to publish Homepage Layout.'
       );
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSaveDraft = async () => {
+    setSaving(true);
+    setErrorMessage(null);
+    setSaveMessage(null);
+    try {
+      await saveHomepageLayoutDraftToFirestore(brandSettings.homepageLayout, draft);
+      const msg = 'Draft saved safely. Live public visitors continue seeing the published layout until you Publish Live.';
+      setSaveMessage(msg);
+      onNotify(msg);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Unable to save layout draft.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleRestorePrevious = async () => {
+    setConfirmRestoreOpen(false);
+    setSaving(true);
+    setErrorMessage(null);
+    setSaveMessage(null);
+    try {
+      const restored = await restorePreviousHomepageLayoutInFirestore(brandSettings.homepageLayout);
+      if (restored) {
+        setDraft(restored);
+        const msg = 'Previous published layout restored live.';
+        setSaveMessage(msg);
+        onNotify(msg);
+      }
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Unable to restore previous published layout.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAddSectionFromLibrary = (type: SectionLibraryType) => {
+    const nextSec = createSectionFromLibrary(type, draft.sections.length + 1);
+    setSaveMessage(null);
+    setDraft((prev) => ({
+      ...prev,
+      sections: [...prev.sections, nextSec].map((s, idx) => ({ ...s, sortOrder: idx + 1 })),
+    }));
+    setExpandedId(nextSec.id);
+    setShowSectionLibrary(false);
+    onNotify(`Added "${nextSec.label}" to Homepage Stack. Customize it below and click Publish Live when ready.`);
+  };
+
+  const handleDuplicateSection = (idx: number) => {
+    const source = draft.sections[idx];
+    if (!source) return;
+    const copySec: HomepageSectionConfig = {
+      ...JSON.parse(JSON.stringify(source)),
+      id: `sec-copy-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      sectionType: source.sectionType || (source.id as SectionLibraryType),
+      label: `${source.label} (Copy)`,
+    };
+    setSaveMessage(null);
+    setDraft((prev) => {
+      const next = [...prev.sections];
+      next.splice(idx + 1, 0, copySec);
+      return {
+        ...prev,
+        sections: next.map((s, sIdx) => ({ ...s, sortOrder: sIdx + 1 })),
+      };
+    });
+    setExpandedId(copySec.id);
+    onNotify(`Duplicated "${source.label}".`);
+  };
+
+  const handleDeleteCustomSection = (sec: HomepageSectionConfig) => {
+    if (CORE_BUILTIN_IDS.has(sec.id)) return;
+    setSaveMessage(null);
+    setDraft((prev) => ({
+      ...prev,
+      sections: prev.sections
+        .filter((s) => s.id !== sec.id)
+        .map((s, idx) => ({ ...s, sortOrder: idx + 1 })),
+    }));
+    if (expandedId === sec.id) setExpandedId(null);
+    onNotify(`Removed custom section "${sec.label}".`);
   };
 
   const handleReset = async () => {
@@ -764,7 +901,26 @@ export const HomepageLayoutStudioPanel: React.FC<HomepageLayoutStudioPanelProps>
               className="px-5 py-2.5 bg-black text-white text-xs font-semibold uppercase tracking-[0.12em] hover:bg-neutral-800 disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>{saving ? 'Saving...' : 'Save Homepage Layout'}</span>
+              <span>{saving ? 'Publishing...' : 'Publish Live'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void handleSaveDraft()}
+              className="px-4 py-2.5 border border-black bg-white text-black text-xs font-semibold uppercase tracking-[0.1em] hover:bg-neutral-100 disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>Save Draft</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => setShowSectionLibrary(true)}
+              className="px-4 py-2.5 border border-[#D4D4D4] bg-white text-black text-xs font-semibold uppercase tracking-[0.1em] hover:border-black inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Section</span>
             </button>
 
             {isDirty && (
@@ -778,31 +934,52 @@ export const HomepageLayoutStudioPanel: React.FC<HomepageLayoutStudioPanelProps>
                 }}
                 className="px-4 py-2.5 border border-[#D4D4D4] bg-white text-xs font-medium text-neutral-700 hover:border-black hover:text-black cursor-pointer"
               >
-                Cancel Changes
+                Discard Edits
               </button>
             )}
           </div>
 
-          <div className="flex items-center gap-3">
-            <span className="text-[11px] font-mono text-neutral-500 tabular-nums">
-              {visibleCount} of {draft.sections.length} sections visible
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span
+              className={`px-2.5 py-1 text-[10px] font-mono uppercase tracking-[0.1em] border ${
+                hasSavedDraft || isDirty
+                  ? 'bg-[#FFFDF5] border-[#E5D399] text-[#6B5416]'
+                  : 'bg-[#F6FAF7] border-[#CBE4D1] text-[#174D28]'
+              }`}
+            >
+              {isDirty ? 'Unsaved Edits' : hasSavedDraft ? 'Draft Saved' : 'Live Published'}
             </span>
+            <span className="text-[11px] font-mono text-neutral-500 tabular-nums">
+              {visibleCount}/{draft.sections.length} visible
+            </span>
+            {liveSavedLayout.previousPublished && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => setConfirmRestoreOpen(true)}
+                className="px-3 py-2 border border-[#DCDCDC] text-xs font-medium text-neutral-700 hover:border-black hover:text-black inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>Restore Previous</span>
+              </button>
+            )}
             <button
               type="button"
               disabled={saving}
               onClick={() => setConfirmResetOpen(true)}
-              className="px-3.5 py-2 border border-[#DCDCDC] text-xs font-medium text-neutral-700 hover:border-black hover:text-black inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-2 border border-[#DCDCDC] text-xs font-medium text-neutral-700 hover:border-black hover:text-black inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset Layout</span>
+              <span>Reset Default</span>
             </button>
           </div>
         </div>
 
-        {isDirty && !saveMessage && (
+        {(isDirty || hasSavedDraft) && !saveMessage && (
           <div className="px-4 py-2.5 bg-[#FAFAFA] border border-black/15 text-xs text-neutral-700">
-            Unsaved layout changes are active in the preview below. Click{' '}
-            <strong className="text-black">Save Homepage Layout</strong> to publish to visitors.
+            {isDirty
+              ? 'Unsaved edits are active in the preview. Click Save Draft to keep working privately, or Publish Live to update the public storefront.'
+              : 'A private layout draft is stored. Public visitors currently see your last published storefront until you click Publish Live.'}
           </div>
         )}
 
@@ -831,18 +1008,23 @@ export const HomepageLayoutStudioPanel: React.FC<HomepageLayoutStudioPanelProps>
         {/* LEFT: Reorderable Section Manager + Footer Studio */}
         <div className="xl:col-span-7 space-y-6">
           <div className="bg-white border border-[#E5E5E5] divide-y divide-[#EFEFEF]">
-            <div className="px-5 py-4 bg-[#FAFAFA] flex items-center justify-between">
+            <div className="px-5 py-4 bg-[#FAFAFA] flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-500">
-                  Drag or Use Arrows to Reorder · Click Any Row to Edit
+                  Drag or Use Arrows to Reorder · Add, Duplicate, or Customize Any Section
                 </p>
                 <h2 className="font-display text-sm font-semibold text-black">
                   Homepage Section Stack
                 </h2>
               </div>
-              <span className="text-[10px] font-mono uppercase text-neutral-400">
-                Top → Bottom
-              </span>
+              <button
+                type="button"
+                onClick={() => setShowSectionLibrary(true)}
+                className="px-3 py-1.5 bg-black text-white text-[10px] font-mono uppercase tracking-[0.12em] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3 h-3" />
+                <span>Add Section</span>
+              </button>
             </div>
 
             {draft.sections.map((section, idx) => {
@@ -939,6 +1121,26 @@ export const HomepageLayoutStudioPanel: React.FC<HomepageLayoutStudioPanelProps>
                           <EyeOff className="w-3.5 h-3.5" />
                         )}
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDuplicateSection(idx)}
+                        aria-label={`Duplicate ${section.label}`}
+                        title="Duplicate section"
+                        className="w-7 h-7 border border-[#E5E5E5] hover:border-black inline-flex items-center justify-center cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                      {!CORE_BUILTIN_IDS.has(section.id) && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCustomSection(section)}
+                          aria-label={`Remove ${section.label}`}
+                          title="Delete custom section"
+                          className="w-7 h-7 border border-[#E5E5E5] text-neutral-400 hover:text-black hover:border-black inline-flex items-center justify-center cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setExpandedId(isExpanded ? null : section.id)}
@@ -1792,6 +1994,40 @@ export const HomepageLayoutStudioPanel: React.FC<HomepageLayoutStudioPanelProps>
                           )}
                         </div>
                       )}
+                      {/* Custom / Added / Duplicated Section Studio Editor */}
+                      {!CORE_BUILTIN_IDS.has(section.id) && (
+                        <SectionConfigEditor
+                          section={section}
+                          banners={banners}
+                          categories={categories}
+                          products={products}
+                          brandSettings={brandSettings}
+                          onChange={(next) => updateSection(section.id, () => next)}
+                          onOpenBannerBuilder={onOpenBannerBuilder || (() => onNavigateTab('banners'))}
+                        />
+                      )}
+
+                      {/* Optional Typography, Bold, Colors & Spacing Overrides on Built-in Sections */}
+                      {CORE_BUILTIN_IDS.has(section.id) &&
+                        section.id !== 'hero-banner' &&
+                        !isSpecializedBanner && (
+                          <details className="border border-[#E5E5E5] bg-white">
+                            <summary className="px-3.5 py-2.5 text-[11px] font-mono uppercase tracking-[0.12em] text-black cursor-pointer select-none">
+                              Typography, Bold Style, Colors &amp; Banners Override
+                            </summary>
+                            <div className="p-3.5 border-t border-[#EFEFEF]">
+                              <SectionConfigEditor
+                                section={section}
+                                banners={banners}
+                                categories={categories}
+                                products={products}
+                                brandSettings={brandSettings}
+                                onChange={(next) => updateSection(section.id, () => next)}
+                                onOpenBannerBuilder={onOpenBannerBuilder || (() => onNavigateTab('banners'))}
+                              />
+                            </div>
+                          </details>
+                        )}
                     </div>
                   )}
                 </div>
@@ -2267,6 +2503,30 @@ export const HomepageLayoutStudioPanel: React.FC<HomepageLayoutStudioPanelProps>
                           </span>
                         </div>
                       )}
+                      {!CORE_BUILTIN_IDS.has(sec.id) && (
+                        <div
+                          className="p-3 border-l-2 border-black"
+                          style={{
+                            backgroundColor: sec.backgroundColor || '#FFFFFF',
+                            color: sec.textColor || '#111111',
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[7px] font-mono uppercase tracking-[0.14em] opacity-60 truncate">
+                              Custom · {sec.sectionType || 'custom-content'}
+                            </p>
+                            {sec.headingBold !== false && (
+                              <span className="text-[7px] font-mono uppercase opacity-50">Bold</span>
+                            )}
+                          </div>
+                          <p className="text-[10px] font-display font-semibold truncate mt-0.5">
+                            {sec.title || sec.label}
+                          </p>
+                          {sec.subtitle && (
+                            <p className="text-[8px] opacity-70 truncate mt-0.5">{sec.subtitle}</p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
               </div>
@@ -2282,6 +2542,128 @@ export const HomepageLayoutStudioPanel: React.FC<HomepageLayoutStudioPanelProps>
           </div>
         </div>
       </div>
+
+      {/* Section Library Picker Modal (18 Block Types) */}
+      {showSectionLibrary && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white max-w-4xl w-full max-h-[88vh] flex flex-col border border-black/20 shadow-2xl">
+            <div className="px-6 py-4 border-b border-[#EFEFEF] flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-mono uppercase tracking-[0.16em] text-neutral-500">
+                  18 Modular Storefront Blocks
+                </p>
+                <h3 className="font-display text-base font-semibold text-black flex items-center gap-2">
+                  <Sparkles className="w-4 h-4" />
+                  <span>Add New Homepage Section</span>
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSectionLibrary(false)}
+                className="p-1.5 text-neutral-500 hover:text-black cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="px-6 py-3 border-b border-[#EFEFEF] bg-[#FAFAFA] flex flex-wrap items-center gap-1.5">
+              {['All', 'Banners & Hero', 'Catalog & Products', 'Promotional & CTA', 'Editorial & Brand'].map(
+                (cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setLibraryFilter(cat)}
+                    className={`px-3 py-1.5 text-[11px] font-mono uppercase tracking-[0.08em] border cursor-pointer ${
+                      libraryFilter === cat
+                        ? 'bg-black text-white border-black'
+                        : 'bg-white text-neutral-700 border-[#DCDCDC] hover:border-black'
+                    }`}
+                  >
+                    {cat}
+                  </button>
+                )
+              )}
+            </div>
+
+            <div className="p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {SECTION_LIBRARY_CATALOG.filter(
+                (item) => libraryFilter === 'All' || item.category === libraryFilter
+              ).map((item) => (
+                <button
+                  key={item.type}
+                  type="button"
+                  onClick={() => handleAddSectionFromLibrary(item.type)}
+                  className="text-left p-4 border border-[#E5E5E5] hover:border-black bg-white hover:bg-[#FAFAFA] transition-colors flex flex-col justify-between gap-3 cursor-pointer"
+                >
+                  <div>
+                    <span className="text-[9px] font-mono uppercase tracking-[0.14em] text-neutral-400">
+                      {item.category}
+                    </span>
+                    <p className="mt-1 font-display text-sm font-semibold text-black">
+                      {item.label}
+                    </p>
+                    <p className="mt-1 text-xs text-neutral-600 leading-relaxed">
+                      {item.description}
+                    </p>
+                  </div>
+                  <span className="text-[10px] font-mono uppercase tracking-[0.12em] text-black inline-flex items-center gap-1">
+                    <Plus className="w-3 h-3" />
+                    <span>Insert Section</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Restore Previous Published Layout Dialog */}
+      {confirmRestoreOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white max-w-md w-full border border-black/20 p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#EFEFEF] pb-3">
+              <h3 className="font-display text-base font-semibold text-black">
+                Restore Previous Published Version?
+              </h3>
+              <button
+                type="button"
+                onClick={() => setConfirmRestoreOpen(false)}
+                className="p-1 text-neutral-500 hover:text-black cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-neutral-600 leading-relaxed">
+              This will immediately roll back the live storefront layout and page designs to the
+              snapshot saved before your last Publish Live action.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmRestoreOpen(false)}
+                className="px-4 py-2 border border-[#D4D4D4] text-xs font-medium text-black cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleRestorePrevious()}
+                className="px-4 py-2 bg-black text-white text-xs font-semibold uppercase tracking-[0.1em] cursor-pointer"
+              >
+                Restore Live
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Confirm Reset Dialog */}
       {confirmResetOpen && (

@@ -25,6 +25,7 @@ import { ProductCard } from '../components/ProductCard';
 import { FeaturedProductsSection } from '../components/FeaturedProductsSection';
 import { GarmentVisual } from '../components/GarmentVisual';
 import { HeroBannerCarousel } from '../components/HeroBannerShowcase';
+import { PageCustomSectionsRenderer } from '../components/PageCustomSectionsRenderer';
 import {
   getBannerDisplayTitle,
   isValidBannerUrl,
@@ -32,11 +33,13 @@ import {
   VALID_INTERNAL_ROUTE_SET,
 } from '../lib/bannerUtils';
 import {
+  getPublishedHomepageLayout,
   normalizeFeaturedProductsConfig,
   normalizeHomepageLayoutConfig,
 } from '../config/storefrontStudio';
 import { useOptionalThemeAnimation } from '../context/ThemeAnimationContext';
 import { TESTIMONIALS } from '../data/mockData';
+import type { HomepageLayoutConfig } from '../types';
 
 interface HomePageProps {
   products: Product[];
@@ -51,6 +54,8 @@ interface HomePageProps {
   onQuickAdd: (product: Product) => void;
   wishlistIds?: string[];
   onToggleWishlist?: (productId: string) => void;
+  layoutOverride?: HomepageLayoutConfig;
+  isPreview?: boolean;
 }
 
 interface CampaignSlideCard {
@@ -107,11 +112,16 @@ export const HomePage: React.FC<HomePageProps> = ({
   onQuickAdd,
   wishlistIds = [],
   onToggleWishlist,
+  layoutOverride,
+  isPreview = false,
 }) => {
   const themeCtx = useOptionalThemeAnimation();
   const homepageLayout = useMemo(
-    () => normalizeHomepageLayoutConfig(brandSettings.homepageLayout),
-    [brandSettings.homepageLayout]
+    () =>
+      layoutOverride
+        ? normalizeHomepageLayoutConfig(layoutOverride)
+        : getPublishedHomepageLayout(brandSettings.homepageLayout),
+    [layoutOverride, brandSettings.homepageLayout]
   );
   const featuredConfig = useMemo(
     () => normalizeFeaturedProductsConfig(brandSettings.featuredProducts),
@@ -119,9 +129,18 @@ export const HomePage: React.FC<HomePageProps> = ({
   );
 
   const activeBanners = useMemo(() => {
-    const filtered = banners.filter((b) => b.active).sort((a, b) => a.sortOrder - b.sortOrder);
+    const filtered = banners
+      .filter((b) => {
+        if (!isPreview && !b.active) return false;
+        const targets = b.bannerConfig?.pageTargets;
+        if (Array.isArray(targets) && targets.length > 0 && !targets.includes('home')) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => a.sortOrder - b.sortOrder);
     return filtered.length > 0 ? filtered : [DEFAULT_HERO_FALLBACK];
-  }, [banners]);
+  }, [banners, isPreview]);
 
   const visibleCategories = useMemo(
     () =>
@@ -459,16 +478,34 @@ export const HomePage: React.FC<HomePageProps> = ({
     if (!section.visible) return null;
 
     switch (section.id) {
-      case 'hero-banner':
+      case 'hero-banner': {
+        const specificBanners =
+          section.bannerIds && section.bannerIds.length > 0
+            ? section.bannerIds
+                .map((id) => banners.find((b) => b.id === id && (isPreview || b.active)))
+                .filter((b): b is HeroBanner => Boolean(b))
+            : [];
+        const slidePool = specificBanners.length > 0 ? specificBanners : activeBanners;
         return (
           <HeroBannerCarousel
             key={section.id}
-            banners={activeBanners}
-            carouselSettings={mergedCarouselSettings}
+            banners={slidePool}
+            carouselSettings={{
+              ...mergedCarouselSettings,
+              ...(section.carouselSettings || {}),
+            }}
             onNavigate={onNavigate}
+            onSelectCategory={onSelectCategory}
+            onSelectProductById={(pid) => {
+              const found = products.find((p) => p.id === pid || p.productId === pid);
+              if (found) onSelectProduct(found);
+              else onNavigate('products');
+            }}
+            products={products}
             fallbackProduct={fallbackHeroProduct}
           />
         );
+      }
 
       case 'custom-uniform-banner':
         return renderHorizontalBanner(
@@ -1272,7 +1309,24 @@ export const HomePage: React.FC<HomePageProps> = ({
       }
 
       default:
-        return null;
+        return (
+          <PageCustomSectionsRenderer
+            key={section.id}
+            sections={[section]}
+            banners={banners}
+            products={products}
+            categories={categories}
+            brandSettings={brandSettings}
+            onNavigate={onNavigate}
+            onSelectCategory={onSelectCategory}
+            onSelectProduct={onSelectProduct}
+            onQuickView={onQuickView}
+            onQuickAdd={onQuickAdd}
+            wishlistIds={wishlistIds}
+            onToggleWishlist={onToggleWishlist}
+            isPreview={isPreview}
+          />
+        );
     }
   };
 

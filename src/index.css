@@ -1047,6 +1047,49 @@
   }
 }
 
+@keyframes csContinuousMarquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes csBannerTextFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.cs-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: csContinuousMarquee var(--cs-marquee-sec, 28s) linear infinite;
+  will-change: transform;
+}
+
+.cs-marquee-wrap:hover .cs-marquee-track {
+  animation-play-state: paused;
+}
+
+.cs-banner-reveal {
+  animation: csBannerTextFadeUp 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cs-panel-zoom-img {
+  transition: transform 650ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.group:hover .cs-panel-zoom-img {
+  transform: scale(1.045);
+}
+
 .cs-loader-bar {
   animation: csLoaderSlide 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   will-change: transform;
@@ -1066,6 +1109,10 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  .cs-marquee-track {
+    animation: none !important;
   }
 
   [data-cs-storefront="true"] [data-cs-reveal="true"] {

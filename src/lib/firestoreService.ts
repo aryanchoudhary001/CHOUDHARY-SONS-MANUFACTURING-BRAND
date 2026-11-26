@@ -31,6 +31,9 @@ import {
   normalizeSlug,
 } from './catalogLibraries';
 import {
+  buildPublishedLayoutConfig,
+  buildRestoredLayoutConfig,
+  buildSavedDraftLayoutConfig,
   normalizeFeaturedProductsConfig,
   normalizeHomepageLayoutConfig,
   normalizeThemeStudioConfig,
@@ -1326,11 +1329,15 @@ export async function saveBannerToFirestore(
 
   const cleanImageUrl = (input.imageUrl || '').trim();
   const cleanMobileImageUrl = (input.mobileImageUrl || '').trim();
+  const cleanTabletImageUrl = (input.bannerConfig?.tabletImageUrl || '').trim();
   if (cleanImageUrl && !isValidBannerUrl(cleanImageUrl)) {
     throw new Error('Desktop banner image URL must be a valid http(s) or relative path.');
   }
   if (cleanMobileImageUrl && !isValidBannerUrl(cleanMobileImageUrl)) {
     throw new Error('Mobile banner image URL must be a valid http(s) or relative path.');
+  }
+  if (cleanTabletImageUrl && !isValidBannerUrl(cleanTabletImageUrl)) {
+    throw new Error('Tablet banner image URL must be a valid http(s) or relative path.');
   }
 
   // Deep-clone bannerConfig via JSON roundtrip to strip any undefined values cleanly for Firestore
@@ -1483,6 +1490,33 @@ export async function saveHomepageLayoutConfigToFirestore(
   await saveSiteContentDoc('branding', {
     homepageLayout: normalized,
   });
+}
+
+export async function saveHomepageLayoutDraftToFirestore(
+  currentStored: HomepageLayoutConfig | undefined | null,
+  draftConfig: HomepageLayoutConfig
+): Promise<HomepageLayoutConfig> {
+  const next = buildSavedDraftLayoutConfig(currentStored, draftConfig);
+  await saveHomepageLayoutConfigToFirestore(next);
+  return next;
+}
+
+export async function publishHomepageLayoutToFirestore(
+  currentStored: HomepageLayoutConfig | undefined | null,
+  editedConfig: HomepageLayoutConfig
+): Promise<HomepageLayoutConfig> {
+  const next = buildPublishedLayoutConfig(currentStored, editedConfig);
+  await saveHomepageLayoutConfigToFirestore(next);
+  return next;
+}
+
+export async function restorePreviousHomepageLayoutInFirestore(
+  currentStored: HomepageLayoutConfig | undefined | null
+): Promise<HomepageLayoutConfig | null> {
+  const next = buildRestoredLayoutConfig(currentStored);
+  if (!next) return null;
+  await saveHomepageLayoutConfigToFirestore(next);
+  return next;
 }
 
 export async function saveUniformDesignToFirestore(input: {

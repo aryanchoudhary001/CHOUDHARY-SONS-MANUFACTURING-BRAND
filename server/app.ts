@@ -17,6 +17,7 @@ import {
   destroyCustomerLogoAsset,
   generateCloudinaryUploadSignature,
   getCloudinaryConfig,
+  listCloudinaryAssets,
   logCloudinaryStartupStatus,
   verifyCloudinaryConfiguration,
 } from './cloudinary.ts';
@@ -557,6 +558,46 @@ export function createApiApp(): Express {
     res.setHeader('Allow', 'POST');
     res.status(405).json({
       error: `Method ${req.method} not allowed on /api/cloudinary/delete. Use POST.`,
+      code: 'METHOD_NOT_ALLOWED',
+      requestId: req.requestId,
+    });
+  });
+
+  // Admin-only Cloudinary asset library browser
+  app.get(
+    '/api/cloudinary/resources',
+    cloudinaryLimiter,
+    requireVerifiedAdmin,
+    asyncHandler(async (req: AdminRequest, res: Response) => {
+      const requestId = req.requestId || generateRequestId();
+      const folder = typeof req.query.folder === 'string' ? req.query.folder.trim() : 'all';
+      const maxResults = Number(req.query.maxResults) || 48;
+
+      const result = await listCloudinaryAssets(folder, maxResults);
+      if (!result.ok) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(result.httpStatus).json({
+          error: result.error,
+          code: result.code,
+          missingEnvVars: result.missingEnvVars,
+          requestId,
+        });
+        return;
+      }
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({
+        cloudName: result.cloudName,
+        resources: result.resources,
+        requestId,
+      });
+    })
+  );
+
+  app.all('/api/cloudinary/resources', (req: AdminRequest, res: Response) => {
+    res.setHeader('Allow', 'GET');
+    res.status(405).json({
+      error: `Method ${req.method} not allowed on /api/cloudinary/resources. Use GET.`,
       code: 'METHOD_NOT_ALLOWED',
       requestId: req.requestId,
     });

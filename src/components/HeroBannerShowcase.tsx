@@ -5,6 +5,8 @@ import {
   BannerButtonConfig,
   BannerCarouselSettings,
   BannerConfig,
+  BannerMotionMode,
+  BannerPanelConfig,
   BannerTextElementConfig,
   BannerVerticalPosition,
   HeroBanner,
@@ -12,14 +14,15 @@ import {
   Product,
 } from '../types';
 import {
-  getFontFamilyCss,
+  createDefaultBannerPanel,
+  executeBannerDestination,
   getJustifyAlign,
   getObjectPositionCss,
   hexToRgba,
   isValidBannerUrl,
   normalizeCarouselSettings,
   resolveBannerConfig,
-  VALID_INTERNAL_ROUTE_SET,
+  resolveFontCss,
 } from '../lib/bannerUtils';
 import { GarmentVisual } from './GarmentVisual';
 
@@ -86,11 +89,22 @@ function getButtonPaddingClasses(size: 'sm' | 'md' | 'lg'): string {
   return 'px-6 py-3 text-xs';
 }
 
-interface BannerSlideViewProps {
+function resolveAspectRatioCss(aspect?: string): string | undefined {
+  if (!aspect || aspect === 'auto') return undefined;
+  return aspect.replace('/', ' / ');
+}
+
+export interface BannerNavigationCallbacks {
+  onNavigate?: (route: PageRoute) => void;
+  onSelectCategory?: (slug: string) => void;
+  onSelectProductById?: (productId: string) => void;
+  products?: Product[];
+}
+
+interface BannerSlideViewProps extends BannerNavigationCallbacks {
   banner: HeroBanner;
   previewViewport?: BannerViewport;
   isPreview?: boolean;
-  onNavigate?: (route: PageRoute) => void;
   fallbackProduct?: Product;
 }
 
@@ -99,6 +113,9 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
   previewViewport,
   isPreview = false,
   onNavigate,
+  onSelectCategory,
+  onSelectProductById,
+  products,
   fallbackProduct,
 }) => {
   const viewport = useBannerViewport(previewViewport);
@@ -106,13 +123,16 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
 
   const cfg: BannerConfig = useMemo(() => resolveBannerConfig(banner), [banner]);
 
-  // Pick desktop vs mobile image automatically with responsive fallback
+  // Pick desktop vs tablet vs mobile image automatically with responsive fallback
   const activeImageUrl = useMemo(() => {
     if (viewport === 'mobile') {
-      return banner.mobileImageUrl || banner.imageUrl || '';
+      return banner.mobileImageUrl || cfg.tabletImageUrl || banner.imageUrl || '';
     }
-    return banner.imageUrl || banner.mobileImageUrl || '';
-  }, [viewport, banner.imageUrl, banner.mobileImageUrl]);
+    if (viewport === 'tablet') {
+      return cfg.tabletImageUrl || banner.imageUrl || banner.mobileImageUrl || '';
+    }
+    return banner.imageUrl || cfg.tabletImageUrl || banner.mobileImageUrl || '';
+  }, [viewport, banner.imageUrl, banner.mobileImageUrl, cfg.tabletImageUrl]);
 
   useEffect(() => {
     setImgFailed(false);
@@ -121,21 +141,20 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
   const isLegacyBanner = !banner.bannerConfig;
   const isImageOnly = cfg.layout.mode === 'image-only';
 
-  // Resolve responsive dimensions & image behavior
   const resolvedHeight = useMemo(() => {
-    const deskH = Math.max(220, Math.min(1000, Number(cfg.layout.desktopHeight) || 620));
+    const deskH = Math.max(70, Math.min(1000, Number(cfg.layout.desktopHeight) || 620));
     if (viewport === 'desktop') return deskH;
     if (viewport === 'tablet') {
       if (cfg.responsive.tablet.customized && cfg.responsive.tablet.height) {
-        return Math.max(200, Math.min(900, Number(cfg.responsive.tablet.height)));
+        return Math.max(70, Math.min(900, Number(cfg.responsive.tablet.height)));
       }
-      return Math.max(260, Math.round(deskH * 0.85));
+      return Math.max(72, Math.round(deskH * 0.85));
     }
     if (cfg.responsive.mobile.customized && cfg.responsive.mobile.height) {
-      return Math.max(200, Math.min(900, Number(cfg.responsive.mobile.height)));
+      return Math.max(68, Math.min(900, Number(cfg.responsive.mobile.height)));
     }
-    const baseMobile = Number(cfg.layout.mobileHeight) || Math.round(deskH * 0.62);
-    return Math.max(220, Math.min(400, baseMobile));
+    const baseMobile = Number(cfg.layout.mobileHeight) || Math.round(deskH * 0.65);
+    return Math.max(68, Math.min(520, baseMobile));
   }, [viewport, cfg.layout.desktopHeight, cfg.layout.mobileHeight, cfg.responsive]);
 
   const resolvedImageFit = useMemo(() => {
@@ -202,13 +221,16 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
     return cfg.responsive.desktop.buttonLayout || 'inline';
   }, [viewport, cfg.responsive]);
 
-  const showImage = cfg.image.visible && Boolean(activeImageUrl) && !imgFailed;
+  const showImage =
+    cfg.layout.mode !== 'text-only' &&
+    cfg.image.visible &&
+    Boolean(activeImageUrl) &&
+    !imgFailed;
 
-  // Gather active, non-empty text elements (strictly none in image-only mode)
   const textEntries = useMemo(() => {
     if (isImageOnly) return [];
     const ordered: {
-      key: keyof BannerConfig['texts'];
+      key: string;
       el: BannerTextElementConfig;
       tag: 'p' | 'h1';
     }[] = [
@@ -216,12 +238,19 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
       { key: 'headline', el: cfg.texts.headline, tag: 'h1' },
       { key: 'description', el: cfg.texts.description, tag: 'p' },
       { key: 'supportingText', el: cfg.texts.supportingText, tag: 'p' },
+      ...(cfg.texts.promotionalText
+        ? [{ key: 'promotionalText', el: cfg.texts.promotionalText, tag: 'p' as const }]
+        : []),
+      ...(cfg.texts.extraLines || []).map((line, idx) => ({
+        key: `extra-${idx}`,
+        el: line,
+        tag: 'p' as const,
+      })),
       { key: 'footerText', el: cfg.texts.footerText, tag: 'p' },
     ];
     return ordered.filter((item) => item.el.visible && item.el.text.trim().length > 0);
   }, [cfg.texts, isImageOnly]);
 
-  // Gather active, non-empty buttons (strictly none in image-only mode)
   const activeButtons: BannerButtonConfig[] = useMemo(() => {
     if (isImageOnly) return [];
     return cfg.buttons
@@ -231,18 +260,53 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
 
   const hasVisibleContent = textEntries.length > 0 || activeButtons.length > 0;
 
-  const getResponsiveFontSize = (key: keyof BannerConfig['texts'], baseSize: string): string => {
+  const handleBannerDest = () => {
+    if (isPreview) return;
+    executeBannerDestination(cfg.bannerDestination, {
+      onNavigate,
+      onSelectCategory,
+      onSelectProductById,
+      products,
+    });
+  };
+
+  const entireBannerClickable =
+    cfg.clickAction === 'entire-banner' &&
+    cfg.bannerDestination &&
+    cfg.bannerDestination.type !== 'none';
+
+  const textAreaClickable =
+    cfg.clickAction === 'text-area' &&
+    cfg.bannerDestination &&
+    cfg.bannerDestination.type !== 'none';
+
+  const outerWrapperStyle: React.CSSProperties = {
+    maxWidth:
+      cfg.layout.widthMode === 'custom' && cfg.layout.maxWidthPx
+        ? `${cfg.layout.maxWidthPx}px`
+        : cfg.layout.widthMode === 'contained'
+          ? '1440px'
+          : undefined,
+    marginLeft: cfg.layout.widthMode && cfg.layout.widthMode !== 'full-bleed' ? 'auto' : undefined,
+    marginRight: cfg.layout.widthMode && cfg.layout.widthMode !== 'full-bleed' ? 'auto' : undefined,
+    marginTop: cfg.layout.sectionSpacingY ? `${cfg.layout.sectionSpacingY}px` : undefined,
+    marginBottom: cfg.layout.sectionSpacingY ? `${cfg.layout.sectionSpacingY}px` : undefined,
+    borderRadius: cfg.layout.borderRadius ? `${cfg.layout.borderRadius}px` : undefined,
+    overflow: 'hidden',
+  };
+
+  const getResponsiveFontSize = (key: string, baseSize: string): string => {
     if (key === 'headline') {
       const deskSize = cfg.responsive.desktop.headlineSize || baseSize || '56px';
       if (viewport === 'desktop') return deskSize;
       if (viewport === 'tablet') {
         return cfg.responsive.tablet.customized && cfg.responsive.tablet.headlineSize
           ? cfg.responsive.tablet.headlineSize
-          : scaleFontSize(deskSize, 0.78, 28);
+          : scaleFontSize(deskSize, 0.78, 26);
       }
       return cfg.responsive.mobile.customized && cfg.responsive.mobile.headlineSize
         ? cfg.responsive.mobile.headlineSize
-        : scaleFontSize(deskSize, 0.58, 24);
+        : scaleFontSize(deskSize, 0.56, 22);
     }
     if (key === 'description') {
       const deskSize = cfg.responsive.desktop.descriptionSize || baseSize || '16px';
@@ -263,7 +327,7 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
   };
 
   const renderTextItem = (item: {
-    key: keyof BannerConfig['texts'];
+    key: string;
     el: BannerTextElementConfig;
     tag: 'p' | 'h1';
   }) => {
@@ -276,10 +340,16 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
       effectiveAlign === 'center' ? 'auto' : effectiveAlign === 'right' ? 'auto' : '0';
     const marginRight = effectiveAlign === 'center' ? 'auto' : '0';
 
+    const weightNum = el.isBold
+      ? Math.max(700, Number(el.fontWeight) || 700)
+      : Number(el.fontWeight) || 400;
+
     const style: React.CSSProperties = {
-      fontFamily: getFontFamilyCss(el.fontFamily),
+      fontFamily: resolveFontCss(el.fontFamily),
       fontSize: getResponsiveFontSize(key, el.fontSize),
-      fontWeight: Number(el.fontWeight) || 400,
+      fontWeight: weightNum,
+      fontStyle: el.isItalic ? 'italic' : 'normal',
+      textTransform: el.textTransform && el.textTransform !== 'none' ? el.textTransform : undefined,
       color: el.color || (banner.theme === 'dark' ? '#FFFFFF' : '#0A0A0A'),
       letterSpacing: el.letterSpacing || '0em',
       lineHeight: el.lineHeight || '1.4',
@@ -292,15 +362,18 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
       overflowWrap: 'anywhere',
     };
 
+    const revealClass =
+      cfg.motion?.textAnimation && cfg.motion.textAnimation !== 'none' ? 'cs-banner-reveal' : '';
+
     if (tag === 'h1') {
       return (
-        <h1 key={key} style={style} className="w-full text-balance">
+        <h1 key={key} style={style} className={`w-full text-balance ${revealClass}`}>
           {el.text}
         </h1>
       );
     }
     return (
-      <p key={key} style={style} className="w-full">
+      <p key={key} style={style} className={`w-full ${revealClass}`}>
         {el.text}
       </p>
     );
@@ -321,6 +394,7 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
             borderColor: btn.borderColor || btn.bgColor || '#FFFFFF',
             borderWidth: '1px',
             borderStyle: 'solid',
+            fontWeight: btn.isBold === false ? 500 : 700,
           }
         : btn.style === 'outline'
           ? {
@@ -329,6 +403,7 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
               borderColor: btn.borderColor || btn.textColor || '#FFFFFF',
               borderWidth: '1px',
               borderStyle: 'solid',
+              fontWeight: btn.isBold === false ? 500 : 700,
             }
           : {
               backgroundColor: 'transparent',
@@ -339,9 +414,10 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
               paddingRight: '0px',
               textDecoration: 'underline',
               textUnderlineOffset: '5px',
+              fontWeight: btn.isBold === false ? 500 : 700,
             };
 
-    const commonClasses = `${sizeClasses} font-semibold uppercase tracking-[0.15em] inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-85 cursor-pointer max-w-full ${
+    const commonClasses = `${sizeClasses} uppercase tracking-[0.15em] inline-flex items-center justify-center gap-2 transition-opacity hover:opacity-85 cursor-pointer max-w-full ${
       resolvedButtonLayout === 'stacked' ? 'w-full sm:w-auto' : ''
     }`;
 
@@ -354,7 +430,10 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
             type="button"
             style={styleObj}
             className={commonClasses}
-            onClick={(e) => e.preventDefault()}
+            onClick={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
+            }}
             title={`External link: ${dest}`}
           >
             <span className="truncate">{btn.label}</span>
@@ -369,6 +448,7 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
           href={dest}
           target={isExternalHttp ? '_blank' : undefined}
           rel={isExternalHttp ? 'noopener noreferrer' : undefined}
+          onClick={(e) => e.stopPropagation()}
           style={styleObj}
           className={commonClasses}
         >
@@ -384,12 +464,13 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
         type="button"
         style={styleObj}
         className={commonClasses}
-        onClick={() => {
+        onClick={(e) => {
+          e.stopPropagation();
           if (isPreview) return;
-          const targetRoute = VALID_INTERNAL_ROUTE_SET.has(btn.destination)
-            ? (btn.destination as PageRoute)
-            : 'products';
-          onNavigate?.(targetRoute);
+          executeBannerDestination(
+            { type: btn.destinationType, target: btn.destination },
+            { onNavigate, onSelectCategory, onSelectProductById, products }
+          );
         }}
       >
         <span className="truncate">{btn.label}</span>
@@ -398,7 +479,6 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
     );
   };
 
-  // Group buttons by their configured alignment if they share one, or follow content alignment
   const buttonGroupJustify = useMemo(() => {
     if (activeButtons.length === 0) return 'flex-start';
     const firstPos = activeButtons[0].position || resolvedContentAlign;
@@ -411,7 +491,6 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
   const renderContentBlock = () => {
     if (!hasVisibleContent) return null;
 
-    // Separate elements if custom top/bottom positioning was explicitly used on custom layout
     const usePosGroups = cfg.layout.mode === 'custom';
     const topItems = usePosGroups
       ? textEntries.filter((i) => i.el.verticalPosition === 'top')
@@ -437,7 +516,18 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
     };
 
     return (
-      <div style={textAreaStyle} className="space-y-4">
+      <div
+        style={textAreaStyle}
+        className={`space-y-4 ${textAreaClickable ? 'cursor-pointer' : ''}`}
+        onClick={
+          textAreaClickable
+            ? (e) => {
+                e.stopPropagation();
+                handleBannerDest();
+              }
+            : undefined
+        }
+      >
         {topItems.length > 0 && <div className="space-y-2">{topItems.map(renderTextItem)}</div>}
         {midItems.length > 0 && <div className="space-y-3.5">{midItems.map(renderTextItem)}</div>}
         {activeButtons.length > 0 && (
@@ -448,9 +538,7 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
             style={{
               justifyContent: buttonGroupJustify,
               alignItems:
-                resolvedButtonLayout === 'stacked'
-                  ? buttonGroupJustify
-                  : 'center',
+                resolvedButtonLayout === 'stacked' ? buttonGroupJustify : 'center',
             }}
           >
             {activeButtons.map(renderButton)}
@@ -463,13 +551,235 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
     );
   };
 
-  // --- MODE 1: IMAGE ONLY (Zero text, zero buttons, zero extra wrappers) ---
-  if (isImageOnly || (!hasVisibleContent && showImage)) {
+  // --- TEXT TICKER STRIP (Continuous scrolling text banner) ---
+  if (cfg.motion?.mode === 'text-ticker') {
+    const tickerContent =
+      cfg.motion.tickerText?.trim() ||
+      [cfg.texts.kicker.text, cfg.texts.headline.text, cfg.texts.description.text]
+        .filter((t) => t && t.trim())
+        .join('   ·   ') ||
+      'CHOUDHARY & SONS · ELITE UNIFORM MANUFACTURING · FACTORY DIRECT';
+    const speedSec = Math.max(8, Math.min(60, Number(cfg.motion.tickerSpeedSec) || 22));
+    const darkBg = banner.theme !== 'light';
+
     return (
       <div
-        className="relative w-full overflow-hidden"
         style={{
-          height: `${resolvedHeight}px`,
+          ...outerWrapperStyle,
+          backgroundColor: cfg.layout.backgroundColor || (darkBg ? '#090909' : '#F4F4F4'),
+          color: cfg.texts.headline.color || (darkBg ? '#FFFFFF' : '#0A0A0A'),
+        }}
+        onClick={entireBannerClickable ? handleBannerDest : undefined}
+        className={`cs-marquee-wrap relative w-full overflow-hidden border-y border-black/10 py-3.5 ${
+          entireBannerClickable ? 'cursor-pointer' : ''
+        }`}
+      >
+        <div
+          className="cs-marquee-track"
+          style={{ '--cs-marquee-sec': `${speedSec}s` } as React.CSSProperties}
+        >
+          {[0, 1, 2, 3].map((idx) => (
+            <span
+              key={idx}
+              className="inline-flex items-center gap-8 px-6 text-xs sm:text-sm uppercase tracking-[0.2em]"
+              style={{
+                fontFamily: resolveFontCss(cfg.texts.headline.fontFamily),
+                fontWeight: cfg.texts.headline.isBold ? 700 : 500,
+              }}
+            >
+              <span>{tickerContent}</span>
+              <span aria-hidden="true" className="opacity-40">
+                ◆
+              </span>
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // --- MULTI-PANEL EDITORIAL GRID (3-Panel / 4-Panel / Custom Grid) ---
+  if (
+    cfg.layout.mode === 'three-panel' ||
+    cfg.layout.mode === 'four-panel' ||
+    cfg.layout.mode === 'custom-grid'
+  ) {
+    const expectedCount =
+      cfg.layout.mode === 'four-panel'
+        ? 4
+        : cfg.layout.mode === 'custom-grid'
+          ? Math.max(2, Math.min(4, cfg.panels?.length || 3))
+          : 3;
+    const rawPanels: BannerPanelConfig[] =
+      cfg.panels && cfg.panels.length > 0
+        ? cfg.panels.slice(0, expectedCount)
+        : Array.from({ length: expectedCount }).map((_, idx) =>
+            createDefaultBannerPanel(idx, banner.theme)
+          );
+
+    const gridColsClass =
+      viewport === 'mobile'
+        ? 'grid-cols-1'
+        : expectedCount === 4
+          ? viewport === 'tablet'
+            ? 'grid-cols-2'
+            : 'grid-cols-4'
+          : expectedCount === 2
+            ? 'grid-cols-2'
+            : viewport === 'tablet'
+              ? 'grid-cols-3'
+              : 'grid-cols-3';
+
+    const panelHeight =
+      viewport === 'mobile'
+        ? Math.max(260, Math.round(resolvedHeight * 0.65))
+        : resolvedHeight;
+
+    const gapPx = Math.max(0, Math.min(40, cfg.layout.imageGapPx ?? 12));
+
+    return (
+      <div
+        style={{
+          ...outerWrapperStyle,
+          backgroundColor:
+            cfg.layout.backgroundColor || (banner.theme === 'dark' ? '#090909' : '#FFFFFF'),
+        }}
+        className="w-full"
+      >
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+          {hasVisibleContent && (
+            <div className="mb-6 sm:mb-8">{renderContentBlock()}</div>
+          )}
+
+          <div className={`grid ${gridColsClass}`} style={{ gap: `${gapPx}px` }}>
+            {rawPanels.map((panel, idx) => {
+              const panelClickable =
+                (cfg.clickAction === 'panels' || cfg.clickAction === 'entire-banner') &&
+                panel.destination &&
+                panel.destination.type !== 'none';
+              const overlayOp =
+                typeof panel.overlayOpacity === 'number' ? panel.overlayOpacity : 38;
+              const txtColor = panel.textColor || '#FFFFFF';
+
+              return (
+                <div
+                  key={panel.id || idx}
+                  role={panelClickable ? 'button' : undefined}
+                  tabIndex={panelClickable ? 0 : undefined}
+                  onClick={() => {
+                    if (!panelClickable || isPreview) return;
+                    executeBannerDestination(panel.destination, {
+                      onNavigate,
+                      onSelectCategory,
+                      onSelectProductById,
+                      products,
+                    });
+                  }}
+                  onKeyDown={(e) => {
+                    if (panelClickable && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault();
+                      if (!isPreview) {
+                        executeBannerDestination(panel.destination, {
+                          onNavigate,
+                          onSelectCategory,
+                          onSelectProductById,
+                          products,
+                        });
+                      }
+                    }
+                  }}
+                  className={`group relative overflow-hidden bg-neutral-900 border border-black/10 ${
+                    panelClickable ? 'cursor-pointer' : ''
+                  }`}
+                  style={{ height: `${panelHeight}px` }}
+                >
+                  {panel.imageUrl ? (
+                    <img
+                      src={panel.imageUrl}
+                      alt={panel.altText || panel.title || `Panel ${idx + 1}`}
+                      referrerPolicy="no-referrer"
+                      className={`w-full h-full object-cover block ${
+                        cfg.motion?.hoverZoom !== false ? 'cs-panel-zoom-img' : ''
+                      }`}
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-gradient-to-br from-neutral-800 via-neutral-900 to-black flex items-center justify-center">
+                      <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-white/35">
+                        {isPreview ? `Panel ${idx + 1} · Pick Photo` : 'CHOUDHARY & SONS'}
+                      </span>
+                    </div>
+                  )}
+
+                  {overlayOp > 0 && (
+                    <div
+                      className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-transparent"
+                      style={{ opacity: Math.max(0.25, overlayOp / 75) }}
+                      aria-hidden="true"
+                    />
+                  )}
+
+                  {(panel.kicker || panel.title || panel.subtitle || panel.ctaLabel) && (
+                    <div
+                      className="absolute inset-x-0 bottom-0 p-5 sm:p-6 z-10 flex flex-col gap-1.5"
+                      style={{
+                        color: txtColor,
+                        fontFamily: resolveFontCss(panel.fontFamily || 'outfit'),
+                      }}
+                    >
+                      {panel.kicker && (
+                        <span className="text-[10px] font-mono uppercase tracking-[0.2em] opacity-80">
+                          {panel.kicker}
+                        </span>
+                      )}
+                      {panel.title && (
+                        <h3
+                          className="text-lg sm:text-xl leading-tight"
+                          style={{ fontWeight: panel.isBold !== false ? 700 : 500 }}
+                        >
+                          {panel.title}
+                        </h3>
+                      )}
+                      {panel.subtitle && (
+                        <p className="text-xs opacity-85 line-clamp-2">{panel.subtitle}</p>
+                      )}
+                      {panel.ctaLabel && (
+                        <span className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] underline underline-offset-4">
+                          {panel.ctaLabel}
+                          <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-1" />
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // --- MODE: IMAGE ONLY ---
+  if (isImageOnly || (!hasVisibleContent && showImage)) {
+    const aspectCss = resolveAspectRatioCss(cfg.layout.aspectRatio);
+    return (
+      <div
+        role={entireBannerClickable ? 'button' : undefined}
+        tabIndex={entireBannerClickable ? 0 : undefined}
+        onClick={entireBannerClickable ? handleBannerDest : undefined}
+        onKeyDown={(e) => {
+          if (entireBannerClickable && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            handleBannerDest();
+          }
+        }}
+        className={`relative w-full overflow-hidden group ${
+          entireBannerClickable ? 'cursor-pointer' : ''
+        }`}
+        style={{
+          ...outerWrapperStyle,
+          height: aspectCss ? undefined : `${resolvedHeight}px`,
+          aspectRatio: aspectCss,
           backgroundColor: cfg.layout.backgroundColor || '#090909',
         }}
       >
@@ -479,7 +789,9 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
             alt={cfg.image.altText || banner.headline || 'Choudhary & Sons Homepage Banner'}
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className="w-full h-full block"
+            className={`w-full h-full block ${
+              cfg.motion?.hoverZoom ? 'cs-panel-zoom-img' : ''
+            }`}
             style={{
               objectFit: resolvedImageFit,
               objectPosition: resolvedImagePos,
@@ -487,20 +799,57 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center text-xs font-mono uppercase tracking-[0.16em] text-neutral-400 px-6 text-center">
-            {isPreview ? 'Upload a banner image to preview Image-Only mode' : ''}
+            {isPreview ? 'Select or upload a banner image to preview Image-Only mode' : ''}
           </div>
         )}
       </div>
     );
   }
 
-  // --- MODE 2: IMAGE WITH TEXT (Image framed cleanly, text sits cleanly below on mobile/all or beside) ---
-  if (cfg.layout.mode === 'image-with-text') {
-    const imgHeight = Math.max(200, Math.round(resolvedHeight * (viewport === 'mobile' ? 0.56 : 0.65)));
+  // --- MODE: TEXT-ONLY EDITORIAL STRIP ---
+  if (cfg.layout.mode === 'text-only') {
     return (
       <div
-        className="relative w-full overflow-hidden"
+        role={entireBannerClickable ? 'button' : undefined}
+        tabIndex={entireBannerClickable ? 0 : undefined}
+        onClick={entireBannerClickable ? handleBannerDest : undefined}
+        className={`relative w-full overflow-hidden flex ${
+          entireBannerClickable ? 'cursor-pointer' : ''
+        }`}
         style={{
+          ...outerWrapperStyle,
+          minHeight: `${resolvedHeight}px`,
+          backgroundColor:
+            cfg.layout.backgroundColor || (banner.theme === 'dark' ? '#090909' : '#F6F6F6'),
+        }}
+      >
+        <div
+          className="w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-10 flex"
+          style={{
+            alignItems: getFlexVertical(resolvedVertPos),
+            justifyContent: getJustifyAlign(resolvedHorizPos),
+          }}
+        >
+          {renderContentBlock()}
+        </div>
+      </div>
+    );
+  }
+
+  // --- MODE: IMAGE WITH TEXT BELOW ---
+  if (cfg.layout.mode === 'image-with-text') {
+    const imgHeight = Math.max(
+      200,
+      Math.round(resolvedHeight * (viewport === 'mobile' ? 0.56 : 0.65))
+    );
+    return (
+      <div
+        onClick={entireBannerClickable ? handleBannerDest : undefined}
+        className={`relative w-full overflow-hidden group ${
+          entireBannerClickable ? 'cursor-pointer' : ''
+        }`}
+        style={{
+          ...outerWrapperStyle,
           backgroundColor:
             cfg.layout.backgroundColor || (banner.theme === 'dark' ? '#090909' : '#F6F6F6'),
         }}
@@ -512,7 +861,9 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
               alt={cfg.image.altText || banner.headline || 'Choudhary & Sons Homepage Banner'}
               referrerPolicy="no-referrer"
               onError={() => setImgFailed(true)}
-              className="w-full h-full block"
+              className={`w-full h-full block ${
+                cfg.motion?.hoverZoom ? 'cs-panel-zoom-img' : ''
+              }`}
               style={{
                 objectFit: resolvedImageFit,
                 objectPosition: resolvedImagePos,
@@ -532,13 +883,17 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
     );
   }
 
-  // --- MODE 3: SPLIT LAYOUT (Text panel + Media panel side-by-side on desktop/tablet, stacked cleanly on mobile) ---
-  if (cfg.layout.mode === 'split') {
+  // --- MODE: SPLIT LAYOUT OR SHOWCASE ---
+  if (cfg.layout.mode === 'split' || cfg.layout.mode === 'showcase') {
     const isStacked = viewport === 'mobile';
     return (
       <div
-        className="relative w-full overflow-hidden"
+        onClick={entireBannerClickable ? handleBannerDest : undefined}
+        className={`relative w-full overflow-hidden group ${
+          entireBannerClickable ? 'cursor-pointer' : ''
+        }`}
         style={{
+          ...outerWrapperStyle,
           backgroundColor:
             cfg.layout.backgroundColor || (banner.theme === 'dark' ? '#090909' : '#F6F6F6'),
           minHeight: isStacked ? undefined : `${resolvedHeight}px`,
@@ -551,7 +906,10 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
           style={{ minHeight: isStacked ? undefined : `${resolvedHeight}px` }}
         >
           {showImage && isStacked && (
-            <div className="w-full overflow-hidden" style={{ height: `${Math.max(220, Math.round(resolvedHeight * 0.52))}px` }}>
+            <div
+              className="w-full overflow-hidden"
+              style={{ height: `${Math.max(220, Math.round(resolvedHeight * 0.52))}px` }}
+            >
               <img
                 src={activeImageUrl}
                 alt={cfg.image.altText || banner.headline || 'Choudhary & Sons Homepage Banner'}
@@ -568,7 +926,9 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
 
           {hasVisibleContent && (
             <div
-              className={`${isStacked ? '' : showImage ? 'col-span-6' : 'col-span-12'} px-5 sm:px-8 lg:px-12 py-8 sm:py-12 flex`}
+              className={`${
+                isStacked ? '' : showImage || cfg.layout.mode === 'showcase' ? 'col-span-6' : 'col-span-12'
+              } px-5 sm:px-8 lg:px-12 py-8 sm:py-12 flex`}
               style={{
                 alignItems: getFlexVertical(resolvedVertPos),
                 justifyContent: getJustifyAlign(resolvedHorizPos),
@@ -579,13 +939,19 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
           )}
 
           {showImage && !isStacked && (
-            <div className={`${hasVisibleContent ? 'col-span-6' : 'col-span-12'} relative overflow-hidden`}>
+            <div
+              className={`${
+                hasVisibleContent ? 'col-span-6' : 'col-span-12'
+              } relative overflow-hidden`}
+            >
               <img
                 src={activeImageUrl}
                 alt={cfg.image.altText || banner.headline || 'Choudhary & Sons Homepage Banner'}
                 referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
-                className="w-full h-full block absolute inset-0"
+                className={`w-full h-full block absolute inset-0 ${
+                  cfg.motion?.hoverZoom ? 'cs-panel-zoom-img' : ''
+                }`}
                 style={{
                   objectFit: resolvedImageFit,
                   objectPosition: resolvedImagePos,
@@ -593,24 +959,51 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
               />
             </div>
           )}
+
+          {!showImage && cfg.layout.mode === 'showcase' && !isStacked && (
+            <div className="col-span-6 p-6 sm:p-10 flex items-center justify-center">
+              <div className="w-full max-w-[340px] aspect-[4/5] border border-black/15 bg-white overflow-hidden shadow-sm">
+                <GarmentVisual
+                  silhouette={fallbackProduct?.silhouette || 'formal-blazer'}
+                  colorHex={fallbackProduct?.colors?.[0]?.hex || '#161616'}
+                  imageUrl={fallbackProduct?.images?.[0]}
+                  alt={fallbackProduct?.name || 'Choudhary & Sons Uniform'}
+                />
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
-  // --- MODE 4 & 5: TEXT OVERLAY ON IMAGE / CUSTOM LAYOUT ---
+  // --- MODES: TEXT OVERLAY / FULL HERO / HORIZONTAL PROMO / EDITORIAL LARGE / CUSTOM / CUSTOM-ASPECT ---
   const showLegacyShowcaseCard = isLegacyBanner && !showImage && viewport === 'desktop';
+  const aspectCss = resolveAspectRatioCss(cfg.layout.aspectRatio);
+  const padPx = cfg.layout.contentPaddingPx;
 
   return (
     <div
-      className="relative w-full overflow-hidden flex"
+      role={entireBannerClickable ? 'button' : undefined}
+      tabIndex={entireBannerClickable ? 0 : undefined}
+      onClick={entireBannerClickable ? handleBannerDest : undefined}
+      onKeyDown={(e) => {
+        if (entireBannerClickable && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          handleBannerDest();
+        }
+      }}
+      className={`relative w-full overflow-hidden flex group ${
+        entireBannerClickable ? 'cursor-pointer' : ''
+      }`}
       style={{
-        minHeight: `${resolvedHeight}px`,
+        ...outerWrapperStyle,
+        minHeight: aspectCss ? undefined : `${resolvedHeight}px`,
+        aspectRatio: aspectCss,
         backgroundColor:
           cfg.layout.backgroundColor || (banner.theme === 'dark' ? '#090909' : '#F6F6F6'),
       }}
     >
-      {/* Background Image Layer */}
       {showImage ? (
         <div className="absolute inset-0">
           <img
@@ -618,7 +1011,9 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
             alt={cfg.image.altText || banner.headline || 'Choudhary & Sons Homepage Banner'}
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className="cs-hero-media w-full h-full block"
+            className={`cs-hero-media w-full h-full block ${
+              cfg.motion?.hoverZoom ? 'cs-panel-zoom-img' : ''
+            }`}
             style={{
               objectFit: resolvedImageFit,
               objectPosition: resolvedImagePos,
@@ -646,15 +1041,22 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
         />
       )}
 
-      {/* Content Container */}
       {hasVisibleContent && (
         <div
           className={`relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 ${
-            viewport === 'mobile' ? 'py-8' : 'py-14 lg:py-20'
+            viewport === 'mobile'
+              ? 'py-7'
+              : cfg.layout.mode === 'horizontal-promo'
+                ? 'py-8'
+                : 'py-14 lg:py-20'
           } flex`}
           style={{
+            paddingLeft: padPx ? `${padPx}px` : undefined,
+            paddingRight: padPx ? `${padPx}px` : undefined,
             alignItems: getFlexVertical(resolvedVertPos),
-            justifyContent: showLegacyShowcaseCard ? 'space-between' : getJustifyAlign(resolvedHorizPos),
+            justifyContent: showLegacyShowcaseCard
+              ? 'space-between'
+              : getJustifyAlign(resolvedHorizPos),
           }}
         >
           {showLegacyShowcaseCard ? (
@@ -688,18 +1090,25 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
   );
 };
 
-interface HeroBannerCarouselProps {
+interface HeroBannerCarouselProps extends BannerNavigationCallbacks {
   banners: HeroBanner[];
   carouselSettings?: BannerCarouselSettings;
   onNavigate: (route: PageRoute) => void;
   fallbackProduct?: Product;
+  motionMode?: BannerMotionMode;
+  showCounter?: boolean;
 }
 
 export const HeroBannerCarousel: React.FC<HeroBannerCarouselProps> = ({
   banners,
   carouselSettings,
   onNavigate,
+  onSelectCategory,
+  onSelectProductById,
+  products,
   fallbackProduct,
+  motionMode,
+  showCounter = false,
 }) => {
   const settings = useMemo(
     () => normalizeCarouselSettings(carouselSettings),
@@ -711,21 +1120,29 @@ export const HeroBannerCarousel: React.FC<HeroBannerCarouselProps> = ({
   const [interactionPaused, setInteractionPaused] = useState(false);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
+  const firstMotion = banners[0]?.bannerConfig?.motion;
+  const effectiveMotionMode: BannerMotionMode = motionMode || firstMotion?.mode || 'auto-carousel';
+
+  const effectiveAutoSlide =
+    effectiveMotionMode === 'static' || effectiveMotionMode === 'manual-carousel'
+      ? false
+      : effectiveMotionMode === 'auto-carousel' || effectiveMotionMode === 'dots-carousel'
+        ? settings.autoSlide
+        : settings.autoSlide;
+
   useEffect(() => {
     if (currentIndex >= banners.length) {
       setCurrentIndex(0);
     }
   }, [banners.length, currentIndex]);
 
-  // Reset interaction pause when carousel settings or slide list changes
   useEffect(() => {
     setInteractionPaused(false);
-  }, [settings.autoSlide, settings.pauseOnInteract, banners.length]);
+  }, [effectiveAutoSlide, settings.pauseOnInteract, banners.length]);
 
-  // Auto-slide timer (respects hover pause, interaction pause, reduced motion)
   useEffect(() => {
     if (
-      !settings.autoSlide ||
+      !effectiveAutoSlide ||
       banners.length <= 1 ||
       (settings.pauseOnHover && hoverPaused) ||
       (settings.pauseOnInteract && interactionPaused) ||
@@ -734,16 +1151,18 @@ export const HeroBannerCarousel: React.FC<HeroBannerCarouselProps> = ({
       return;
     }
 
+    const intervalMs = firstMotion?.slideIntervalMs || settings.slideDurationMs;
     const timer = window.setInterval(() => {
       setCurrentIndex((prev) => (prev + 1) % banners.length);
-    }, settings.slideDurationMs);
+    }, intervalMs);
 
     return () => window.clearInterval(timer);
   }, [
-    settings.autoSlide,
+    effectiveAutoSlide,
     settings.slideDurationMs,
     settings.pauseOnHover,
     settings.pauseOnInteract,
+    firstMotion?.slideIntervalMs,
     banners.length,
     hoverPaused,
     interactionPaused,
@@ -771,7 +1190,6 @@ export const HeroBannerCarousel: React.FC<HeroBannerCarouselProps> = ({
     const dy = touch.clientY - touchStartRef.current.y;
     touchStartRef.current = null;
 
-    // Only treat as horizontal swipe if clearly horizontal and >= 45px
     if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.3) {
       if (dx < 0) goTo(currentIndex + 1, true);
       else goTo(currentIndex - 1, true);
@@ -780,13 +1198,41 @@ export const HeroBannerCarousel: React.FC<HeroBannerCarouselProps> = ({
 
   if (banners.length === 0) return null;
 
+  // Continuous horizontal marquee strip when multiple banners are set to strip motion
+  if (effectiveMotionMode === 'continuous-strip' && banners.length > 1) {
+    return (
+      <section className="cs-marquee-wrap relative w-full overflow-hidden border-b border-black/10 bg-black">
+        <div
+          className="cs-marquee-track"
+          style={{ '--cs-marquee-sec': '38s' } as React.CSSProperties}
+        >
+          {[...banners, ...banners].map((ban, idx) => (
+            <div key={`${ban.id}-${idx}`} className="w-[85vw] sm:w-[54vw] lg:w-[42vw] shrink-0 border-r border-white/15">
+              <BannerSlideView
+                banner={ban}
+                onNavigate={onNavigate}
+                onSelectCategory={onSelectCategory}
+                onSelectProductById={onSelectProductById}
+                products={products}
+                fallbackProduct={fallbackProduct}
+              />
+            </div>
+          ))}
+        </div>
+      </section>
+    );
+  }
+
   const currentBanner = banners[currentIndex] || banners[0];
   const darkChrome = currentBanner.theme !== 'light';
+  const showArrowsResolved =
+    effectiveMotionMode === 'dots-carousel' ? false : settings.showArrows;
+  const displayCounter = showCounter || firstMotion?.showCounter;
 
   return (
     <section
       aria-roledescription="carousel"
-      aria-label="Homepage Featured Banners"
+      aria-label="Storefront Featured Banners"
       className="relative w-full overflow-hidden border-b border-black/10"
       onMouseEnter={() => {
         if (settings.pauseOnHover) setHoverPaused(true);
@@ -803,7 +1249,6 @@ export const HeroBannerCarousel: React.FC<HeroBannerCarouselProps> = ({
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      {/* SLIDE OR FADE TRACK */}
       {settings.transitionStyle === 'fade' ? (
         <div className="relative w-full">
           {banners.map((ban, idx) => {
@@ -821,6 +1266,9 @@ export const HeroBannerCarousel: React.FC<HeroBannerCarouselProps> = ({
                 <BannerSlideView
                   banner={ban}
                   onNavigate={onNavigate}
+                  onSelectCategory={onSelectCategory}
+                  onSelectProductById={onSelectProductById}
+                  products={products}
                   fallbackProduct={fallbackProduct}
                 />
               </div>
@@ -840,6 +1288,9 @@ export const HeroBannerCarousel: React.FC<HeroBannerCarouselProps> = ({
                 <BannerSlideView
                   banner={ban}
                   onNavigate={onNavigate}
+                  onSelectCategory={onSelectCategory}
+                  onSelectProductById={onSelectProductById}
+                  products={products}
                   fallbackProduct={fallbackProduct}
                 />
               </div>
@@ -848,8 +1299,21 @@ export const HeroBannerCarousel: React.FC<HeroBannerCarouselProps> = ({
         </div>
       )}
 
-      {/* OPTIONAL NAVIGATION ARROWS */}
-      {banners.length > 1 && settings.showArrows && (
+      {/* OPTIONAL SLIDE COUNTER BADGE */}
+      {banners.length > 1 && displayCounter && (
+        <div
+          className={`hidden sm:flex absolute top-4 right-5 z-20 px-2.5 py-1 text-[10px] font-mono tracking-[0.18em] border backdrop-blur-sm ${
+            darkChrome
+              ? 'bg-black/45 border-white/25 text-white'
+              : 'bg-white/75 border-black/20 text-black'
+          }`}
+        >
+          {String(currentIndex + 1).padStart(2, '0')} / {String(banners.length).padStart(2, '0')}
+        </div>
+      )}
+
+      {/* NAVIGATION ARROWS */}
+      {banners.length > 1 && showArrowsResolved && (
         <>
           <button
             type="button"
@@ -878,7 +1342,7 @@ export const HeroBannerCarousel: React.FC<HeroBannerCarouselProps> = ({
         </>
       )}
 
-      {/* OPTIONAL PAGINATION DOTS */}
+      {/* PAGINATION DOTS */}
       {banners.length > 1 && settings.showDots && (
         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-1.5 bg-black/35 backdrop-blur-sm">
           {banners.map((ban, idx) => {

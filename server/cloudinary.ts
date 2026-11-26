@@ -766,3 +766,141 @@ export async function destroyCustomerLogoAsset(
   }
   return destroyCloudinaryAsset(cleanId);
 }
+
+export interface CloudinaryListedAsset {
+  publicId: string;
+  url: string;
+  width: number;
+  height: number;
+  format: string;
+  bytes: number;
+  folder: string;
+  createdAt: string;
+}
+
+/**
+ * Lists uploaded Cloudinary images within choudhary-sons/* using the official Admin SDK.
+ * Never exposes credentials and strictly bounds results to validated project prefixes.
+ */
+export async function listCloudinaryAssets(
+  folderKey = 'all',
+  maxResults = 48
+): Promise<
+  | { ok: true; resources: CloudinaryListedAsset[]; cloudName: string }
+  | { ok: false; httpStatus: number; code: string; error: string; missingEnvVars?: string[] }
+> {
+  const cfg = getCloudinaryConfig();
+  if (cfg.missingVars.length > 0) {
+    return {
+      ok: false,
+      httpStatus: 503,
+      code: 'CLOUDINARY_CONFIG_MISSING',
+      error: `Cloudinary credentials are not configured in the backend environment (${cfg.missingVars.join(', ')}).`,
+      missingEnvVars: cfg.missingVars,
+    };
+  }
+
+  const sdkInit = ensureCloudinarySdkInitialized(cfg);
+  if (!sdkInit.ok) {
+    return {
+      ok: false,
+      httpStatus: 503,
+      code: sdkInit.code,
+      error: sdkInit.error,
+    };
+  }
+
+  const boundedMax = Math.max(1, Math.min(100, Number(maxResults) || 48));
+  const cleanKey = (folderKey || 'all').trim();
+  const targetFolder = cleanKey !== 'all' ? ALLOWED_FOLDERS[cleanKey] : undefined;
+
+  if (cleanKey !== 'all' && !targetFolder) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      code: 'INVALID_UPLOAD_FOLDER',
+      error: 'Invalid Cloudinary folder filter.',
+    };
+  }
+
+  try {
+    // Query Admin API resources with prefix or asset_folder filter safely
+    const apiCall = targetFolder
+      ? sdkInit.sdk.api.resources_by_asset_folder(targetFolder, {
+          max_results: boundedMax,
+        })
+      : sdkInit.sdk.api.resources({
+          type: 'upload',
+          resource_type: 'image',
+          max_results: boundedMax,
+        });
+
+    const response = (await Promise.race([
+      apiCall,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Cloudinary resource list timed out (12s).')), 12_000)
+      ),
+    ])) as {
+      resources?: Array<{
+        public_id?: string;
+        secure_url?: string;
+        url?: string;
+        width?: number;
+        height?: number;
+        format?: string;
+        bytes?: number;
+        asset_folder?: string;
+        folder?: string;
+        created_at?: string;
+      }>;
+    };
+
+    const rawList = Array.isArray(response?.resources) ? response.resources : [];
+    const filtered = rawList
+      .filter((item) => {
+        if (!item?.public_id || !(item.secure_url || item.url)) return false;
+        const folderPath = String(item.asset_folder || item.folder || '').trim();
+        if (targetFolder) {
+          return folderPath === targetFolder || item.public_id.startsWith(`${targetFolder}/`);
+        }
+        return (
+          folderPath.startsWith('choudhary-sons') ||
+          item.public_id.startsWith(REQUIRED_FOLDER_PREFIX) ||
+          !folderPath
+        );
+      })
+      .map((item) => {
+        const rawUrl = item.secure_url || item.url || '';
+        const httpsUrl = rawUrl.startsWith('http://') ? `https://${rawUrl.slice(7)}` : rawUrl;
+        return {
+          publicId: String(item.public_id),
+          url: httpsUrl,
+          width: Number(item.width) || 0,
+          height: Number(item.height) || 0,
+          format: String(item.format || ''),
+          bytes: Number(item.bytes) || 0,
+          folder: String(item.asset_folder || item.folder || 'choudhary-sons'),
+          createdAt: String(item.created_at || ''),
+        };
+      });
+
+    return {
+      ok: true,
+      resources: filtered,
+      cloudName: cfg.cloudName,
+    };
+  } catch (err) {
+    const msg =
+      err instanceof Error
+        ? err.message
+        : typeof err === 'object' && err !== null && 'error' in err
+          ? String((err as { error?: { message?: string } }).error?.message || 'Cloudinary Admin API error')
+          : 'Failed to list existing Cloudinary resources.';
+    return {
+      ok: false,
+      httpStatus: 502,
+      code: 'CLOUDINARY_LIST_FAILED',
+      error: msg,
+    };
+  }
+}

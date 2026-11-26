@@ -59,9 +59,12 @@ import { ProductMediaIntelligencePanel } from '../components/admin/ProductMediaI
 import { QuotationsPanel } from '../components/admin/QuotationsPanel';
 import { SearchableLibrarySelect, SearchableOption } from '../components/admin/SearchableLibrarySelect';
 import { SilhouetteLibraryModal } from '../components/admin/SilhouetteLibraryModal';
+import { StorefrontDesignStudioPanel } from '../components/admin/StorefrontDesignStudioPanel';
 import { ThemeAnimationStudioPanel } from '../components/admin/ThemeAnimationStudioPanel';
+import { normalizeHomepageLayoutConfig } from '../config/storefrontStudio';
 import { formatINR } from '../data/mockData';
 import {
+  createDefaultBannerConfig,
   getBannerDisplayTitle,
   getLayoutModeLabel,
   normalizeCarouselSettings,
@@ -100,6 +103,7 @@ import {
   saveBannerCarouselSettingsToFirestore,
   saveBannerToFirestore,
   saveCategoryToFirestore,
+  saveHomepageLayoutConfigToFirestore,
   saveProductToFirestore,
   saveSiteContentDoc,
   seedInitialCatalogToFirestore,
@@ -113,6 +117,7 @@ import {
   AdminTab,
   AdminUserRecord,
   BannerCarouselSettings,
+  BannerTemplateItem,
   BrandSettings,
   Category,
   CustomerProfile,
@@ -123,6 +128,7 @@ import {
   HeroBanner,
   Order,
   OrderStatus,
+  PageDesignKey,
   PageRoute,
   PaymentStatus,
   Product,
@@ -187,6 +193,7 @@ const SIDEBAR_ITEMS: SidebarItemDef[] = [
   { id: 'quotations', label: 'Quotations', group: 'Sales & B2B', keywords: 'pdf estimate proforma invoice', icon: FileCheck },
   { id: 'customers', label: 'Customers', group: 'Growth', keywords: 'accounts profiles crm', icon: Users },
   { id: 'campaigns', label: 'Email Marketing', group: 'Growth', keywords: 'newsletter brevo broadcast', icon: Send },
+  { id: 'design-studio', label: 'Storefront Design Studio', group: 'Storefront Studio', keywords: 'design studio banners templates all pages sections draft publish', icon: Sparkles },
   { id: 'theme-studio', label: 'Theme & Animation Studio', group: 'Storefront Studio', keywords: 'colors typography fonts spacing header cards motion', icon: Wand2 },
   { id: 'homepage-layout', label: 'Homepage Layout', group: 'Storefront Studio', keywords: 'sections order visibility page builder', icon: LayoutTemplate },
   { id: 'custom-uniforms', label: 'Custom Uniform Studio', group: 'Storefront Studio', keywords: 'customise builder industries fabrics colors branding guide', icon: Sparkles },
@@ -1120,6 +1127,67 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     } finally {
       setBusyAction(null);
     }
+  };
+
+  const handleOpenNewBannerForPage = (defaultPage?: PageDesignKey) => {
+    if (!defaultPage || defaultPage === 'home') {
+      setBannerModal({ isNew: true, banner: null });
+      return;
+    }
+    const baseCfg = createDefaultBannerConfig('dark', 'full-hero');
+    const starter: HeroBanner = {
+      id: '',
+      kicker: baseCfg.texts.kicker.text,
+      headline: baseCfg.texts.headline.text,
+      subheadline: baseCfg.texts.description.text,
+      primaryCtaLabel: baseCfg.buttons[0]?.label || 'Explore Collection',
+      primaryCtaRoute: 'products',
+      secondaryCtaLabel: '',
+      secondaryCtaRoute: 'bulk-orders',
+      theme: 'dark',
+      active: true,
+      sortOrder: banners.length + 1,
+      bannerConfig: {
+        ...baseCfg,
+        pageTargets: [defaultPage],
+      },
+    };
+    setBannerModal({ isNew: true, banner: starter });
+  };
+
+  const handleOpenBannerWithTemplate = (template: BannerTemplateItem) => {
+    const cfg = JSON.parse(JSON.stringify(template.bannerConfig));
+    const starter: HeroBanner = {
+      id: '',
+      kicker: cfg.texts?.kicker?.text || '',
+      headline: cfg.texts?.headline?.text || template.name,
+      subheadline: cfg.texts?.description?.text || '',
+      primaryCtaLabel: cfg.buttons?.[0]?.label || 'Explore Collection',
+      primaryCtaRoute: 'products',
+      secondaryCtaLabel: cfg.buttons?.[1]?.label || '',
+      secondaryCtaRoute: 'bulk-orders',
+      theme: template.theme,
+      imageUrl: template.defaultImageUrl || undefined,
+      active: false,
+      sortOrder: banners.length + 1,
+      bannerConfig: cfg,
+    };
+    setBannerModal({ isNew: true, banner: starter });
+  };
+
+  const handleSaveBannerTemplate = async (tpl: BannerTemplateItem) => {
+    const current = normalizeHomepageLayoutConfig(brandSettings.homepageLayout);
+    const nextTemplates = [
+      ...(current.bannerTemplates || []).filter((t) => t.id !== tpl.id),
+      tpl,
+    ].slice(0, 30);
+    await saveHomepageLayoutConfigToFirestore({
+      ...current,
+      bannerTemplates: nextTemplates,
+      draftState: current.draftState
+        ? { ...current.draftState, bannerTemplates: nextTemplates }
+        : current.draftState,
+    });
   };
 
   const handleDeleteBanner = async (ban: HeroBanner) => {
@@ -3366,6 +3434,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           )}
 
+          {/* 8A. UNIFIED STOREFRONT DESIGN STUDIO */}
+          {activeTab === 'design-studio' && (
+            <StorefrontDesignStudioPanel
+              brandSettings={brandSettings}
+              banners={banners}
+              categories={categories}
+              products={products}
+              onNavigateTab={requestTabChange}
+              onOpenNewBanner={handleOpenNewBannerForPage}
+              onOpenBannerWithTemplate={handleOpenBannerWithTemplate}
+              onEditBanner={(ban) => setBannerModal({ isNew: false, banner: ban })}
+              onDuplicateBanner={handleDuplicateBanner}
+              onToggleBannerActive={async (ban) => {
+                await saveBannerToFirestore({ ...ban, active: !ban.active }, false);
+                notify(ban.active ? 'Banner moved to Draft.' : 'Banner published live.');
+              }}
+              onDeleteBanner={handleDeleteBanner}
+              onPreviewStorefront={onExitAdmin}
+              onNotify={notify}
+              onDirtyChange={setStudioDirty}
+            />
+          )}
+
           {/* 8B. THEME & ANIMATION STUDIO */}
           {activeTab === 'theme-studio' && (
             <ThemeAnimationStudioPanel
@@ -3399,6 +3490,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               onNavigateTab={requestTabChange}
               onNotify={notify}
               onDirtyChange={setStudioDirty}
+              onOpenBannerBuilder={() => handleOpenNewBannerForPage('home')}
             />
           )}
 
@@ -4743,6 +4835,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onClose={() => setBannerModal(null)}
           onSave={handleSaveBanner}
           onNotify={notify}
+          products={products}
+          categories={categories}
+          banners={banners}
+          brandSettings={brandSettings}
+          savedTemplates={brandSettings.homepageLayout?.bannerTemplates || []}
+          onSaveTemplate={handleSaveBannerTemplate}
         />
       )}
 
