@@ -114,16 +114,32 @@ export const FeaturedProductsSection: React.FC<FeaturedProductsSectionProps> = (
 
   const hasCuratedItems = normalized.items.length > 0;
 
+  const filterCategories = useMemo(() => {
+    const allowed = normalized.selectedFilterCategorySlugs || [];
+    if (allowed.length === 0) return visibleCategories;
+    return visibleCategories.filter((c) => allowed.includes(c.slug));
+  }, [visibleCategories, normalized.selectedFilterCategorySlugs]);
+
   const curatedProducts = useMemo(() => {
     if (!hasCuratedItems) return [];
     const byId = new Map(publishedProducts.map((p) => [p.id, p]));
-    return normalized.items
+    let list = normalized.items
       .filter((entry) => entry.enabled)
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map((entry) => byId.get(entry.productId))
-      .filter((p): p is Product => Boolean(p))
-      .slice(0, normalized.maxDisplay);
-  }, [hasCuratedItems, normalized.items, normalized.maxDisplay, publishedProducts]);
+      .filter((p): p is Product => Boolean(p));
+
+    if (selectedCategorySlug !== 'all') {
+      list = list.filter((p) => p.categorySlug === selectedCategorySlug);
+    }
+    return list.slice(0, normalized.maxDisplay);
+  }, [
+    hasCuratedItems,
+    normalized.items,
+    normalized.maxDisplay,
+    publishedProducts,
+    selectedCategorySlug,
+  ]);
 
   const fallbackProducts = useMemo(() => {
     if (hasCuratedItems) return curatedProducts;
@@ -242,8 +258,8 @@ export const FeaturedProductsSection: React.FC<FeaturedProductsSectionProps> = (
               </div>
             )}
 
-            {/* Show interactive collection tabs when not locked to a manual curated list */}
-            {!hasCuratedItems && (
+            {/* Show interactive collection tabs when enabled & not locked to a manual curated list */}
+            {!hasCuratedItems && normalized.showCollectionTabs && (
               <div className="flex items-center gap-1 border border-[#E5E5E5] p-1 overflow-x-auto cs-scrollbar-hide max-w-full">
                 {(
                   [
@@ -272,26 +288,34 @@ export const FeaturedProductsSection: React.FC<FeaturedProductsSectionProps> = (
           </div>
         </div>
 
-        {/* Category Quick Filter Bar (only when auto-populating without curated selection) */}
-        {!hasCuratedItems && visibleCategories.length > 0 && (
-          <div className="flex items-center gap-5 pb-5 mb-7 border-b border-[#EFEFEF] overflow-x-auto cs-scrollbar-hide">
+        {/* Category Filter Tabs (supports both curated and auto-populated collections) */}
+        {normalized.showCategoryFilters && filterCategories.length > 0 && (
+          <div
+            role="tablist"
+            aria-label="Filter products by category"
+            className="flex items-center gap-4 sm:gap-6 pb-4 mb-7 border-b border-[#EFEFEF] overflow-x-auto cs-scrollbar-hide"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={selectedCategorySlug === 'all'}
               onClick={() => setSelectedCategorySlug('all')}
-              className={`text-xs whitespace-nowrap pb-1 transition-colors cursor-pointer ${
+              className={`text-xs whitespace-nowrap pb-1.5 transition-colors cursor-pointer ${
                 selectedCategorySlug === 'all'
                   ? 'text-black font-semibold border-b-2 border-black'
                   : 'text-neutral-500 hover:text-black'
               }`}
             >
-              All Categories
+              All Products
             </button>
-            {visibleCategories.map((cat) => (
+            {filterCategories.map((cat) => (
               <button
                 key={cat.id}
                 type="button"
+                role="tab"
+                aria-selected={selectedCategorySlug === cat.slug}
                 onClick={() => setSelectedCategorySlug(cat.slug)}
-                className={`text-xs whitespace-nowrap pb-1 transition-colors cursor-pointer ${
+                className={`text-xs whitespace-nowrap pb-1.5 transition-colors cursor-pointer ${
                   selectedCategorySlug === cat.slug
                     ? 'text-black font-semibold border-b-2 border-black'
                     : 'text-neutral-500 hover:text-black'
@@ -305,29 +329,33 @@ export const FeaturedProductsSection: React.FC<FeaturedProductsSectionProps> = (
 
         {/* Empty State */}
         {displayedProducts.length === 0 ? (
-          <div className="py-14 border border-[#EFEFEF] bg-[#FAFAFA] text-center px-6 space-y-3">
+          <div className="py-12 border border-[#EFEFEF] bg-[#FAFAFA] text-center px-6 space-y-3">
             <p className="font-display text-lg font-medium text-black">
-              {hasCuratedItems
-                ? 'No enabled published products in the featured list yet.'
-                : 'No published styles in this category yet.'}
+              {selectedCategorySlug !== 'all'
+                ? 'No matching styles in this category tab.'
+                : hasCuratedItems
+                  ? 'No enabled published products in the featured list yet.'
+                  : 'No published styles in this category yet.'}
             </p>
             <p className="text-xs text-neutral-500 max-w-md mx-auto">
-              Explore the complete catalog or request a custom institutional uniform quotation.
+              Switch tabs above or explore the complete catalog for all uniform categories.
             </p>
             <div className="pt-2 flex flex-wrap justify-center gap-3">
+              {selectedCategorySlug !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategorySlug('all')}
+                  className="px-5 py-2.5 border border-black text-black hover:bg-black hover:text-white text-xs font-semibold uppercase tracking-[0.14em] transition-colors cursor-pointer"
+                >
+                  Show All Tabs
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => onNavigate('products')}
                 className="px-5 py-2.5 bg-black text-white text-xs font-semibold uppercase tracking-[0.14em] cursor-pointer"
               >
                 Browse Catalog
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('bulk-orders')}
-                className="px-5 py-2.5 border border-black text-black text-xs font-semibold uppercase tracking-[0.14em] cursor-pointer"
-              >
-                Request Bulk Quote
               </button>
             </div>
           </div>

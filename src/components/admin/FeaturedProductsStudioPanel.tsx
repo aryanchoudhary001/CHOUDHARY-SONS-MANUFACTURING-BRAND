@@ -457,6 +457,87 @@ export const FeaturedProductsStudioPanel: React.FC<FeaturedProductsStudioPanelPr
                 className="w-full accent-black cursor-pointer"
               />
             </div>
+
+            <div className="pt-3 border-t border-[#EFEFEF] space-y-2.5">
+              <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-500">
+                Interactive Filter Tabs
+              </p>
+              <label className="flex items-center justify-between gap-2 text-xs cursor-pointer">
+                <span>Show Category Filter Tabs</span>
+                <input
+                  type="checkbox"
+                  checked={draft.showCategoryFilters}
+                  onChange={(e) =>
+                    setDraft((prev) => ({ ...prev, showCategoryFilters: e.target.checked }))
+                  }
+                  className="accent-black"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-2 text-xs cursor-pointer">
+                <span>Show Trending / Featured Tabs (Auto Mode)</span>
+                <input
+                  type="checkbox"
+                  checked={draft.showCollectionTabs}
+                  onChange={(e) =>
+                    setDraft((prev) => ({ ...prev, showCollectionTabs: e.target.checked }))
+                  }
+                  className="accent-black"
+                />
+              </label>
+
+              {draft.showCategoryFilters && categories.length > 0 && (
+                <div className="pt-1">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[10px] font-mono uppercase text-neutral-500">
+                      Tabs Shown (Empty = All Active)
+                    </span>
+                    {draft.selectedFilterCategorySlugs.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraft((prev) => ({ ...prev, selectedFilterCategorySlugs: [] }))
+                        }
+                        className="text-[10px] font-mono text-neutral-500 hover:text-black cursor-pointer"
+                      >
+                        Reset All
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 max-h-32 overflow-y-auto">
+                    {categories
+                      .filter((c) => c.visible && c.active !== false)
+                      .map((cat) => {
+                        const checked = draft.selectedFilterCategorySlugs.includes(cat.slug);
+                        return (
+                          <label
+                            key={cat.id}
+                            className={`px-2 py-1 border text-[11px] flex items-center gap-1.5 cursor-pointer ${
+                              checked
+                                ? 'border-black bg-[#FAFAFA] text-black font-medium'
+                                : 'border-[#E5E5E5] text-neutral-600'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setDraft((prev) => ({
+                                  ...prev,
+                                  selectedFilterCategorySlugs: checked
+                                    ? prev.selectedFilterCategorySlugs.filter((s) => s !== cat.slug)
+                                    : [...prev.selectedFilterCategorySlugs, cat.slug],
+                                }))
+                              }
+                              className="accent-black shrink-0"
+                            />
+                            <span className="truncate">{cat.name}</span>
+                          </label>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

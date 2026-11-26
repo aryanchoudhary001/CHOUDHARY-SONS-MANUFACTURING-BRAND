@@ -1,17 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
+  Check,
   ChevronRight,
+  Copy,
+  Edit3,
   FileText,
   Heart,
+  Layers,
   LogOut,
   Mail,
   MapPin,
   MessageSquare,
   Package,
   Plus,
+  RefreshCw,
   Trash2,
   User as UserIcon,
+  X,
 } from 'lucide-react';
 import { User } from 'firebase/auth';
 import {
@@ -23,8 +29,11 @@ import {
   Product,
   Quotation,
   SavedAddress,
+  SavedUniformDesign,
 } from '../types';
 import {
+  deleteUniformDesignFromFirestore,
+  saveUniformDesignToFirestore,
   updateCustomerMarketingPreference,
   updateCustomerProfileInFirestore,
 } from '../lib/firestoreService';
@@ -37,17 +46,21 @@ interface CustomerAccountPageProps {
   orders: Order[];
   enquiries: Enquiry[];
   quotations: Quotation[];
+  savedDesigns?: SavedUniformDesign[];
   products: Product[];
   brandSettings: BrandSettings;
   initialTab?: 'profile' | 'email-preferences';
   onNavigate: (route: PageRoute) => void;
   onSelectProduct: (product: Product) => void;
   onQuickAdd: (product: Product) => void;
+  onEditSavedDesign?: (design: SavedUniformDesign) => void;
+  onReorderSavedDesign?: (design: SavedUniformDesign) => void;
   onSignOut: () => Promise<void>;
 }
 
 type AccountSection =
   | 'profile'
+  | 'saved-designs'
   | 'enquiries'
   | 'quotations'
   | 'orders'
@@ -61,17 +74,25 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
   orders,
   enquiries,
   quotations,
+  savedDesigns = [],
   products,
   brandSettings,
   initialTab = 'profile',
   onNavigate,
   onSelectProduct,
   onQuickAdd,
+  onEditSavedDesign,
+  onReorderSavedDesign,
   onSignOut,
 }) => {
   const [activeSection, setActiveSection] = useState<AccountSection>(
     initialTab === 'email-preferences' ? 'preferences' : 'profile'
   );
+
+  // Saved Design inline rename & delete confirm state
+  const [renamingDesignId, setRenamingDesignId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [confirmDeleteDesignId, setConfirmDeleteDesignId] = useState<string | null>(null);
 
   // Profile editor state
   const [name, setName] = useState(profile?.name || user?.displayName || '');
@@ -256,6 +277,49 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
     }
   };
 
+  const handleRenameDesign = async (design: SavedUniformDesign) => {
+    const clean = renameDraft.trim();
+    if (!clean) return;
+    try {
+      await saveUniformDesignToFirestore({
+        designId: design.designId || design.id,
+        customerUid: user.uid,
+        title: clean,
+        snapshot: design,
+        isNew: false,
+      });
+      setRenamingDesignId(null);
+      setRenameDraft('');
+      showSuccess(`Renamed saved design to "${clean}".`);
+    } catch {
+      setErrorMsg('Unable to rename design right now.');
+    }
+  };
+
+  const handleDuplicateDesign = async (design: SavedUniformDesign) => {
+    try {
+      await saveUniformDesignToFirestore({
+        customerUid: user.uid,
+        title: `${design.title} (Copy)`,
+        snapshot: design,
+        isNew: true,
+      });
+      showSuccess(`Duplicated "${design.title}".`);
+    } catch {
+      setErrorMsg('Unable to duplicate design right now.');
+    }
+  };
+
+  const handleDeleteDesign = async (designId: string) => {
+    try {
+      await deleteUniformDesignFromFirestore(designId);
+      setConfirmDeleteDesignId(null);
+      showSuccess('Saved uniform design removed.');
+    } catch {
+      setErrorMsg('Unable to delete design right now.');
+    }
+  };
+
   const displayName =
     profile?.name || user.displayName || user.email?.split('@')[0] || user.phoneNumber || 'Customer';
   const displayIdentifier =
@@ -273,6 +337,13 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
       label: 'Profile Details',
       subtitle: 'Name, mobile number & account info',
       icon: UserIcon,
+    },
+    {
+      id: 'saved-designs',
+      label: 'Saved Uniform Designs',
+      subtitle: 'Custom garment specs & repeat templates',
+      count: savedDesigns.length,
+      icon: Layers,
     },
     {
       id: 'enquiries',
@@ -939,6 +1010,204 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                           {addr.phone && (
                             <p className="mt-1 text-xs font-mono text-neutral-500">{addr.phone}</p>
                           )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 1B. SAVED UNIFORM DESIGNS */}
+            {activeSection === 'saved-designs' && (
+              <div className="border border-[#E5E5E5] bg-white p-6 sm:p-8 space-y-5">
+                <div className="pb-5 border-b border-[#EFEFEF] flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-xl font-semibold text-black">
+                      Saved Uniform Designs ({savedDesigns.length})
+                    </h2>
+                    <p className="mt-1 text-xs text-neutral-500">
+                      Reopen custom uniforms in the Studio, duplicate variations, or raise repeat bulk quotation requests.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('custom-uniforms')}
+                    className="px-4 py-2 bg-black text-white text-xs font-mono uppercase tracking-[0.12em] hover:bg-neutral-800 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>New Custom Design</span>
+                  </button>
+                </div>
+
+                {savedDesigns.length === 0 ? (
+                  <div className="py-12 text-center space-y-4">
+                    <p className="text-sm text-neutral-600">
+                      You have not saved any custom uniform designs yet.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('custom-uniforms')}
+                      className="px-5 py-2.5 bg-black text-white text-xs font-mono uppercase tracking-[0.14em] inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <span>Open Customise Uniforms Studio</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {savedDesigns.map((design) => (
+                      <div
+                        key={design.id}
+                        className="border border-[#E5E5E5] p-5 bg-white hover:border-black transition-colors space-y-4"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                          <div className="flex items-start gap-4">
+                            <div className="w-16 h-20 border border-[#E5E5E5] bg-[#FAFAFA] shrink-0 overflow-hidden flex items-center justify-center p-1">
+                              <GarmentVisual
+                                silhouette={design.silhouette}
+                                colorHex={design.colors?.primary?.hex || '#1B2838'}
+                                accentHex={design.colors?.trim?.hex || '#F5F5F3'}
+                                alt={design.title || design.garmentName}
+                                className="w-full h-full"
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-500">
+                                {design.designId} · {design.industryName}
+                              </p>
+                              {renamingDesignId === design.id ? (
+                                <div className="flex items-center gap-1.5 pt-0.5">
+                                  <input
+                                    type="text"
+                                    value={renameDraft}
+                                    onChange={(e) => setRenameDraft(e.target.value)}
+                                    className="px-2.5 py-1 text-xs border border-black bg-white focus:outline-none"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleRenameDesign(design)}
+                                    className="p-1.5 bg-black text-white cursor-pointer"
+                                    aria-label="Save new design title"
+                                  >
+                                    <Check className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setRenamingDesignId(null)}
+                                    className="p-1.5 border border-[#DCDCDC] text-neutral-600 cursor-pointer"
+                                    aria-label="Cancel rename"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              ) : (
+                                <h3 className="font-display text-base font-semibold text-black">
+                                  {design.title}
+                                </h3>
+                              )}
+                              <p className="text-xs text-neutral-600">
+                                {design.garmentName} · {design.fabricName}
+                                {design.fabricGsm ? ` (${design.fabricGsm})` : ''}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-mono text-neutral-600">
+                                <span className="inline-flex items-center gap-1">
+                                  <span
+                                    className="w-3 h-3 border border-black/20"
+                                    style={{ backgroundColor: design.colors?.primary?.hex || '#1B2838' }}
+                                  />
+                                  {design.colors?.primary?.name || 'Custom Shade'}
+                                </span>
+                                <span>·</span>
+                                <span>{design.totalUnits > 0 ? `${design.totalUnits} pcs` : 'Custom fit'}</span>
+                                <span>·</span>
+                                <span>{design.placements?.length || 0} branding slot(s)</span>
+                              </div>
+                            </div>
+                          </div>
+
+                          {design.logoUrl && (
+                            <div className="w-14 h-14 border border-[#E5E5E5] bg-[#FAFAFA] p-1 flex items-center justify-center shrink-0">
+                              <img
+                                src={design.logoUrl}
+                                alt="Saved design logo"
+                                className="max-w-full max-h-full object-contain"
+                              />
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="pt-3 border-t border-[#F0F0F0] flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {onEditSavedDesign && (
+                              <button
+                                type="button"
+                                onClick={() => onEditSavedDesign(design)}
+                                className="px-3.5 py-1.5 bg-black text-white text-[11px] font-mono uppercase tracking-[0.1em] hover:bg-neutral-800 inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Edit3 className="w-3 h-3" />
+                                <span>Edit in Studio</span>
+                              </button>
+                            )}
+                            {onReorderSavedDesign && (
+                              <button
+                                type="button"
+                                onClick={() => onReorderSavedDesign(design)}
+                                className="px-3.5 py-1.5 border border-black text-black hover:bg-black hover:text-white text-[11px] font-mono uppercase tracking-[0.1em] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                              >
+                                <RefreshCw className="w-3 h-3" />
+                                <span>Request Fresh Quote</span>
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => void handleDuplicateDesign(design)}
+                              className="px-2.5 py-1.5 border border-[#DCDCDC] hover:border-black text-black text-[10px] font-mono uppercase tracking-[0.1em] inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Copy className="w-3 h-3" />
+                              <span>Duplicate</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRenamingDesignId(design.id);
+                                setRenameDraft(design.title);
+                              }}
+                              className="px-2.5 py-1.5 border border-[#DCDCDC] hover:border-black text-black text-[10px] font-mono uppercase tracking-[0.1em] cursor-pointer"
+                            >
+                              Rename
+                            </button>
+                            {confirmDeleteDesignId === design.id ? (
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteDesign(design.id)}
+                                  className="px-2.5 py-1.5 bg-red-700 text-white text-[10px] font-mono uppercase cursor-pointer"
+                                >
+                                  Confirm Delete
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteDesignId(null)}
+                                  className="px-2 py-1.5 border border-[#DCDCDC] text-[10px] font-mono cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteDesignId(design.id)}
+                                className="p-1.5 border border-[#DCDCDC] hover:border-red-600 text-neutral-500 hover:text-red-700 cursor-pointer"
+                                aria-label="Delete saved design"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
                     ))}

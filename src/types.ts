@@ -299,7 +299,7 @@ export type EnquiryStatus =
 export interface Enquiry {
   id: string;
   enquiryId: string;
-  source: 'Bulk Orders' | 'Contact';
+  source: 'Bulk Orders' | 'Contact' | 'Custom Uniforms';
   companyName: string;
   contactName: string;
   contactPerson: string;
@@ -317,6 +317,8 @@ export interface Enquiry {
   message: string;
   internalNotes?: string;
   customerUid?: string;
+  savedDesignId?: string;
+  customDesignSnapshot?: CustomDesignSnapshot;
   status: EnquiryStatus;
   createdAt: string;
   updatedAt?: string;
@@ -654,13 +656,20 @@ export interface FeaturedProductsConfig {
   maxDisplay: number;
   items: FeaturedProductEntry[];
   cardOptions: FeaturedProductCardOptions;
+  showCategoryFilters: boolean;
+  selectedFilterCategorySlugs: string[];
+  showCollectionTabs: boolean;
 }
 
 export type HomepageSectionId =
   | 'hero-banner'
-  | 'editorial-campaigns'
+  | 'custom-uniform-banner'
   | 'shop-by-category'
+  | 'shop-all-cta'
+  | 'campaign-banner-2'
+  | 'promo-cards'
   | 'featured-products'
+  | 'editorial-campaigns'
   | 'new-arrivals'
   | 'brand-editorial'
   | 'bulk-enquiry'
@@ -680,10 +689,309 @@ export interface HomepageSectionConfig {
   selectedProductIds?: string[];
 }
 
+export interface HorizontalPromoBannerConfig {
+  kicker: string;
+  title: string;
+  subtitle: string;
+  buttonLabel: string;
+  buttonLinkType: 'route' | 'category' | 'external';
+  buttonTarget: string;
+  clickableBanner: boolean;
+  imageUrl: string;
+  imagePublicId: string;
+  theme: 'black' | 'charcoal' | 'light' | 'neutral';
+  styleVariant: 'split-minimal' | 'centered-strip' | 'editorial-bar';
+  heightPx: number;
+  mobileHeightPx: number;
+  overlayOpacity: number;
+}
+
+export interface ShopAllCtaConfig {
+  buttonLabel: string;
+  helperText: string;
+  buttonRoute: PageRoute;
+  style: 'solid' | 'outline';
+}
+
+export interface SmallPromoCardItem {
+  id: string;
+  enabled: boolean;
+  sortOrder: number;
+  kicker: string;
+  title: string;
+  description: string;
+  imageUrl: string;
+  imagePublicId: string;
+  ctaLabel: string;
+  linkType: 'category' | 'route' | 'external';
+  linkTarget: string;
+  theme: 'light' | 'dark' | 'neutral';
+}
+
+export interface PromoCardsSectionConfig {
+  layout: '3-col' | '2-col';
+  cardStyle: 'minimal' | 'bordered' | 'overlay';
+  items: SmallPromoCardItem[];
+}
+
+export interface CategoryDisplayConfig {
+  cardStyle: 'minimal-square' | 'editorial-4x5' | 'compact-row';
+  progressiveRevealEnabled: boolean;
+  initialRows: number;
+  revealDelayMs: number;
+  showProductCount: boolean;
+  showBespokeTile: boolean;
+}
+
+export interface FooterExtrasConfig {
+  showCategories: boolean;
+  showNavigation: boolean;
+  showContact: boolean;
+  showAccountColumn: boolean;
+  showTermsLink: boolean;
+  termsAndConditions: string;
+  instagramUrl: string;
+  linkedinUrl: string;
+  whatsappUrl: string;
+  copyrightText: string;
+}
+
 export interface HomepageLayoutConfig {
   version: 1;
   sections: HomepageSectionConfig[];
   footerVisible: boolean;
+  customUniformBanner?: HorizontalPromoBannerConfig;
+  shopAllCta?: ShopAllCtaConfig;
+  campaignBanner2?: HorizontalPromoBannerConfig;
+  promoCards?: PromoCardsSectionConfig;
+  categorySettings?: CategoryDisplayConfig;
+  footerExtras?: FooterExtrasConfig;
+}
+
+// --- STEP 2: CUSTOMISE UNIFORMS STUDIO TYPES ---
+
+export type CustomPlacementZoneId =
+  | 'left-chest'
+  | 'right-chest'
+  | 'center-front'
+  | 'upper-back'
+  | 'back-center'
+  | 'left-sleeve'
+  | 'right-sleeve'
+  | 'collar'
+  | 'pocket';
+
+export type CustomColorZoneId =
+  | 'primary'
+  | 'secondary'
+  | 'collar'
+  | 'sleeves'
+  | 'pocket'
+  | 'trim'
+  | 'trouser';
+
+export interface CustomIndustryItem {
+  id: string;
+  slug: string;
+  name: string;
+  subtitle: string;
+  imageUrl: string;
+  imagePublicId: string;
+  recommendedGarmentIds: string[];
+  active: boolean;
+  sortOrder: number;
+}
+
+export interface CustomVerticalBannerConfig {
+  id: string;
+  kicker: string;
+  title: string;
+  description: string;
+  buttonLabel: string;
+  linkType: 'route' | 'section' | 'external';
+  linkTarget: string;
+  imageUrl: string;
+  imagePublicId: string;
+  backgroundColor: string;
+  textColor: string;
+  fontFamily: StudioFontId;
+  fontSize: 'sm' | 'md' | 'lg';
+  visible: boolean;
+  sortOrder: number;
+}
+
+export interface CustomPlacementZone {
+  id: CustomPlacementZoneId;
+  label: string;
+  view: 'front' | 'back';
+  xPercent: number;
+  yPercent: number;
+  defaultWidthPercent: number;
+  enabled: boolean;
+}
+
+export interface MeasurementFieldDef {
+  id: string;
+  label: string;
+  hint: string;
+  required?: boolean;
+}
+
+export interface CustomGarmentOption {
+  id: string;
+  name: string;
+  subtitle: string;
+  silhouette: GarmentSilhouette;
+  frontMockupUrl: string;
+  frontMockupPublicId: string;
+  backMockupUrl: string;
+  backMockupPublicId: string;
+  industryIds: string[];
+  compatibleFabricIds: string[];
+  compatibleColorIds: string[];
+  supportedColorZones: CustomColorZoneId[];
+  supportedPlacements: CustomPlacementZoneId[];
+  supportedBrandingMethodIds: string[];
+  hasTrouserZone: boolean;
+  measurementFieldIds: string[];
+  moqNote: string;
+  active: boolean;
+  sortOrder: number;
+}
+
+export interface CustomFabricOption {
+  id: string;
+  name: string;
+  description: string;
+  composition: string;
+  gsm: string;
+  swatchImageUrl: string;
+  swatchImagePublicId: string;
+  swatchColorHex: string;
+  compatibleGarmentIds: string[];
+  availableColorIds: string[];
+  indicativeDeltaNote: string;
+  active: boolean;
+  sortOrder: number;
+}
+
+export interface CustomColorOption {
+  id: string;
+  name: string;
+  hex: string;
+  zones: CustomColorZoneId[];
+  active: boolean;
+  sortOrder: number;
+}
+
+export interface CustomBrandingMethodOption {
+  id: string;
+  name: string;
+  description: string;
+  bestFor: string;
+  minQuantityNote: string;
+  active: boolean;
+  sortOrder: number;
+}
+
+export interface CustomMeasurementGuide {
+  title: string;
+  instructions: string;
+  guideImageUrl: string;
+  guideImagePublicId: string;
+  fields: MeasurementFieldDef[];
+}
+
+export interface CustomStudioFaqItem {
+  id: string;
+  question: string;
+  answer: string;
+}
+
+export interface CustomUniformStudioConfig {
+  version: 1;
+  heroKicker: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  industrySectionTitle: string;
+  industrySectionSubtitle: string;
+  builderSectionTitle: string;
+  builderSectionSubtitle: string;
+  industries: CustomIndustryItem[];
+  verticalBanners: CustomVerticalBannerConfig[];
+  garments: CustomGarmentOption[];
+  fabrics: CustomFabricOption[];
+  colors: CustomColorOption[];
+  brandingMethods: CustomBrandingMethodOption[];
+  placementZones: CustomPlacementZone[];
+  standardSizes: string[];
+  approvedFonts: { id: string; label: string; cssFamily: string }[];
+  logoSizePresets: string[];
+  measurementGuide: CustomMeasurementGuide;
+  faqs: CustomStudioFaqItem[];
+  updatedAt?: string;
+}
+
+export interface CustomBrandingPlacementItem {
+  id: string;
+  type: 'logo' | 'text';
+  zone: CustomPlacementZoneId;
+  methodId: string;
+  methodName: string;
+  sizePreset: string;
+  textContent?: string;
+  fontId?: string;
+  fontSizePx?: number;
+  textColorHex?: string;
+  alignment?: 'left' | 'center' | 'right';
+  lineSpacing?: 'tight' | 'normal' | 'relaxed';
+  notes?: string;
+}
+
+export interface CustomDesignColorSelection {
+  primary: { name: string; hex: string };
+  secondary: { name: string; hex: string };
+  collar: { name: string; hex: string };
+  sleeves: { name: string; hex: string };
+  pocket: { name: string; hex: string };
+  trim: { name: string; hex: string };
+  trouser: { name: string; hex: string };
+}
+
+export interface CustomDesignSnapshot {
+  industryId: string;
+  industryName: string;
+  otherIndustry?: string;
+  garmentId: string;
+  garmentName: string;
+  silhouette: GarmentSilhouette;
+  fabricId: string;
+  fabricName: string;
+  fabricComposition?: string;
+  fabricGsm?: string;
+  colors: CustomDesignColorSelection;
+  logoUrl?: string;
+  logoPublicId?: string;
+  brandingMethod: string;
+  placements: CustomBrandingPlacementItem[];
+  measurementMode: 'standard' | 'custom' | 'both';
+  unit: 'in' | 'cm';
+  standardSizes: Record<string, number>;
+  customMeasurements: Record<string, string>;
+  fitNotes?: string;
+  totalUnits: number;
+  notes?: string;
+  deliveryTimeline?: string;
+  repeatOrder?: boolean;
+}
+
+export interface SavedUniformDesign extends CustomDesignSnapshot {
+  id: string;
+  designId: string;
+  customerUid: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface BrandSettings {
@@ -712,6 +1020,7 @@ export interface BrandSettings {
   themeStudio?: ThemeStudioConfig;
   featuredProducts?: FeaturedProductsConfig;
   homepageLayout?: HomepageLayoutConfig;
+  customUniformStudio?: CustomUniformStudioConfig;
 }
 
 export type PageRoute =
@@ -719,6 +1028,7 @@ export type PageRoute =
   | 'products'
   | 'product-detail'
   | 'categories'
+  | 'custom-uniforms'
   | 'industries'
   | 'bulk-orders'
   | 'about'
@@ -737,6 +1047,7 @@ export type AdminTab =
   | 'categories'
   | 'featured-products'
   | 'homepage-layout'
+  | 'custom-uniforms'
   | 'orders'
   | 'enquiries'
   | 'quotations'

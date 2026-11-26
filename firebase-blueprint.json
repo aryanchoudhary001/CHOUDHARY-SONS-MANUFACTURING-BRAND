@@ -156,7 +156,7 @@
       "description": "Editable branding, About Us copy, contact info, policies, and admin settings documents.",
       "type": "object",
       "properties": {
-        "docId": { "type": "string", "enum": ["branding", "about", "contact", "policies", "settings"] },
+        "docId": { "type": "string", "enum": ["branding", "about", "contact", "policies", "custom-uniforms", "settings"] },
         "logoUrl": { "type": "string", "maxLength": 2048 },
         "logoPublicId": { "type": "string", "maxLength": 255 },
         "brandTagline": { "type": "string", "maxLength": 240 },
@@ -214,6 +214,10 @@
         "homepageLayout": {
           "type": "object",
           "description": "Homepage Layout Studio configuration (ordered sections, visibility flags, section titles/subtitles, layout modes, and footer visibility)."
+        },
+        "customUniformStudio": {
+          "type": "object",
+          "description": "Customise Uniforms studio configuration (industries, two vertical banners, garments, fabrics, colours, branding methods, placement zones, sizes, and measurement guides)."
         },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -284,19 +288,21 @@
       "type": "object",
       "properties": {
         "enquiryId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "source": { "type": "string", "enum": ["Bulk Orders", "Contact"] },
+        "source": { "type": "string", "enum": ["Bulk Orders", "Contact", "Custom Uniforms"] },
         "companyName": { "type": "string", "minLength": 1, "maxLength": 160 },
         "contactPerson": { "type": "string", "minLength": 1, "maxLength": 120 },
         "phone": { "type": "string", "maxLength": 40 },
         "email": { "type": "string", "format": "email", "maxLength": 160 },
         "industry": { "type": "string", "maxLength": 120 },
-        "productRequirement": { "type": "string", "maxLength": 200 },
+        "productRequirement": { "type": "string", "maxLength": 240 },
         "quantity": { "type": "string", "maxLength": 80 },
-        "customisationDetails": { "type": "string", "maxLength": 240 },
+        "customisationDetails": { "type": "string", "maxLength": 500 },
         "timeline": { "type": "string", "maxLength": 120 },
-        "message": { "type": "string", "maxLength": 2000 },
+        "message": { "type": "string", "maxLength": 4000 },
         "internalNotes": { "type": "string", "maxLength": 2000 },
         "customerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "savedDesignId": { "type": "string", "maxLength": 128 },
+        "customDesignSnapshot": { "type": "object" },
         "status": {
           "type": "string",
           "enum": ["New", "Contacted", "Quotation Sent", "Negotiation", "Confirmed", "Completed", "Cancelled"]
@@ -467,6 +473,43 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SavedUniformDesign": {
+      "title": "SavedUniformDesign",
+      "description": "Customer-saved custom uniform configuration stored under their Firebase UID for future editing and repeat quotations.",
+      "type": "object",
+      "properties": {
+        "designId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "industryId": { "type": "string", "maxLength": 128 },
+        "industryName": { "type": "string", "maxLength": 120 },
+        "otherIndustry": { "type": "string", "maxLength": 120 },
+        "garmentId": { "type": "string", "maxLength": 128 },
+        "garmentName": { "type": "string", "maxLength": 160 },
+        "silhouette": { "type": "string", "maxLength": 60 },
+        "fabricId": { "type": "string", "maxLength": 128 },
+        "fabricName": { "type": "string", "maxLength": 160 },
+        "fabricComposition": { "type": "string", "maxLength": 200 },
+        "fabricGsm": { "type": "string", "maxLength": 60 },
+        "colors": { "type": "object" },
+        "logoUrl": { "type": "string", "maxLength": 2048 },
+        "logoPublicId": { "type": "string", "maxLength": 255 },
+        "brandingMethod": { "type": "string", "maxLength": 120 },
+        "placements": { "type": "array" },
+        "measurementMode": { "type": "string", "enum": ["standard", "custom", "both"] },
+        "unit": { "type": "string", "enum": ["in", "cm"] },
+        "standardSizes": { "type": "object" },
+        "customMeasurements": { "type": "object" },
+        "fitNotes": { "type": "string", "maxLength": 1000 },
+        "totalUnits": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 2000 },
+        "deliveryTimeline": { "type": "string", "maxLength": 120 },
+        "repeatOrder": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["designId", "customerUid", "title", "industryId", "garmentId", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -517,6 +560,10 @@
     "/quotations/{quotationId}": {
       "schema": { "$ref": "#/entities/Quotation" },
       "description": "Owner B2B quotations readable by owning customer (via customerUid or verified email) and managed strictly by admins."
+    },
+    "/saved_designs/{designId}": {
+      "schema": { "$ref": "#/entities/SavedUniformDesign" },
+      "description": "Customer-saved custom uniform designs scoped strictly to request.auth.uid (owner) and admins."
     }
   }
 }

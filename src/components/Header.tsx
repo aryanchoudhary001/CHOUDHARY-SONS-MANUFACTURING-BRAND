@@ -34,6 +34,7 @@ interface HeaderProps {
 
 const DESKTOP_PRIMARY_NAV: { label: string; route: PageRoute }[] = [
   { label: 'Collections', route: 'products' },
+  { label: 'Custom Uniforms', route: 'custom-uniforms' },
   { label: 'Bulk Orders', route: 'bulk-orders' },
   { label: 'About', route: 'about' },
 ];
@@ -563,6 +564,7 @@ export const Header: React.FC<HeaderProps> = ({
                   {[
                     { label: 'Home', route: 'home' as PageRoute },
                     { label: 'Shop All Apparel', route: 'products' as PageRoute },
+                    { label: 'Customise Uniforms', route: 'custom-uniforms' as PageRoute },
                     { label: 'Bulk Orders & Institutional', route: 'bulk-orders' as PageRoute },
                     { label: 'Request a Quotation', route: 'bulk-orders' as PageRoute },
                     { label: 'About Choudhary & Sons', route: 'about' as PageRoute },

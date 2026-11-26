@@ -123,4 +123,13 @@ export const SECURITY_TEST_SUITE: SecurityTestCase[] = [
     expected: 'ALLOW',
     rationale: 'Storefront browsing and B2B quotation submission operate securely.',
   },
+  {
+    id: 13,
+    name: 'Customer cannot read, spoof, or delete another customer saved uniform design',
+    actor: 'customer',
+    collection: '/saved_designs/{otherCustomerDesignId}',
+    operation: 'get',
+    expected: 'PERMISSION_DENIED',
+    rationale: 'saved_designs restricts get, list, create, update, and delete strictly to customerUid == request.auth.uid or admins.',
+  },
 ];

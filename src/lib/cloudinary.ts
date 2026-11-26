@@ -1,6 +1,12 @@
 import { auth } from './firebase';
 
-export type CloudinaryFolder = 'products' | 'categories' | 'banners' | 'branding';
+export type CloudinaryFolder =
+  | 'products'
+  | 'categories'
+  | 'banners'
+  | 'branding'
+  | 'custom-logos'
+  | 'custom-studio';
 
 export const PRODUCT_IMAGE_ANGLES = [
   'Front View',
@@ -680,6 +686,144 @@ export async function deleteImageFromCloudinary(publicId: string): Promise<boole
     throw buildBackendApiError(res, data, '/api/cloudinary/delete');
   }
   return Boolean(data?.deleted);
+}
+
+/**
+ * Uploads a validated customer company logo (PNG/JPG/WEBP/SVG <= 5MB) strictly to choudhary-sons/custom-logos.
+ */
+export async function uploadCustomerLogoToCloudinary(
+  file: File,
+  onProgress?: (info: UploadProgressInfo) => void
+): Promise<UploadedCloudinaryAsset> {
+  if (!file || file.size <= 0) {
+    throw new CloudinaryApiError('Selected logo file is empty.', { code: 'EMPTY_FILE' });
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    throw new CloudinaryApiError('Logo file must be 5 MB or smaller.', { code: 'FILE_TOO_LARGE' });
+  }
+
+  onProgress?.({
+    stage: 'signing',
+    percent: 12,
+    label: `Preparing secure logo upload for "${file.name}"...`,
+  });
+
+  const signRes = await fetchWithTimeout(
+    '/api/cloudinary/customer-sign',
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) },
+    SIGN_TIMEOUT_MS,
+    'Timed out waiting for logo upload authorization.'
+  );
+
+  const signData = await parseJsonSafe<
+    BackendErrorShape & {
+      cloudName?: string;
+      apiKey?: string;
+      timestamp?: string;
+      signature?: string;
+      assetFolder?: string;
+      uploadPreset?: string;
+    }
+  >(signRes);
+
+  if (
+    !signRes.ok ||
+    !signData ||
+    !signData.cloudName ||
+    !signData.apiKey ||
+    !signData.timestamp ||
+    !signData.signature ||
+    !signData.assetFolder
+  ) {
+    throw buildBackendApiError(signRes, signData, '/api/cloudinary/customer-sign');
+  }
+
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('api_key', signData.apiKey);
+  formData.append('timestamp', signData.timestamp);
+  formData.append('signature', signData.signature);
+  formData.append('asset_folder', signData.assetFolder);
+  if (signData.uploadPreset) {
+    formData.append('upload_preset', signData.uploadPreset);
+  }
+
+  onProgress?.({
+    stage: 'uploading',
+    percent: 25,
+    label: `Uploading logo "${file.name}"...`,
+  });
+
+  const uploadRes = await postFormDataWithProgress(
+    `https://api.cloudinary.com/v1_1/${encodeURIComponent(signData.cloudName)}/image/upload`,
+    formData,
+    UPLOAD_TIMEOUT_MS,
+    (pct) => {
+      onProgress?.({
+        stage: 'uploading',
+        percent: Math.max(25, pct),
+        label: `Uploading logo "${file.name}" (${pct}%)...`,
+      });
+    }
+  );
+
+  let uploadData: {
+    secure_url?: string;
+    public_id?: string;
+    error?: { message?: string };
+  } | null = null;
+  try {
+    uploadData = uploadRes.bodyText ? JSON.parse(uploadRes.bodyText) : null;
+  } catch {
+    uploadData = null;
+  }
+
+  if (!uploadRes.ok || !uploadData?.secure_url || !uploadData?.public_id) {
+    throw new CloudinaryApiError(
+      uploadData?.error?.message || `Logo upload failed (HTTP ${uploadRes.status}).`,
+      { httpStatus: uploadRes.status, code: 'CLOUDINARY_UPLOAD_FAILED' }
+    );
+  }
+
+  if (!uploadData.secure_url.startsWith('https://')) {
+    throw new CloudinaryApiError('Refused non-HTTPS logo upload URL.', {
+      code: 'INSECURE_UPLOAD_URL',
+    });
+  }
+
+  onProgress?.({ stage: 'done', percent: 100, label: 'Logo uploaded.' });
+  return {
+    url: uploadData.secure_url,
+    publicId: uploadData.public_id,
+  };
+}
+
+/**
+ * Deletes a signed-in customer's uploaded logo from choudhary-sons/custom-logos/.
+ */
+export async function deleteCustomerLogoFromCloudinary(publicId: string): Promise<boolean> {
+  const cleanId = publicId.trim();
+  if (!cleanId || !auth.currentUser) return false;
+  try {
+    const token = await auth.currentUser.getIdToken();
+    const res = await fetchWithTimeout(
+      '/api/cloudinary/customer-delete',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ publicId: cleanId }),
+      },
+      DELETE_TIMEOUT_MS,
+      'Timed out while cleaning up logo asset.'
+    );
+    const data = await parseJsonSafe<{ deleted?: boolean }>(res);
+    return Boolean(res.ok && data?.deleted);
+  } catch {
+    return false;
+  }
 }
 
 /**

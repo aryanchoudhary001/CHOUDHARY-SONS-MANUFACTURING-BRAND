@@ -14,6 +14,7 @@ import { type DecodedIdToken, getAuth } from 'firebase-admin/auth';
 import {
   ALLOWED_FOLDERS,
   destroyCloudinaryAsset,
+  destroyCustomerLogoAsset,
   generateCloudinaryUploadSignature,
   getCloudinaryConfig,
   logCloudinaryStartupStatus,
@@ -336,6 +337,42 @@ const requireVerifiedAdmin = asyncHandler(
   }
 );
 
+const requireSignedInUser = asyncHandler(
+  async (req: AdminRequest, res: Response, next: NextFunction): Promise<void> => {
+    const authHeader = req.headers.authorization || '';
+    if (!authHeader.startsWith('Bearer ')) {
+      res.status(401).json({
+        error: 'Sign-in required to delete stored logo assets.',
+        code: 'AUTH_MISSING_TOKEN',
+        requestId: req.requestId,
+      });
+      return;
+    }
+
+    const idToken = authHeader.slice('Bearer '.length).trim();
+    if (!idToken) {
+      res.status(401).json({
+        error: 'Sign-in required. Empty Bearer token.',
+        code: 'AUTH_EMPTY_TOKEN',
+        requestId: req.requestId,
+      });
+      return;
+    }
+
+    try {
+      const adminAuth = getFirebaseAdminAuth();
+      req.adminUser = await adminAuth.verifyIdToken(idToken);
+      next();
+    } catch {
+      res.status(401).json({
+        error: 'Invalid or expired session token. Please sign in again.',
+        code: 'AUTH_INVALID_TOKEN',
+        requestId: req.requestId,
+      });
+    }
+  }
+);
+
 export function createApiApp(): Express {
   logCloudinaryStartupStatus();
 
@@ -390,6 +427,7 @@ export function createApiApp(): Express {
       '/',
       '/products',
       '/categories',
+      '/custom-uniforms',
       '/industries',
       '/bulk-orders',
       '/about',
@@ -523,6 +561,68 @@ export function createApiApp(): Express {
       requestId: req.requestId,
     });
   });
+
+  // --- CLOUDINARY CUSTOMER LOGO ENDPOINTS (Locked strictly to choudhary-sons/custom-logos) ---
+  const customerLogoLimiter = createRateLimiter('customer-cloudinary', 30, 60_000);
+
+  app.post(
+    '/api/cloudinary/customer-sign',
+    customerLogoLimiter,
+    asyncHandler(async (req: AdminRequest, res: Response) => {
+      const requestId = req.requestId || generateRequestId();
+      const result = generateCloudinaryUploadSignature('custom-logos');
+      if (!result.ok) {
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(result.httpStatus).json({
+          error: result.error,
+          code: result.code,
+          missingEnvVars: result.missingEnvVars,
+          requestId,
+        });
+        return;
+      }
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json({
+        ...result.payload,
+        requestId,
+      });
+    })
+  );
+
+  app.all('/api/cloudinary/customer-sign', (req: AdminRequest, res: Response) => {
+    res.setHeader('Allow', 'POST');
+    res.status(405).json({
+      error: `Method ${req.method} not allowed on /api/cloudinary/customer-sign. Use POST.`,
+      code: 'METHOD_NOT_ALLOWED',
+      requestId: req.requestId,
+    });
+  });
+
+  app.post(
+    '/api/cloudinary/customer-delete',
+    customerLogoLimiter,
+    requireSignedInUser,
+    asyncHandler(async (req: AdminRequest, res: Response) => {
+      const requestId = req.requestId || generateRequestId();
+      const publicId = typeof req.body?.publicId === 'string' ? req.body.publicId.trim() : '';
+      const result = await destroyCustomerLogoAsset(publicId);
+      if (!result.ok) {
+        res.status(result.httpStatus).json({
+          error: result.error,
+          code: result.code,
+          missingEnvVars: result.missingEnvVars,
+          requestId,
+        });
+        return;
+      }
+      res.status(200).json({
+        deleted: result.deleted,
+        result: result.result,
+        requestId,
+      });
+    })
+  );
 
   // --- EMAIL MARKETING ENDPOINTS (Admin-only; never fakes delivery) ---
 

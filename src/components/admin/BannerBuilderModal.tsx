@@ -8,6 +8,7 @@ import {
   EyeOff,
   Image as ImageIcon,
   Layout,
+  Minus,
   Monitor,
   MousePointerClick,
   Plus,
@@ -562,18 +563,130 @@ export const BannerBuilderModal: React.FC<BannerBuilderModalProps> = ({
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
           {/* LEFT: LIVE PREVIEW STAGE */}
           <div className="lg:col-span-7 bg-[#EFEFEF] border-b lg:border-b-0 lg:border-r border-[#E5E5E5] overflow-y-auto p-4 sm:p-6 flex flex-col">
-            <div className="flex items-center justify-between mb-3 text-[11px] font-mono text-neutral-600">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-[11px] font-mono text-neutral-600">
               <span>
                 Live {previewDevice.charAt(0).toUpperCase() + previewDevice.slice(1)} Preview
                 {previewDevice === 'tablet' ? ' (768px)' : previewDevice === 'mobile' ? ' (375px)' : ' (Full Width)'}
               </span>
-              <span>
-                {previewDevice === 'mobile' && mobileImageUrl
-                  ? 'Using Mobile Image'
-                  : imageUrl
-                    ? 'Using Desktop Image'
-                    : 'No Image Set'}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-neutral-500">
+                  Height:{' '}
+                  <strong className="text-black">
+                    {previewDevice === 'desktop'
+                      ? config.layout.desktopHeight
+                      : previewDevice === 'tablet'
+                        ? config.responsive.tablet.customized
+                          ? config.responsive.tablet.height
+                          : Math.round(config.layout.desktopHeight * 0.85)
+                        : config.responsive.mobile.customized
+                          ? config.responsive.mobile.height
+                          : Math.min(400, Number(config.layout.mobileHeight) || 360)}
+                    px
+                  </strong>
+                </span>
+                <button
+                  type="button"
+                  title="Decrease banner height by 40px"
+                  onClick={() => {
+                    if (previewDevice === 'desktop') {
+                      updateLayout({
+                        desktopHeight: Math.max(240, config.layout.desktopHeight - 40),
+                      });
+                    } else if (previewDevice === 'tablet') {
+                      const base = config.responsive.tablet.customized
+                        ? config.responsive.tablet.height
+                        : Math.round(config.layout.desktopHeight * 0.85);
+                      setConfig((prev) => ({
+                        ...prev,
+                        responsive: {
+                          ...prev.responsive,
+                          tablet: {
+                            ...prev.responsive.tablet,
+                            customized: true,
+                            height: Math.max(200, base - 40),
+                          },
+                        },
+                      }));
+                    } else {
+                      const base = config.responsive.mobile.customized
+                        ? config.responsive.mobile.height
+                        : Math.min(400, Number(config.layout.mobileHeight) || 360);
+                      const nextH = Math.max(200, base - 40);
+                      setConfig((prev) => ({
+                        ...prev,
+                        layout: { ...prev.layout, mobileHeight: nextH },
+                        responsive: {
+                          ...prev.responsive,
+                          mobile: {
+                            ...prev.responsive.mobile,
+                            customized: true,
+                            height: nextH,
+                          },
+                        },
+                      }));
+                    }
+                  }}
+                  className="px-2 py-0.5 border border-[#D4D4D4] bg-white hover:border-black text-black inline-flex items-center gap-0.5 cursor-pointer"
+                >
+                  <Minus className="w-3 h-3" />
+                  <span>40</span>
+                </button>
+                <button
+                  type="button"
+                  title="Increase banner height by 40px"
+                  onClick={() => {
+                    if (previewDevice === 'desktop') {
+                      updateLayout({
+                        desktopHeight: Math.min(950, config.layout.desktopHeight + 40),
+                      });
+                    } else if (previewDevice === 'tablet') {
+                      const base = config.responsive.tablet.customized
+                        ? config.responsive.tablet.height
+                        : Math.round(config.layout.desktopHeight * 0.85);
+                      setConfig((prev) => ({
+                        ...prev,
+                        responsive: {
+                          ...prev.responsive,
+                          tablet: {
+                            ...prev.responsive.tablet,
+                            customized: true,
+                            height: Math.min(900, base + 40),
+                          },
+                        },
+                      }));
+                    } else {
+                      const base = config.responsive.mobile.customized
+                        ? config.responsive.mobile.height
+                        : Math.min(400, Number(config.layout.mobileHeight) || 360);
+                      const nextH = Math.min(850, base + 40);
+                      setConfig((prev) => ({
+                        ...prev,
+                        layout: { ...prev.layout, mobileHeight: nextH },
+                        responsive: {
+                          ...prev.responsive,
+                          mobile: {
+                            ...prev.responsive.mobile,
+                            customized: true,
+                            height: nextH,
+                          },
+                        },
+                      }));
+                    }
+                  }}
+                  className="px-2 py-0.5 border border-[#D4D4D4] bg-white hover:border-black text-black inline-flex items-center gap-0.5 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>40</span>
+                </button>
+                <span className="hidden sm:inline text-neutral-400">·</span>
+                <span className="hidden sm:inline">
+                  {previewDevice === 'mobile' && mobileImageUrl
+                    ? 'Mobile Photo'
+                    : imageUrl
+                      ? 'Desktop Photo'
+                      : 'No Photo'}
+                </span>
+              </div>
             </div>
 
             <div className="flex-1 flex items-start justify-center">
@@ -693,38 +806,143 @@ export const BannerBuilderModal: React.FC<BannerBuilderModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-medium mb-1">Desktop Height (px)</label>
-                      <input
-                        type="number"
-                        min={240}
-                        max={950}
-                        step={10}
-                        value={config.layout.desktopHeight}
-                        onChange={(e) =>
-                          updateLayout({
-                            desktopHeight: Math.max(240, Math.min(950, Number(e.target.value) || 620)),
-                          })
-                        }
-                        className="w-full px-2.5 py-2 border border-[#D4D4D4] font-mono tabular-nums"
-                      />
+                  <div className="space-y-3 pt-2 border-t border-[#EFEFEF]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-black">Banner Size &amp; Height</span>
+                      <div className="flex items-center gap-1">
+                        {[
+                          { label: 'Compact', d: 420, m: 300 },
+                          { label: 'Editorial', d: 540, m: 360 },
+                          { label: 'Full Hero', d: 660, m: 420 },
+                        ].map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() =>
+                              setConfig((prev) => ({
+                                ...prev,
+                                layout: {
+                                  ...prev.layout,
+                                  desktopHeight: preset.d,
+                                  mobileHeight: preset.m,
+                                },
+                              }))
+                            }
+                            className={`px-2 py-1 text-[10px] font-mono border cursor-pointer ${
+                              config.layout.desktopHeight === preset.d
+                                ? 'bg-black text-white border-black'
+                                : 'bg-white text-neutral-700 border-[#D4D4D4] hover:border-black'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                    <div>
-                      <label className="block font-medium mb-1">Mobile Height (px)</label>
-                      <input
-                        type="number"
-                        min={200}
-                        max={850}
-                        step={10}
-                        value={config.layout.mobileHeight}
-                        onChange={(e) =>
-                          updateLayout({
-                            mobileHeight: Math.max(200, Math.min(850, Number(e.target.value) || 460)),
-                          })
-                        }
-                        className="w-full px-2.5 py-2 border border-[#D4D4D4] font-mono tabular-nums"
-                      />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-medium mb-1">Desktop Height (px)</label>
+                        <div className="flex items-stretch gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateLayout({
+                                desktopHeight: Math.max(240, config.layout.desktopHeight - 20),
+                              })
+                            }
+                            aria-label="Decrease desktop height"
+                            className="px-2 border border-[#D4D4D4] hover:border-black bg-[#FAFAFA] font-mono cursor-pointer"
+                          >
+                            −20
+                          </button>
+                          <input
+                            type="number"
+                            min={240}
+                            max={950}
+                            step={10}
+                            value={config.layout.desktopHeight}
+                            onChange={(e) =>
+                              updateLayout({
+                                desktopHeight: Math.max(240, Math.min(950, Number(e.target.value) || 620)),
+                              })
+                            }
+                            className="w-full px-2.5 py-2 border border-[#D4D4D4] font-mono tabular-nums text-center"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              updateLayout({
+                                desktopHeight: Math.min(950, config.layout.desktopHeight + 20),
+                              })
+                            }
+                            aria-label="Increase desktop height"
+                            className="px-2 border border-[#D4D4D4] hover:border-black bg-[#FAFAFA] font-mono cursor-pointer"
+                          >
+                            +20
+                          </button>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block font-medium mb-1">Mobile Height (px)</label>
+                        <div className="flex items-stretch gap-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextH = Math.max(200, config.layout.mobileHeight - 20);
+                              setConfig((prev) => ({
+                                ...prev,
+                                layout: { ...prev.layout, mobileHeight: nextH },
+                                responsive: {
+                                  ...prev.responsive,
+                                  mobile: { ...prev.responsive.mobile, height: nextH },
+                                },
+                              }));
+                            }}
+                            aria-label="Decrease mobile height"
+                            className="px-2 border border-[#D4D4D4] hover:border-black bg-[#FAFAFA] font-mono cursor-pointer"
+                          >
+                            −20
+                          </button>
+                          <input
+                            type="number"
+                            min={200}
+                            max={850}
+                            step={10}
+                            value={config.layout.mobileHeight}
+                            onChange={(e) => {
+                              const nextH = Math.max(200, Math.min(850, Number(e.target.value) || 360));
+                              setConfig((prev) => ({
+                                ...prev,
+                                layout: { ...prev.layout, mobileHeight: nextH },
+                                responsive: {
+                                  ...prev.responsive,
+                                  mobile: { ...prev.responsive.mobile, height: nextH },
+                                },
+                              }));
+                            }}
+                            className="w-full px-2.5 py-2 border border-[#D4D4D4] font-mono tabular-nums text-center"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextH = Math.min(850, config.layout.mobileHeight + 20);
+                              setConfig((prev) => ({
+                                ...prev,
+                                layout: { ...prev.layout, mobileHeight: nextH },
+                                responsive: {
+                                  ...prev.responsive,
+                                  mobile: { ...prev.responsive.mobile, height: nextH },
+                                },
+                              }));
+                            }}
+                            aria-label="Increase mobile height"
+                            className="px-2 border border-[#D4D4D4] hover:border-black bg-[#FAFAFA] font-mono cursor-pointer"
+                          >
+                            +20
+                          </button>
+                        </div>
+                      </div>
                     </div>
                   </div>
 

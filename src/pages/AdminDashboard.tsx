@@ -51,6 +51,7 @@ import { QuickViewModal } from '../components/QuickViewModal';
 import { BannerBuilderModal, BannerSavePayload } from '../components/admin/BannerBuilderModal';
 import { CategoryLibraryModal } from '../components/admin/CategoryLibraryModal';
 import { CustomersMarketingPanel } from '../components/admin/CustomersMarketingPanel';
+import { CustomUniformStudioPanel } from '../components/admin/CustomUniformStudioPanel';
 import { EmailMarketingPanel } from '../components/admin/EmailMarketingPanel';
 import { FeaturedProductsStudioPanel } from '../components/admin/FeaturedProductsStudioPanel';
 import { HomepageLayoutStudioPanel } from '../components/admin/HomepageLayoutStudioPanel';
@@ -188,6 +189,7 @@ const SIDEBAR_ITEMS: SidebarItemDef[] = [
   { id: 'campaigns', label: 'Email Marketing', group: 'Growth', keywords: 'newsletter brevo broadcast', icon: Send },
   { id: 'theme-studio', label: 'Theme & Animation Studio', group: 'Storefront Studio', keywords: 'colors typography fonts spacing header cards motion', icon: Wand2 },
   { id: 'homepage-layout', label: 'Homepage Layout', group: 'Storefront Studio', keywords: 'sections order visibility page builder', icon: LayoutTemplate },
+  { id: 'custom-uniforms', label: 'Custom Uniform Studio', group: 'Storefront Studio', keywords: 'customise builder industries fabrics colors branding guide', icon: Sparkles },
   { id: 'banners', label: 'Homepage Banners', group: 'Storefront Studio', keywords: 'hero slider campaign images', icon: ImageIcon },
   { id: 'branding', label: 'Logo & Branding', group: 'Storefront Studio', keywords: 'logo tagline footer', icon: Palette },
   { id: 'content', label: 'Website Content', group: 'Storefront Studio', keywords: 'about contact policies', icon: FileText },
@@ -338,6 +340,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [enquiryFilter, setEnquiryFilter] = useState<'All' | EnquiryStatus>('All');
   const [enquirySearch, setEnquirySearch] = useState('');
   const [selectedEnquiry, setSelectedEnquiry] = useState<Enquiry | null>(null);
+  const [quotationPrefillEnquiryId, setQuotationPrefillEnquiryId] = useState<string | null>(null);
   const [enquiryNoteDraft, setEnquiryNoteDraft] = useState('');
   const [savingEnquiryNote, setSavingEnquiryNote] = useState(false);
 
@@ -1038,6 +1041,84 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       notify(err instanceof Error ? err.message : 'Failed to save carousel settings.');
     } finally {
       setSavingCarousel(false);
+    }
+  };
+
+  const handleQuickResizeBanner = async (
+    ban: HeroBanner,
+    target: 'desktop' | 'mobile',
+    delta: number
+  ) => {
+    const resolved = resolveBannerConfig(ban);
+    const nextDesktop =
+      target === 'desktop'
+        ? Math.max(240, Math.min(950, resolved.layout.desktopHeight + delta))
+        : resolved.layout.desktopHeight;
+    const baseMobile = resolved.responsive.mobile.customized
+      ? resolved.responsive.mobile.height
+      : resolved.layout.mobileHeight;
+    const nextMobile =
+      target === 'mobile'
+        ? Math.max(200, Math.min(850, baseMobile + delta))
+        : resolved.layout.mobileHeight;
+
+    const updatedConfig = {
+      ...resolved,
+      layout: {
+        ...resolved.layout,
+        desktopHeight: nextDesktop,
+        mobileHeight: nextMobile,
+      },
+      responsive: {
+        ...resolved.responsive,
+        mobile:
+          target === 'mobile'
+            ? { ...resolved.responsive.mobile, customized: true, height: nextMobile }
+            : resolved.responsive.mobile,
+      },
+    };
+
+    try {
+      await saveBannerToFirestore({ ...ban, bannerConfig: updatedConfig }, false);
+      notify(
+        `${target === 'desktop' ? 'Desktop' : 'Mobile'} banner height updated to ${
+          target === 'desktop' ? nextDesktop : nextMobile
+        }px.`
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to resize banner.');
+    }
+  };
+
+  const handleDuplicateBanner = async (ban: HeroBanner) => {
+    setBusyAction(`dup-banner-${ban.id}`);
+    try {
+      const resolved = resolveBannerConfig(ban);
+      await saveBannerToFirestore(
+        {
+          ...ban,
+          id: undefined,
+          headline: `${getBannerDisplayTitle(ban)} (Copy)`,
+          active: false,
+          sortOrder: banners.length + 1,
+          bannerConfig: {
+            ...resolved,
+            texts: {
+              ...resolved.texts,
+              headline: {
+                ...resolved.texts.headline,
+                text: `${resolved.texts.headline.text || getBannerDisplayTitle(ban)} (Copy)`,
+              },
+            },
+          },
+        },
+        true
+      );
+      notify(`Duplicated "${getBannerDisplayTitle(ban)}" as Draft.`);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to duplicate banner.');
+    } finally {
+      setBusyAction(null);
     }
   };
 
@@ -1760,6 +1841,42 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <p className="mt-1.5 text-[11px] text-neutral-500 truncate">{kpi.meta}</p>
                   </button>
                 ))}
+              </div>
+
+              {/* Quick Storefront Access Studio Strip */}
+              <div className="bg-white border border-[#E5E5E5] p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-500">
+                      Direct Storefront Access
+                    </p>
+                    <h2 className="text-sm font-semibold text-black">
+                      Manage Every Homepage Section, Banner Size, Category &amp; Footer
+                    </h2>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+                  {(
+                    [
+                      { tab: 'homepage-layout' as AdminTab, label: 'Homepage Layout', sub: 'Promo Banners & Cards' },
+                      { tab: 'banners' as AdminTab, label: 'Hero Banners', sub: 'Sizes & Slides' },
+                      { tab: 'categories' as AdminTab, label: 'Categories', sub: 'Images & Order' },
+                      { tab: 'featured-products' as AdminTab, label: 'Featured & Tabs', sub: 'Filters & Cards' },
+                      { tab: 'theme-studio' as AdminTab, label: 'Theme & Motion', sub: 'Colors & Fonts' },
+                      { tab: 'content' as AdminTab, label: 'Footer & Copy', sub: 'Contact & Policies' },
+                    ]
+                  ).map((item) => (
+                    <button
+                      key={item.tab}
+                      type="button"
+                      onClick={() => requestTabChange(item.tab)}
+                      className="p-3 border border-[#E5E5E5] hover:border-black bg-[#FAFAFA] hover:bg-white text-left transition-colors cursor-pointer"
+                    >
+                      <p className="text-xs font-semibold text-black">{item.label}</p>
+                      <p className="text-[10px] text-neutral-500 mt-0.5 truncate">{item.sub}</p>
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -2645,10 +2762,75 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <p className="text-[11px] font-mono uppercase text-neutral-500 mb-1.5">
                           Message &amp; Specifications
                         </p>
-                        <p className="text-xs text-neutral-700 leading-relaxed bg-[#F8F8F8] p-3.5 border border-[#EFEFEF]">
+                        <p className="text-xs text-neutral-700 leading-relaxed bg-[#F8F8F8] p-3.5 border border-[#EFEFEF] whitespace-pre-line">
                           {selectedEnquiry.message}
                         </p>
                       </div>
+
+                      {selectedEnquiry.customDesignSnapshot && (
+                        <div className="pt-4 border-t border-[#EFEFEF] space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-[11px] font-mono uppercase text-black font-semibold">
+                              Custom Uniform Studio Specification
+                            </p>
+                            {selectedEnquiry.savedDesignId && (
+                              <span className="text-[10px] font-mono text-neutral-500">
+                                Design Ref: {selectedEnquiry.savedDesignId}
+                              </span>
+                            )}
+                          </div>
+                          <div className="p-3.5 bg-[#FAFAFA] border border-[#E5E5E5] space-y-2.5 text-xs">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="space-y-1">
+                                <p className="font-semibold text-black">
+                                  {selectedEnquiry.customDesignSnapshot.garmentName} ·{' '}
+                                  {selectedEnquiry.customDesignSnapshot.fabricName}
+                                  {selectedEnquiry.customDesignSnapshot.fabricGsm
+                                    ? ` (${selectedEnquiry.customDesignSnapshot.fabricGsm})`
+                                    : ''}
+                                </p>
+                                <p className="text-neutral-600">
+                                  Primary Shade: {selectedEnquiry.customDesignSnapshot.colors?.primary?.name} (
+                                  {selectedEnquiry.customDesignSnapshot.colors?.primary?.hex})
+                                </p>
+                                <p className="text-neutral-600">
+                                  Branding Method: {selectedEnquiry.customDesignSnapshot.brandingMethod} (
+                                  {selectedEnquiry.customDesignSnapshot.placements?.length || 0} slots)
+                                </p>
+                              </div>
+                              {selectedEnquiry.customDesignSnapshot.logoUrl && (
+                                <a
+                                  href={selectedEnquiry.customDesignSnapshot.logoUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="w-14 h-14 border border-[#DCDCDC] bg-white p-1 flex items-center justify-center shrink-0"
+                                  title="Open uploaded customer logo"
+                                >
+                                  <img
+                                    src={selectedEnquiry.customDesignSnapshot.logoUrl}
+                                    alt="Customer uploaded logo"
+                                    className="max-w-full max-h-full object-contain"
+                                  />
+                                </a>
+                              )}
+                            </div>
+
+                            {selectedEnquiry.customDesignSnapshot.placements &&
+                              selectedEnquiry.customDesignSnapshot.placements.length > 0 && (
+                                <div className="pt-2 border-t border-[#EAEAEA] space-y-1">
+                                  <p className="text-[10px] font-mono uppercase text-neutral-500">
+                                    Placements Breakdown
+                                  </p>
+                                  {selectedEnquiry.customDesignSnapshot.placements.map((p) => (
+                                    <p key={p.id} className="text-[11px] text-neutral-700">
+                                      • {p.zone}: {p.type === 'text' ? `Text "${p.textContent}"` : 'Logo'} ({p.methodName}, {p.sizePreset})
+                                    </p>
+                                  ))}
+                                </div>
+                              )}
+                          </div>
+                        </div>
+                      )}
 
                       {/* Quick Direct Contact Actions */}
                       <div className="pt-3 flex flex-wrap items-center gap-2">
@@ -2676,7 +2858,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         )}
                         <button
                           type="button"
-                          onClick={() => setActiveTab('quotations')}
+                          onClick={() => {
+                            setQuotationPrefillEnquiryId(selectedEnquiry.id);
+                            setActiveTab('quotations');
+                          }}
                           className="px-3.5 py-2 border border-black text-black hover:bg-black hover:text-white text-[11px] font-mono uppercase tracking-[0.1em] transition-colors cursor-pointer"
                         >
                           Create Quotation
@@ -2722,6 +2907,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               enquiries={enquiries}
               products={products}
               brandSettings={brandSettings}
+              prefillEnquiryId={quotationPrefillEnquiryId}
+              onClearPrefill={() => setQuotationPrefillEnquiryId(null)}
             />
           )}
 
@@ -2919,7 +3106,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   return (
                     <div
                       key={ban.id}
-                      className="bg-white border border-[#E5E5E5] p-5 flex flex-col md:flex-row md:items-center justify-between gap-5"
+                      className="bg-white border border-[#E5E5E5] p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5"
                     >
                       <div className="flex items-start gap-4 flex-1 min-w-0">
                         <div
@@ -2965,7 +3152,52 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {/* Quick Banner Size Up / Down Controls */}
+                        <div className="flex items-center border border-[#E5E5E5] bg-[#FAFAFA] text-[10px] font-mono">
+                          <span className="px-2 py-1.5 text-neutral-500 border-r border-[#E5E5E5]">
+                            D: {resolved.layout.desktopHeight}px
+                          </span>
+                          <button
+                            type="button"
+                            title="Decrease desktop banner height by 40px"
+                            onClick={() => void handleQuickResizeBanner(ban, 'desktop', -40)}
+                            className="px-2 py-1.5 hover:bg-black hover:text-white transition-colors cursor-pointer border-r border-[#E5E5E5]"
+                          >
+                            −40
+                          </button>
+                          <button
+                            type="button"
+                            title="Increase desktop banner height by 40px"
+                            onClick={() => void handleQuickResizeBanner(ban, 'desktop', 40)}
+                            className="px-2 py-1.5 hover:bg-black hover:text-white transition-colors cursor-pointer"
+                          >
+                            +40
+                          </button>
+                        </div>
+
+                        <div className="flex items-center border border-[#E5E5E5] bg-[#FAFAFA] text-[10px] font-mono">
+                          <span className="px-2 py-1.5 text-neutral-500 border-r border-[#E5E5E5]">
+                            M: {resolved.responsive.mobile.customized ? resolved.responsive.mobile.height : resolved.layout.mobileHeight}px
+                          </span>
+                          <button
+                            type="button"
+                            title="Decrease mobile banner height by 30px"
+                            onClick={() => void handleQuickResizeBanner(ban, 'mobile', -30)}
+                            className="px-2 py-1.5 hover:bg-black hover:text-white transition-colors cursor-pointer border-r border-[#E5E5E5]"
+                          >
+                            −30
+                          </button>
+                          <button
+                            type="button"
+                            title="Increase mobile banner height by 30px"
+                            onClick={() => void handleQuickResizeBanner(ban, 'mobile', 30)}
+                            className="px-2 py-1.5 hover:bg-black hover:text-white transition-colors cursor-pointer"
+                          >
+                            +30
+                          </button>
+                        </div>
+
                         <button
                           type="button"
                           disabled={idx === 0}
@@ -2998,6 +3230,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           }`}
                         >
                           {ban.active ? 'Active' : 'Draft'}
+                        </button>
+                        <button
+                          type="button"
+                          title="Duplicate banner"
+                          disabled={busyAction === `dup-banner-${ban.id}`}
+                          onClick={() => void handleDuplicateBanner(ban)}
+                          className="p-1.5 border border-[#DCDCDC] text-neutral-600 hover:text-black hover:border-black cursor-pointer"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
@@ -3156,6 +3397,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               categories={categories}
               products={products}
               onNavigateTab={requestTabChange}
+              onNotify={notify}
+              onDirtyChange={setStudioDirty}
+            />
+          )}
+
+          {/* 8E. CUSTOM UNIFORM STUDIO */}
+          {activeTab === 'custom-uniforms' && (
+            <CustomUniformStudioPanel
+              brandSettings={brandSettings}
               onNotify={notify}
               onDirtyChange={setStudioDirty}
             />

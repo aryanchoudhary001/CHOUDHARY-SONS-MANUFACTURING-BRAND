@@ -35,6 +35,7 @@ import {
   normalizeHomepageLayoutConfig,
   normalizeThemeStudioConfig,
 } from '../config/storefrontStudio';
+import { normalizeCustomUniformStudioConfig } from '../config/customUniformStudio';
 import {
   AdminUserRecord,
   AnimationPresetId,
@@ -44,7 +45,9 @@ import {
   CampaignStatus,
   CampaignType,
   Category,
+  CustomDesignSnapshot,
   CustomerProfile,
+  CustomUniformStudioConfig,
   EmailCampaign,
   Enquiry,
   EnquiryStatus,
@@ -59,6 +62,7 @@ import {
   QuotationItem,
   QuotationStatus,
   SavedAddress,
+  SavedUniformDesign,
   SilhouetteItem,
   ThemePresetId,
   ThemeStudioConfig,
@@ -239,6 +243,10 @@ function mapDocToBanner(id: string, data: Record<string, unknown>): HeroBanner {
   };
 }
 
+function stripUndefinedFields<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
 function mapDocToEnquiry(id: string, data: Record<string, unknown>): Enquiry {
   const contactPerson = (data.contactPerson as string) || '';
   const productReq = (data.productRequirement as string) || '';
@@ -249,7 +257,12 @@ function mapDocToEnquiry(id: string, data: Record<string, unknown>): Enquiry {
   return {
     id,
     enquiryId: (data.enquiryId as string) || id,
-    source: data.source === 'Contact' ? 'Contact' : 'Bulk Orders',
+    source:
+      data.source === 'Contact'
+        ? 'Contact'
+        : data.source === 'Custom Uniforms'
+          ? 'Custom Uniforms'
+          : 'Bulk Orders',
     companyName: (data.companyName as string) || '',
     contactName: contactPerson,
     contactPerson,
@@ -267,9 +280,76 @@ function mapDocToEnquiry(id: string, data: Record<string, unknown>): Enquiry {
     message: msg,
     internalNotes: typeof data.internalNotes === 'string' ? data.internalNotes : '',
     customerUid: typeof data.customerUid === 'string' && data.customerUid ? data.customerUid : undefined,
+    savedDesignId:
+      typeof data.savedDesignId === 'string' && data.savedDesignId
+        ? data.savedDesignId
+        : undefined,
+    customDesignSnapshot:
+      data.customDesignSnapshot && typeof data.customDesignSnapshot === 'object'
+        ? (data.customDesignSnapshot as CustomDesignSnapshot)
+        : undefined,
     status: (data.status as EnquiryStatus) || 'New',
     createdAt: formatTimestamp(data.createdAt),
     updatedAt: formatTimestamp(data.updatedAt),
+  };
+}
+
+function mapDocToSavedDesign(id: string, data: Record<string, unknown>): SavedUniformDesign {
+  const createdStr = formatTimestamp(data.createdAt);
+  const updatedStr = formatTimestamp(data.updatedAt) || createdStr;
+  return {
+    id,
+    designId: typeof data.designId === 'string' && data.designId ? data.designId : id,
+    customerUid: typeof data.customerUid === 'string' ? data.customerUid : '',
+    title: typeof data.title === 'string' && data.title ? data.title : 'Custom Uniform Design',
+    industryId: (data.industryId as string) || '',
+    industryName: (data.industryName as string) || '',
+    otherIndustry: typeof data.otherIndustry === 'string' ? data.otherIndustry : '',
+    garmentId: (data.garmentId as string) || '',
+    garmentName: (data.garmentName as string) || '',
+    silhouette: (data.silhouette as SavedUniformDesign['silhouette']) || 'formal-shirt',
+    fabricId: (data.fabricId as string) || '',
+    fabricName: (data.fabricName as string) || '',
+    fabricComposition: typeof data.fabricComposition === 'string' ? data.fabricComposition : '',
+    fabricGsm: typeof data.fabricGsm === 'string' ? data.fabricGsm : '',
+    colors:
+      data.colors && typeof data.colors === 'object'
+        ? (data.colors as SavedUniformDesign['colors'])
+        : {
+            primary: { name: 'Midnight Navy', hex: '#1B2838' },
+            secondary: { name: 'Midnight Navy', hex: '#1B2838' },
+            collar: { name: 'Midnight Navy', hex: '#1B2838' },
+            sleeves: { name: 'Midnight Navy', hex: '#1B2838' },
+            pocket: { name: 'Midnight Navy', hex: '#1B2838' },
+            trim: { name: 'Crisp White', hex: '#F5F5F3' },
+            trouser: { name: 'Obsidian Black', hex: '#141414' },
+          },
+    logoUrl: typeof data.logoUrl === 'string' ? data.logoUrl : '',
+    logoPublicId: typeof data.logoPublicId === 'string' ? data.logoPublicId : '',
+    brandingMethod: (data.brandingMethod as string) || 'Precision Machine Embroidery',
+    placements: Array.isArray(data.placements)
+      ? (data.placements as SavedUniformDesign['placements'])
+      : [],
+    measurementMode:
+      data.measurementMode === 'custom' || data.measurementMode === 'both'
+        ? data.measurementMode
+        : 'standard',
+    unit: data.unit === 'cm' ? 'cm' : 'in',
+    standardSizes:
+      data.standardSizes && typeof data.standardSizes === 'object'
+        ? (data.standardSizes as Record<string, number>)
+        : {},
+    customMeasurements:
+      data.customMeasurements && typeof data.customMeasurements === 'object'
+        ? (data.customMeasurements as Record<string, string>)
+        : {},
+    fitNotes: typeof data.fitNotes === 'string' ? data.fitNotes : '',
+    totalUnits: typeof data.totalUnits === 'number' ? data.totalUnits : 0,
+    notes: typeof data.notes === 'string' ? data.notes : '',
+    deliveryTimeline: typeof data.deliveryTimeline === 'string' ? data.deliveryTimeline : '',
+    repeatOrder: Boolean(data.repeatOrder),
+    createdAt: createdStr,
+    updatedAt: updatedStr,
   };
 }
 
@@ -520,7 +600,7 @@ export function subscribeAllBannersAdmin(onData: (banners: HeroBanner[]) => void
 export function subscribePublicSiteContent(onData: (settings: Partial<BrandSettings>) => void) {
   const q = query(
     collection(db, 'site_content'),
-    where('docId', 'in', ['branding', 'about', 'contact', 'policies'])
+    where('docId', 'in', ['branding', 'about', 'contact', 'policies', 'custom-uniforms'])
   );
   return onSnapshot(
     q,
@@ -577,6 +657,12 @@ export function subscribePublicSiteContent(onData: (settings: Partial<BrandSetti
           if (typeof data.privacyPolicy === 'string') merged.privacyPolicy = data.privacyPolicy;
           if (typeof data.shippingPolicy === 'string') merged.shippingPolicy = data.shippingPolicy;
           if (typeof data.returnsPolicy === 'string') merged.returnsPolicy = data.returnsPolicy;
+        } else if (d.id === 'custom-uniforms') {
+          if (data.customUniformStudio && typeof data.customUniformStudio === 'object') {
+            merged.customUniformStudio = normalizeCustomUniformStudioConfig(
+              data.customUniformStudio as Partial<CustomUniformStudioConfig>
+            );
+          }
         }
       });
       onData(merged);
@@ -686,6 +772,27 @@ export function subscribeCustomerEnquiries(uid: string, onData: (enquiries: Enqu
     },
     (error) => {
       handleFirestoreError(error, OperationType.LIST, 'enquiries', false);
+      onData([]);
+    }
+  );
+}
+
+export function subscribeCustomerSavedDesigns(
+  uid: string,
+  onData: (designs: SavedUniformDesign[]) => void
+) {
+  const safeUid = sanitizeId(uid);
+  const q = query(collection(db, 'saved_designs'), where('customerUid', '==', safeUid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapDocToSavedDesign(d.id, d.data()))
+        .sort((a, b) => (b.updatedAt || b.createdAt || '').localeCompare(a.updatedAt || a.createdAt || ''));
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'saved_designs', false);
       onData([]);
     }
   );
@@ -1281,7 +1388,7 @@ export async function deleteBannerFromFirestore(bannerId: string): Promise<void>
 }
 
 export async function saveSiteContentDoc(
-  docId: 'branding' | 'about' | 'contact' | 'policies' | 'settings',
+  docId: 'branding' | 'about' | 'contact' | 'policies' | 'settings' | 'custom-uniforms',
   fields: Record<string, unknown>
 ): Promise<void> {
   try {
@@ -1297,6 +1404,20 @@ export async function saveSiteContentDoc(
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `site_content/${docId}`);
   }
+}
+
+export async function saveCustomUniformStudioConfigToFirestore(
+  config: CustomUniformStudioConfig
+): Promise<void> {
+  const normalized = stripUndefinedFields(
+    normalizeCustomUniformStudioConfig({
+      ...config,
+      updatedAt: new Date().toISOString(),
+    })
+  );
+  await saveSiteContentDoc('custom-uniforms', {
+    customUniformStudio: normalized,
+  });
 }
 
 export async function saveThemeAnimationSettingsToFirestore(
@@ -1345,7 +1466,9 @@ export async function saveThemeStudioConfigToFirestore(
 export async function saveFeaturedProductsConfigToFirestore(
   config: FeaturedProductsConfig
 ): Promise<void> {
-  const normalized = normalizeFeaturedProductsConfig(config);
+  const normalized = JSON.parse(
+    JSON.stringify(normalizeFeaturedProductsConfig(config))
+  ) as FeaturedProductsConfig;
   await saveSiteContentDoc('branding', {
     featuredProducts: normalized,
   });
@@ -1354,14 +1477,58 @@ export async function saveFeaturedProductsConfigToFirestore(
 export async function saveHomepageLayoutConfigToFirestore(
   config: HomepageLayoutConfig
 ): Promise<void> {
-  const normalized = normalizeHomepageLayoutConfig(config);
+  const normalized = JSON.parse(
+    JSON.stringify(normalizeHomepageLayoutConfig(config))
+  ) as HomepageLayoutConfig;
   await saveSiteContentDoc('branding', {
     homepageLayout: normalized,
   });
 }
 
+export async function saveUniformDesignToFirestore(input: {
+  designId?: string;
+  customerUid: string;
+  title: string;
+  snapshot: CustomDesignSnapshot;
+  isNew?: boolean;
+}): Promise<string> {
+  const safeUid = sanitizeId(input.customerUid);
+  const isNew = input.isNew ?? !input.designId;
+  const designId = sanitizeId(input.designId || `DES-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+  const cleanSnapshot = stripUndefinedFields(input.snapshot);
+  const payload = {
+    ...cleanSnapshot,
+    designId,
+    customerUid: safeUid,
+    title: (input.title || `${cleanSnapshot.garmentName || 'Custom Uniform'} Design`).trim().slice(0, 140),
+    updatedAt: serverTimestamp(),
+    ...(isNew ? { createdAt: serverTimestamp() } : {}),
+  };
+
+  try {
+    await setDoc(doc(db, 'saved_designs', designId), payload, { merge: true });
+    return designId;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      isNew ? OperationType.CREATE : OperationType.UPDATE,
+      `saved_designs/${designId}`
+    );
+    return designId;
+  }
+}
+
+export async function deleteUniformDesignFromFirestore(designId: string): Promise<void> {
+  const safeId = sanitizeId(designId);
+  try {
+    await deleteDoc(doc(db, 'saved_designs', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `saved_designs/${safeId}`);
+  }
+}
+
 export async function submitEnquiryToFirestore(input: {
-  source: 'Bulk Orders' | 'Contact';
+  source: 'Bulk Orders' | 'Contact' | 'Custom Uniforms';
   companyName: string;
   contactPerson: string;
   phone: string;
@@ -1373,6 +1540,8 @@ export async function submitEnquiryToFirestore(input: {
   timeline: string;
   message: string;
   customerUid?: string | null;
+  savedDesignId?: string | null;
+  customDesignSnapshot?: CustomDesignSnapshot | null;
 }): Promise<string> {
   const enquiryId = sanitizeId(`ENQ-${Date.now()}`);
   const activeUid =
@@ -1381,6 +1550,9 @@ export async function submitEnquiryToFirestore(input: {
       : auth.currentUser?.uid
         ? sanitizeId(auth.currentUser.uid)
         : null;
+  const cleanSnapshot = input.customDesignSnapshot
+    ? stripUndefinedFields(input.customDesignSnapshot)
+    : null;
   try {
     await setDoc(doc(db, 'enquiries', enquiryId), {
       enquiryId,
@@ -1390,12 +1562,14 @@ export async function submitEnquiryToFirestore(input: {
       phone: (input.phone || 'Not provided').trim().slice(0, 40),
       email: input.email.trim().slice(0, 160),
       industry: (input.industry || 'General').trim().slice(0, 120),
-      productRequirement: (input.productRequirement || 'Uniforms').trim().slice(0, 200),
+      productRequirement: (input.productRequirement || 'Uniforms').trim().slice(0, 240),
       quantity: (input.quantity || 'To be discussed').trim().slice(0, 80),
-      customisationDetails: (input.customisationDetails || 'Standard').trim().slice(0, 240),
+      customisationDetails: (input.customisationDetails || 'Standard').trim().slice(0, 500),
       timeline: (input.timeline || 'Flexible').trim().slice(0, 120),
-      message: (input.message || 'Quotation requested').trim().slice(0, 2000),
+      message: (input.message || 'Quotation requested').trim().slice(0, 4000),
       customerUid: activeUid ? sanitizeId(activeUid) : null,
+      ...(input.savedDesignId ? { savedDesignId: sanitizeId(input.savedDesignId) } : {}),
+      ...(cleanSnapshot ? { customDesignSnapshot: cleanSnapshot } : {}),
       status: 'New',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),

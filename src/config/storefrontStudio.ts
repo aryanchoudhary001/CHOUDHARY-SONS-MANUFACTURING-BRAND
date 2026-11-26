@@ -1,12 +1,19 @@
 import type React from 'react';
 import {
   AnimationPresetId,
+  CategoryDisplayConfig,
   FeaturedProductCardOptions,
   FeaturedProductsConfig,
+  FooterExtrasConfig,
   HomepageLayoutConfig,
   HomepageSectionConfig,
+  HorizontalPromoBannerConfig,
+  PageRoute,
   ProductAspectRatioOption,
+  PromoCardsSectionConfig,
   SavedCustomTheme,
+  ShopAllCtaConfig,
+  SmallPromoCardItem,
   StudioFontId,
   ThemeColorsConfig,
   ThemeHeaderConfig,
@@ -681,6 +688,9 @@ export const DEFAULT_FEATURED_PRODUCTS_CONFIG: FeaturedProductsConfig = {
   maxDisplay: 8,
   items: [],
   cardOptions: { ...DEFAULT_FEATURED_CARD_OPTIONS },
+  showCategoryFilters: true,
+  selectedFilterCategorySlugs: [],
+  showCollectionTabs: true,
 };
 
 export function normalizeFeaturedProductsConfig(
@@ -750,6 +760,13 @@ export function normalizeFeaturedProductsConfig(
           : 4,
       mobileColumns: rawCard.mobileColumns === 1 ? 1 : 2,
     },
+    showCategoryFilters:
+      raw?.showCategoryFilters !== undefined ? Boolean(raw.showCategoryFilters) : true,
+    selectedFilterCategorySlugs: Array.isArray(raw?.selectedFilterCategorySlugs)
+      ? raw.selectedFilterCategorySlugs.filter((x) => typeof x === 'string').slice(0, 30)
+      : [],
+    showCollectionTabs:
+      raw?.showCollectionTabs !== undefined ? Boolean(raw.showCollectionTabs) : true,
   };
 }
 
@@ -757,10 +774,127 @@ export function normalizeFeaturedProductsConfig(
 // HOMEPAGE LAYOUT STUDIO DEFAULTS & NORMALIZER
 // ---------------------------------------------------------------------------
 
+export const DEFAULT_CUSTOM_UNIFORM_BANNER: HorizontalPromoBannerConfig = {
+  kicker: 'BESPOKE MANUFACTURING',
+  title: 'CREATE YOUR SIGNATURE UNIFORM',
+  subtitle: 'Your Brand. Your Uniform. Your Identity.',
+  buttonLabel: 'EXPLORE CUSTOM UNIFORMS',
+  buttonLinkType: 'route',
+  buttonTarget: 'custom-uniforms',
+  clickableBanner: true,
+  imageUrl: '',
+  imagePublicId: '',
+  theme: 'black',
+  styleVariant: 'split-minimal',
+  heightPx: 210,
+  mobileHeightPx: 185,
+  overlayOpacity: 45,
+};
+
+export const DEFAULT_SHOP_ALL_CTA: ShopAllCtaConfig = {
+  buttonLabel: 'EXPLORE ALL PRODUCTS',
+  helperText: 'Browse all active uniform divisions, ready styles, and bulk specifications.',
+  buttonRoute: 'products',
+  style: 'solid',
+};
+
+export const DEFAULT_CAMPAIGN_BANNER_2: HorizontalPromoBannerConfig = {
+  kicker: 'INSTITUTIONAL UNIFORM PROGRAMS',
+  title: 'Engineered for Consistency Across Every Shift & Department',
+  subtitle:
+    'Archived size matrices XS–4XL, mill-verified fabrics, and computerised logo embroidery.',
+  buttonLabel: 'REQUEST BULK QUOTE',
+  buttonLinkType: 'route',
+  buttonTarget: 'bulk-orders',
+  clickableBanner: false,
+  imageUrl: '',
+  imagePublicId: '',
+  theme: 'neutral',
+  styleVariant: 'editorial-bar',
+  heightPx: 200,
+  mobileHeightPx: 180,
+  overlayOpacity: 35,
+};
+
+export const DEFAULT_PROMO_CARDS: PromoCardsSectionConfig = {
+  layout: '3-col',
+  cardStyle: 'minimal',
+  items: [
+    {
+      id: 'promo-corporate',
+      enabled: true,
+      sortOrder: 1,
+      kicker: 'EXECUTIVE DIVISION',
+      title: 'Corporate Uniform Solutions',
+      description:
+        'Tailored suiting, structured blazers, and crisp dress shirts built for front-office identity.',
+      imageUrl: '',
+      imagePublicId: '',
+      ctaLabel: 'Explore Corporate',
+      linkType: 'category',
+      linkTarget: 'corporate-uniforms',
+      theme: 'light',
+    },
+    {
+      id: 'promo-industrial',
+      enabled: true,
+      sortOrder: 2,
+      kicker: 'TECHNICAL DIVISION',
+      title: 'Industrial & Technical Workwear',
+      description:
+        'High-GSM twill coveralls, utility cargo sets, and hi-vis protective apparel.',
+      imageUrl: '',
+      imagePublicId: '',
+      ctaLabel: 'Explore Workwear',
+      linkType: 'category',
+      linkTarget: 'industrial-workwear',
+      theme: 'neutral',
+    },
+    {
+      id: 'promo-hospitality',
+      enabled: true,
+      sortOrder: 3,
+      kicker: 'SERVICE & CARE',
+      title: 'Hospitality & Healthcare Apparel',
+      description:
+        'Breathable culinary jackets, concierge tailoring, and antimicrobial clinical scrubs.',
+      imageUrl: '',
+      imagePublicId: '',
+      ctaLabel: 'Explore Hospitality',
+      linkType: 'category',
+      linkTarget: 'hospitality-uniforms',
+      theme: 'light',
+    },
+  ],
+};
+
+export const DEFAULT_CATEGORY_DISPLAY: CategoryDisplayConfig = {
+  cardStyle: 'minimal-square',
+  progressiveRevealEnabled: true,
+  initialRows: 3,
+  revealDelayMs: 2200,
+  showProductCount: true,
+  showBespokeTile: true,
+};
+
+export const DEFAULT_FOOTER_EXTRAS: FooterExtrasConfig = {
+  showCategories: true,
+  showNavigation: true,
+  showContact: true,
+  showAccountColumn: true,
+  showTermsLink: true,
+  termsAndConditions:
+    'All institutional and sample orders are governed by pre-production fabric and fit approvals, agreed dispatch schedules, and formal written quotation terms issued by CHOUDHARY & SONS.',
+  instagramUrl: '',
+  linkedinUrl: '',
+  whatsappUrl: '',
+  copyrightText: '',
+};
+
 export const DEFAULT_HOMEPAGE_SECTIONS: HomepageSectionConfig[] = [
   {
     id: 'hero-banner',
-    label: 'Homepage Hero / Banner',
+    label: '1 · Main Hero Banner',
     visible: true,
     sortOrder: 1,
     kicker: 'CHOUDHARY & SONS',
@@ -769,18 +903,18 @@ export const DEFAULT_HOMEPAGE_SECTIONS: HomepageSectionConfig[] = [
     layout: 'carousel',
   },
   {
-    id: 'editorial-campaigns',
-    label: 'Editorial Campaign Lookbook',
+    id: 'custom-uniform-banner',
+    label: '2 · Custom Uniform Promo Banner',
     visible: true,
     sortOrder: 2,
-    kicker: 'Editorial Lookbook',
-    title: 'Featured Campaigns & Divisions',
-    subtitle: 'Curated seasonal divisions and active institutional campaign cards.',
-    layout: 'carousel',
+    kicker: 'BESPOKE MANUFACTURING',
+    title: 'CREATE YOUR SIGNATURE UNIFORM',
+    subtitle: 'Your Brand. Your Uniform. Your Identity.',
+    layout: 'split-minimal',
   },
   {
     id: 'shop-by-category',
-    label: 'Shop by Category',
+    label: '3 · Shop by Category',
     visible: true,
     sortOrder: 3,
     kicker: 'Shop by Category',
@@ -790,10 +924,41 @@ export const DEFAULT_HOMEPAGE_SECTIONS: HomepageSectionConfig[] = [
     selectedCategorySlugs: [],
   },
   {
-    id: 'featured-products',
-    label: 'Featured Products',
+    id: 'shop-all-cta',
+    label: '4 · Shop All / Explore Collection CTA',
     visible: true,
     sortOrder: 4,
+    kicker: 'Complete Catalog',
+    title: 'EXPLORE ALL PRODUCTS',
+    subtitle: 'View our full manufacturing line across every uniform category.',
+    layout: 'centered',
+  },
+  {
+    id: 'campaign-banner-2',
+    label: '5 · Second Horizontal Campaign Banner',
+    visible: true,
+    sortOrder: 5,
+    kicker: 'INSTITUTIONAL UNIFORM PROGRAMS',
+    title: 'Engineered for Consistency Across Every Shift & Department',
+    subtitle:
+      'Archived size matrices XS–4XL, mill-verified fabrics, and computerised logo embroidery.',
+    layout: 'editorial-bar',
+  },
+  {
+    id: 'promo-cards',
+    label: '6 · Small Promotional Cards',
+    visible: true,
+    sortOrder: 6,
+    kicker: 'Key Divisions',
+    title: 'Focused Uniform Programs',
+    subtitle: 'Compact direct links to our primary institutional sectors.',
+    layout: '3-col',
+  },
+  {
+    id: 'featured-products',
+    label: '7 · Products & Category Filter Grid',
+    visible: true,
+    sortOrder: 7,
     kicker: 'Curated Selection',
     title: 'Trending & Featured Apparel',
     subtitle: 'Signature uniforms and institutional styles managed in Featured Products Studio.',
@@ -801,10 +966,20 @@ export const DEFAULT_HOMEPAGE_SECTIONS: HomepageSectionConfig[] = [
     maxItems: 8,
   },
   {
-    id: 'new-arrivals',
-    label: 'New Arrivals & Best Sellers',
+    id: 'editorial-campaigns',
+    label: 'Optional · Editorial Lookbook Carousel',
     visible: false,
-    sortOrder: 5,
+    sortOrder: 8,
+    kicker: 'Editorial Lookbook',
+    title: 'Featured Campaigns & Divisions',
+    subtitle: 'Curated seasonal divisions and active institutional campaign cards.',
+    layout: 'carousel',
+  },
+  {
+    id: 'new-arrivals',
+    label: 'Optional · New Arrivals & Staples',
+    visible: false,
+    sortOrder: 9,
     kicker: 'Latest Releases',
     title: 'New Arrivals & High-Volume Staples',
     subtitle: 'Freshly added catalog silhouettes ready for sampling or bulk institutional rollout.',
@@ -814,9 +989,9 @@ export const DEFAULT_HOMEPAGE_SECTIONS: HomepageSectionConfig[] = [
   },
   {
     id: 'brand-editorial',
-    label: 'Brand & Factory Capabilities',
-    visible: true,
-    sortOrder: 6,
+    label: 'Optional · Factory Capabilities Grid',
+    visible: false,
+    sortOrder: 10,
     kicker: 'Factory Direct Advantage',
     title: 'Built for Teams That Cannot Compromise on Presentation',
     subtitle: 'In-house pattern engineering, mill-verified fabrics, graded sizing, and custom embroidery.',
@@ -824,9 +999,9 @@ export const DEFAULT_HOMEPAGE_SECTIONS: HomepageSectionConfig[] = [
   },
   {
     id: 'testimonials',
-    label: 'Institutional Testimonials',
+    label: 'Optional · Institutional Testimonials',
     visible: false,
-    sortOrder: 7,
+    sortOrder: 11,
     kicker: 'Client Voices',
     title: 'Trusted by Leading Organisations',
     subtitle: 'Verified institutional partners across aviation, hospitality, healthcare, and corporate offices.',
@@ -834,9 +1009,9 @@ export const DEFAULT_HOMEPAGE_SECTIONS: HomepageSectionConfig[] = [
   },
   {
     id: 'bulk-enquiry',
-    label: 'Bulk Order & Corporate Enquiry',
-    visible: true,
-    sortOrder: 8,
+    label: 'Optional · Bulk Order & Corporate Band',
+    visible: false,
+    sortOrder: 12,
     kicker: 'Corporate · Industrial · Hospitality · Healthcare',
     title: 'Outfitting a Team of 25 or 2,500?',
     subtitle:
@@ -849,7 +1024,109 @@ export const DEFAULT_HOMEPAGE_LAYOUT: HomepageLayoutConfig = {
   version: 1,
   sections: DEFAULT_HOMEPAGE_SECTIONS.map((s) => ({ ...s })),
   footerVisible: true,
+  customUniformBanner: { ...DEFAULT_CUSTOM_UNIFORM_BANNER },
+  shopAllCta: { ...DEFAULT_SHOP_ALL_CTA },
+  campaignBanner2: { ...DEFAULT_CAMPAIGN_BANNER_2 },
+  promoCards: {
+    ...DEFAULT_PROMO_CARDS,
+    items: DEFAULT_PROMO_CARDS.items.map((item) => ({ ...item })),
+  },
+  categorySettings: { ...DEFAULT_CATEGORY_DISPLAY },
+  footerExtras: { ...DEFAULT_FOOTER_EXTRAS },
 };
+
+function normalizeHorizontalBanner(
+  raw: Partial<HorizontalPromoBannerConfig> | undefined,
+  fallback: HorizontalPromoBannerConfig
+): HorizontalPromoBannerConfig {
+  const validThemes = ['black', 'charcoal', 'light', 'neutral'] as const;
+  const validVariants = ['split-minimal', 'centered-strip', 'editorial-bar'] as const;
+  const validLinkTypes = ['route', 'category', 'external'] as const;
+  return {
+    kicker: typeof raw?.kicker === 'string' ? raw.kicker.slice(0, 100) : fallback.kicker,
+    title: typeof raw?.title === 'string' ? raw.title.slice(0, 160) : fallback.title,
+    subtitle: typeof raw?.subtitle === 'string' ? raw.subtitle.slice(0, 280) : fallback.subtitle,
+    buttonLabel:
+      typeof raw?.buttonLabel === 'string' ? raw.buttonLabel.slice(0, 60) : fallback.buttonLabel,
+    buttonLinkType:
+      raw?.buttonLinkType && (validLinkTypes as readonly string[]).includes(raw.buttonLinkType)
+        ? raw.buttonLinkType
+        : fallback.buttonLinkType,
+    buttonTarget:
+      typeof raw?.buttonTarget === 'string' ? raw.buttonTarget.slice(0, 300) : fallback.buttonTarget,
+    clickableBanner:
+      raw?.clickableBanner !== undefined ? Boolean(raw.clickableBanner) : fallback.clickableBanner,
+    imageUrl: typeof raw?.imageUrl === 'string' ? raw.imageUrl.slice(0, 600) : fallback.imageUrl,
+    imagePublicId:
+      typeof raw?.imagePublicId === 'string'
+        ? raw.imagePublicId.slice(0, 300)
+        : fallback.imagePublicId,
+    theme:
+      raw?.theme && (validThemes as readonly string[]).includes(raw.theme)
+        ? raw.theme
+        : fallback.theme,
+    styleVariant:
+      raw?.styleVariant && (validVariants as readonly string[]).includes(raw.styleVariant)
+        ? raw.styleVariant
+        : fallback.styleVariant,
+    heightPx:
+      typeof raw?.heightPx === 'number'
+        ? Math.min(480, Math.max(120, Math.round(raw.heightPx)))
+        : fallback.heightPx,
+    mobileHeightPx:
+      typeof raw?.mobileHeightPx === 'number'
+        ? Math.min(420, Math.max(110, Math.round(raw.mobileHeightPx)))
+        : fallback.mobileHeightPx,
+    overlayOpacity:
+      typeof raw?.overlayOpacity === 'number'
+        ? Math.min(90, Math.max(0, Math.round(raw.overlayOpacity)))
+        : fallback.overlayOpacity,
+  };
+}
+
+function normalizePromoCards(
+  raw?: Partial<PromoCardsSectionConfig> | null
+): PromoCardsSectionConfig {
+  const validThemes = ['light', 'dark', 'neutral'] as const;
+  const validLinks = ['category', 'route', 'external'] as const;
+  const items: SmallPromoCardItem[] = Array.isArray(raw?.items)
+    ? raw.items
+        .filter((item) => item && typeof item === 'object' && typeof item.id === 'string')
+        .map((item, idx) => ({
+          id: item.id,
+          enabled: item.enabled !== false,
+          sortOrder: typeof item.sortOrder === 'number' ? item.sortOrder : idx + 1,
+          kicker: typeof item.kicker === 'string' ? item.kicker.slice(0, 60) : '',
+          title: typeof item.title === 'string' ? item.title.slice(0, 100) : 'Uniform Division',
+          description:
+            typeof item.description === 'string' ? item.description.slice(0, 220) : '',
+          imageUrl: typeof item.imageUrl === 'string' ? item.imageUrl.slice(0, 600) : '',
+          imagePublicId:
+            typeof item.imagePublicId === 'string' ? item.imagePublicId.slice(0, 300) : '',
+          ctaLabel: typeof item.ctaLabel === 'string' ? item.ctaLabel.slice(0, 48) : 'Explore',
+          linkType:
+            item.linkType && (validLinks as readonly string[]).includes(item.linkType)
+              ? item.linkType
+              : 'category',
+          linkTarget: typeof item.linkTarget === 'string' ? item.linkTarget.slice(0, 300) : '',
+          theme:
+            item.theme && (validThemes as readonly string[]).includes(item.theme)
+              ? item.theme
+              : 'light',
+        }))
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .slice(0, 6)
+    : DEFAULT_PROMO_CARDS.items.map((item) => ({ ...item }));
+
+  return {
+    layout: raw?.layout === '2-col' ? '2-col' : '3-col',
+    cardStyle:
+      raw?.cardStyle === 'bordered' || raw?.cardStyle === 'overlay'
+        ? raw.cardStyle
+        : 'minimal',
+    items,
+  };
+}
 
 export function normalizeHomepageLayoutConfig(
   raw?: Partial<HomepageLayoutConfig> | null
@@ -862,13 +1139,30 @@ export function normalizeHomepageLayoutConfig(
     }
   });
 
+  // Detect whether existing Firestore doc already uses the Step 1 section list
+  const hasStep1Sections =
+    byId.has('custom-uniform-banner') ||
+    byId.has('shop-all-cta') ||
+    byId.has('campaign-banner-2') ||
+    byId.has('promo-cards');
+
   const merged: HomepageSectionConfig[] = DEFAULT_HOMEPAGE_SECTIONS.map((def) => {
     const found = byId.get(def.id);
     if (!found) return { ...def };
     return {
       ...def,
-      visible: found.visible !== undefined ? Boolean(found.visible) : def.visible,
-      sortOrder: typeof found.sortOrder === 'number' ? found.sortOrder : def.sortOrder,
+      visible:
+        !hasStep1Sections && def.id === 'editorial-campaigns'
+          ? false
+          : !hasStep1Sections && def.id === 'brand-editorial'
+            ? false
+            : !hasStep1Sections && def.id === 'bulk-enquiry'
+              ? false
+              : found.visible !== undefined
+                ? Boolean(found.visible)
+                : def.visible,
+      sortOrder:
+        hasStep1Sections && typeof found.sortOrder === 'number' ? found.sortOrder : def.sortOrder,
       kicker: typeof found.kicker === 'string' ? found.kicker.slice(0, 120) : def.kicker,
       title: typeof found.title === 'string' ? found.title.slice(0, 160) : def.title,
       subtitle: typeof found.subtitle === 'string' ? found.subtitle.slice(0, 400) : def.subtitle,
@@ -886,9 +1180,91 @@ export function normalizeHomepageLayoutConfig(
     };
   }).sort((a, b) => a.sortOrder - b.sortOrder);
 
+  const rawCta = raw?.shopAllCta;
+  const shopAllCta: ShopAllCtaConfig = {
+    buttonLabel:
+      typeof rawCta?.buttonLabel === 'string' && rawCta.buttonLabel.trim()
+        ? rawCta.buttonLabel.slice(0, 60)
+        : DEFAULT_SHOP_ALL_CTA.buttonLabel,
+    helperText:
+      typeof rawCta?.helperText === 'string'
+        ? rawCta.helperText.slice(0, 200)
+        : DEFAULT_SHOP_ALL_CTA.helperText,
+    buttonRoute:
+      typeof rawCta?.buttonRoute === 'string' && rawCta.buttonRoute
+        ? (rawCta.buttonRoute as PageRoute)
+        : 'products',
+    style: rawCta?.style === 'outline' ? 'outline' : 'solid',
+  };
+
+  const rawCat = raw?.categorySettings;
+  const categorySettings: CategoryDisplayConfig = {
+    cardStyle:
+      rawCat?.cardStyle === 'editorial-4x5' || rawCat?.cardStyle === 'compact-row'
+        ? rawCat.cardStyle
+        : 'minimal-square',
+    progressiveRevealEnabled:
+      rawCat?.progressiveRevealEnabled !== undefined
+        ? Boolean(rawCat.progressiveRevealEnabled)
+        : DEFAULT_CATEGORY_DISPLAY.progressiveRevealEnabled,
+    initialRows:
+      typeof rawCat?.initialRows === 'number'
+        ? Math.min(6, Math.max(1, Math.round(rawCat.initialRows)))
+        : DEFAULT_CATEGORY_DISPLAY.initialRows,
+    revealDelayMs:
+      typeof rawCat?.revealDelayMs === 'number'
+        ? Math.min(8000, Math.max(800, Math.round(rawCat.revealDelayMs)))
+        : DEFAULT_CATEGORY_DISPLAY.revealDelayMs,
+    showProductCount:
+      rawCat?.showProductCount !== undefined
+        ? Boolean(rawCat.showProductCount)
+        : DEFAULT_CATEGORY_DISPLAY.showProductCount,
+    showBespokeTile:
+      rawCat?.showBespokeTile !== undefined
+        ? Boolean(rawCat.showBespokeTile)
+        : DEFAULT_CATEGORY_DISPLAY.showBespokeTile,
+  };
+
+  const rawFooter = raw?.footerExtras;
+  const footerExtras: FooterExtrasConfig = {
+    showCategories:
+      rawFooter?.showCategories !== undefined ? Boolean(rawFooter.showCategories) : true,
+    showNavigation:
+      rawFooter?.showNavigation !== undefined ? Boolean(rawFooter.showNavigation) : true,
+    showContact: rawFooter?.showContact !== undefined ? Boolean(rawFooter.showContact) : true,
+    showAccountColumn:
+      rawFooter?.showAccountColumn !== undefined ? Boolean(rawFooter.showAccountColumn) : true,
+    showTermsLink:
+      rawFooter?.showTermsLink !== undefined ? Boolean(rawFooter.showTermsLink) : true,
+    termsAndConditions:
+      typeof rawFooter?.termsAndConditions === 'string'
+        ? rawFooter.termsAndConditions.slice(0, 2000)
+        : DEFAULT_FOOTER_EXTRAS.termsAndConditions,
+    instagramUrl:
+      typeof rawFooter?.instagramUrl === 'string' ? rawFooter.instagramUrl.slice(0, 300) : '',
+    linkedinUrl:
+      typeof rawFooter?.linkedinUrl === 'string' ? rawFooter.linkedinUrl.slice(0, 300) : '',
+    whatsappUrl:
+      typeof rawFooter?.whatsappUrl === 'string' ? rawFooter.whatsappUrl.slice(0, 300) : '',
+    copyrightText:
+      typeof rawFooter?.copyrightText === 'string' ? rawFooter.copyrightText.slice(0, 160) : '',
+  };
+
   return {
     version: 1,
     sections: merged.map((s, idx) => ({ ...s, sortOrder: idx + 1 })),
     footerVisible: raw?.footerVisible !== undefined ? Boolean(raw.footerVisible) : true,
+    customUniformBanner: normalizeHorizontalBanner(
+      raw?.customUniformBanner,
+      DEFAULT_CUSTOM_UNIFORM_BANNER
+    ),
+    shopAllCta,
+    campaignBanner2: normalizeHorizontalBanner(
+      raw?.campaignBanner2,
+      DEFAULT_CAMPAIGN_BANNER_2
+    ),
+    promoCards: normalizePromoCards(raw?.promoCards),
+    categorySettings,
+    footerExtras,
   };
 }

@@ -250,9 +250,9 @@ service cloud.firestore {
           'privacyPolicy', 'shippingPolicy', 'returnsPolicy',
           'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent',
           'themePreset', 'animationPreset', 'bannerCarousel',
-          'themeStudio', 'featuredProducts', 'homepageLayout', 'updatedAt'
+          'themeStudio', 'featuredProducts', 'homepageLayout', 'customUniformStudio', 'updatedAt'
         ]) &&
-        data.docId in ['branding', 'about', 'contact', 'policies', 'settings'] &&
+        data.docId in ['branding', 'about', 'contact', 'policies', 'custom-uniforms', 'settings'] &&
         isOptionalString(data, 'logoUrl', 2048) &&
         isOptionalString(data, 'logoPublicId', 255) &&
         isOptionalString(data, 'brandTagline', 240) &&
@@ -281,6 +281,7 @@ service cloud.firestore {
         (!('themeStudio' in data) || data.themeStudio == null || data.themeStudio is map) &&
         (!('featuredProducts' in data) || data.featuredProducts == null || data.featuredProducts is map) &&
         (!('homepageLayout' in data) || data.homepageLayout == null || data.homepageLayout is map) &&
+        (!('customUniformStudio' in data) || data.customUniformStudio == null || data.customUniformStudio is map) &&
         data.updatedAt is timestamp;
     }
 
@@ -345,23 +346,69 @@ service cloud.firestore {
         data.keys().hasOnly([
           'enquiryId', 'source', 'companyName', 'contactPerson', 'phone', 'email',
           'industry', 'productRequirement', 'quantity', 'customisationDetails',
-          'timeline', 'message', 'internalNotes', 'customerUid', 'status', 'createdAt', 'updatedAt'
+          'timeline', 'message', 'internalNotes', 'customerUid', 'savedDesignId',
+          'customDesignSnapshot', 'status', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.enquiryId) &&
-        data.source in ['Bulk Orders', 'Contact'] &&
+        data.source in ['Bulk Orders', 'Contact', 'Custom Uniforms'] &&
         data.companyName is string && data.companyName.size() >= 1 && data.companyName.size() <= 160 &&
         data.contactPerson is string && data.contactPerson.size() >= 1 && data.contactPerson.size() <= 120 &&
         data.phone is string && data.phone.size() <= 40 &&
         isValidEmail(data.email) &&
         data.industry is string && data.industry.size() <= 120 &&
-        data.productRequirement is string && data.productRequirement.size() <= 200 &&
+        data.productRequirement is string && data.productRequirement.size() <= 240 &&
         data.quantity is string && data.quantity.size() <= 80 &&
-        data.customisationDetails is string && data.customisationDetails.size() <= 240 &&
+        data.customisationDetails is string && data.customisationDetails.size() <= 500 &&
         data.timeline is string && data.timeline.size() <= 120 &&
-        data.message is string && data.message.size() <= 2000 &&
+        data.message is string && data.message.size() <= 4000 &&
         isOptionalString(data, 'internalNotes', 2000) &&
         (!('customerUid' in data) || data.customerUid == null || isValidId(data.customerUid)) &&
+        isOptionalString(data, 'savedDesignId', 128) &&
+        (!('customDesignSnapshot' in data) || data.customDesignSnapshot == null || data.customDesignSnapshot is map) &&
         data.status in ['New', 'Contacted', 'Quotation Sent', 'Negotiation', 'Confirmed', 'Completed', 'Cancelled'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSavedDesign(data) {
+      return data.keys().hasAll([
+          'designId', 'customerUid', 'title', 'industryId', 'garmentId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'designId', 'customerUid', 'title', 'industryId', 'industryName', 'otherIndustry',
+          'garmentId', 'garmentName', 'silhouette', 'fabricId', 'fabricName',
+          'fabricComposition', 'fabricGsm', 'colors', 'logoUrl', 'logoPublicId',
+          'brandingMethod', 'placements', 'measurementMode', 'unit', 'standardSizes',
+          'customMeasurements', 'fitNotes', 'totalUnits', 'notes', 'deliveryTimeline',
+          'repeatOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.designId) &&
+        isValidId(data.customerUid) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.industryId is string && data.industryId.size() >= 1 && data.industryId.size() <= 128 &&
+        isOptionalString(data, 'industryName', 120) &&
+        isOptionalString(data, 'otherIndustry', 120) &&
+        data.garmentId is string && data.garmentId.size() >= 1 && data.garmentId.size() <= 128 &&
+        isOptionalString(data, 'garmentName', 160) &&
+        isOptionalString(data, 'silhouette', 60) &&
+        isOptionalString(data, 'fabricId', 128) &&
+        isOptionalString(data, 'fabricName', 160) &&
+        isOptionalString(data, 'fabricComposition', 200) &&
+        isOptionalString(data, 'fabricGsm', 60) &&
+        (!('colors' in data) || data.colors == null || data.colors is map) &&
+        isOptionalString(data, 'logoUrl', 2048) &&
+        isOptionalString(data, 'logoPublicId', 255) &&
+        isOptionalString(data, 'brandingMethod', 120) &&
+        isOptionalMapList(data, 'placements', 12) &&
+        (!('measurementMode' in data) || data.measurementMode in ['standard', 'custom', 'both']) &&
+        (!('unit' in data) || data.unit in ['in', 'cm']) &&
+        (!('standardSizes' in data) || data.standardSizes == null || data.standardSizes is map) &&
+        (!('customMeasurements' in data) || data.customMeasurements == null || data.customMeasurements is map) &&
+        isOptionalString(data, 'fitNotes', 1000) &&
+        isOptionalNumber(data, 'totalUnits', 0, 1000000) &&
+        isOptionalString(data, 'notes', 2000) &&
+        isOptionalString(data, 'deliveryTimeline', 120) &&
+        isOptionalBool(data, 'repeatOrder') &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -547,12 +594,12 @@ service cloud.firestore {
       allow delete: if isValidId(bannerId) && isAdmin();
     }
 
-    // 5. Site Content (Public read branding/about/contact/policies; settings admin-only)
+    // 5. Site Content (Public read branding/about/contact/policies/custom-uniforms; settings admin-only)
     match /site_content/{docId} {
       allow get: if isValidId(docId) && (
-        docId in ['branding', 'about', 'contact', 'policies'] || isAdmin()
+        docId in ['branding', 'about', 'contact', 'policies', 'custom-uniforms'] || isAdmin()
       );
-      allow list: if resource.data.docId in ['branding', 'about', 'contact', 'policies'] || isTokenAdmin();
+      allow list: if resource.data.docId in ['branding', 'about', 'contact', 'policies', 'custom-uniforms'] || isTokenAdmin();
       allow create: if isValidId(docId) && isAdmin() && isValidSiteContent(incoming()) &&
         incoming().docId == docId &&
         incoming().updatedAt == request.time;
@@ -566,7 +613,7 @@ service cloud.firestore {
           'privacyPolicy', 'shippingPolicy', 'returnsPolicy',
           'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent',
           'themePreset', 'animationPreset', 'bannerCarousel',
-          'themeStudio', 'featuredProducts', 'homepageLayout', 'updatedAt'
+          'themeStudio', 'featuredProducts', 'homepageLayout', 'customUniformStudio', 'updatedAt'
         ]);
       allow delete: if isValidId(docId) && isAdmin();
     }
@@ -759,6 +806,28 @@ service cloud.firestore {
           'notes', 'status', 'updatedAt'
         ]);
       allow delete: if isValidId(quotationId) && isAdmin();
+    }
+
+    // 12. Customer Saved Custom Uniform Designs (Strictly isolated to owning customerUid or Admin)
+    match /saved_designs/{designId} {
+      allow get: if isValidId(designId) && (
+        isAdmin() || (isSignedIn() && existing().customerUid == request.auth.uid)
+      );
+      allow list: if isTokenAdmin() || (isSignedIn() && resource.data.customerUid == request.auth.uid);
+      allow create: if isValidId(designId) && isSignedIn() && isValidSavedDesign(incoming()) &&
+        incoming().designId == designId &&
+        incoming().customerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(designId) && isSignedIn() && isValidSavedDesign(incoming()) &&
+        existing().customerUid == request.auth.uid &&
+        incoming().designId == existing().designId &&
+        incoming().customerUid == existing().customerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(designId) && (
+        isAdmin() || (isSignedIn() && existing().customerUid == request.auth.uid)
+      );
     }
   }
 }

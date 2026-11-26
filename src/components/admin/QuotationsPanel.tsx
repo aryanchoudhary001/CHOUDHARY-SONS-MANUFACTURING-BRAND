@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { FileText, Plus, Printer, Trash2 } from 'lucide-react';
 import {
   deleteQuotationFromFirestore,
@@ -18,6 +18,8 @@ interface QuotationsPanelProps {
   enquiries: Enquiry[];
   products: Product[];
   brandSettings: BrandSettings;
+  prefillEnquiryId?: string | null;
+  onClearPrefill?: () => void;
 }
 
 const QUOTE_STATUSES: QuotationStatus[] = [
@@ -48,6 +50,8 @@ export const QuotationsPanel: React.FC<QuotationsPanelProps> = ({
   enquiries,
   products,
   brandSettings,
+  prefillEnquiryId,
+  onClearPrefill,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [quoteNumber, setQuoteNumber] = useState(
@@ -121,6 +125,45 @@ export const QuotationsPanel: React.FC<QuotationsPanelProps> = ({
     setCompanyName(enq.companyName || '');
     setCustomerEmail(enq.email || '');
     setCustomerPhone(enq.phone || '');
+
+    if (enq.customDesignSnapshot) {
+      const snap = enq.customDesignSnapshot;
+      const sizeStr = Object.entries(snap.standardSizes || {})
+        .filter(([, q]) => q > 0)
+        .map(([sz, q]) => `${sz}:${q}`)
+        .join(', ');
+      const customStr = Object.entries(snap.customMeasurements || {})
+        .filter(([, val]) => String(val).trim())
+        .map(([k, val]) => `${k}:${val}${snap.unit}`)
+        .join(', ');
+      const placementsStr = (snap.placements || [])
+        .map((p) => (p.type === 'text' ? `${p.zone} (Text: ${p.textContent})` : `${p.zone} (Logo)`))
+        .join(', ');
+      const specLines = [
+        `Industry: ${snap.otherIndustry ? `${snap.industryName} (${snap.otherIndustry})` : snap.industryName}`,
+        `Fabric: ${snap.fabricName}${snap.fabricGsm ? ` (${snap.fabricGsm})` : ''}`,
+        `Primary Shade: ${snap.colors?.primary?.name || 'Custom'}`,
+        `Branding: ${snap.brandingMethod}${placementsStr ? ` — ${placementsStr}` : ''}`,
+        sizeStr ? `Sizes: ${sizeStr}` : '',
+        customStr ? `Custom Measurements (${snap.unit}): ${customStr}` : '',
+      ]
+        .filter(Boolean)
+        .join(' | ');
+      const qty =
+        snap.totalUnits > 0
+          ? snap.totalUnits
+          : parseInt(String(enq.quantity || '').replace(/[^0-9]/g, ''), 10) || 25;
+      setItems([
+        {
+          description: `Custom ${snap.garmentName} (${snap.fabricName})`,
+          specification: specLines,
+          quantity: qty,
+          unitPrice: 0,
+        },
+      ]);
+      return;
+    }
+
     const parsedQty = parseInt(String(enq.quantity || '').replace(/[^0-9]/g, ''), 10) || 25;
     setItems([
       {
@@ -131,6 +174,12 @@ export const QuotationsPanel: React.FC<QuotationsPanelProps> = ({
       },
     ]);
   };
+
+  useEffect(() => {
+    if (!prefillEnquiryId) return;
+    prefillFromEnquiry(prefillEnquiryId);
+    onClearPrefill?.();
+  }, [prefillEnquiryId]);
 
   const loadQuotation = (q: Quotation) => {
     setEditingId(q.quotationId);

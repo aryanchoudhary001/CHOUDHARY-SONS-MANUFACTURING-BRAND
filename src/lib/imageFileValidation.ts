@@ -289,6 +289,82 @@ export async function validateImageFile(
   }
 }
 
+export const MAX_CUSTOMER_LOGO_BYTES = 5 * 1024 * 1024; // 5 MB
+
+/**
+ * Validates customer logo uploads (PNG, JPG/JPEG, WEBP via magic-byte header, plus SVG with strict XSS sanitization).
+ */
+export async function validateCustomerLogoFile(
+  file: File,
+  maxBytes: number = MAX_CUSTOMER_LOGO_BYTES
+): Promise<{
+  valid: boolean;
+  mime?: string;
+  extension?: string;
+  error?: string;
+}> {
+  if (!file || file.size === 0) {
+    return { valid: false, error: 'Selected logo file is empty.' };
+  }
+  if (file.size > maxBytes) {
+    return {
+      valid: false,
+      error: `Logo exceeds the 5 MB upload limit (${formatFileSize(file.size)}).`,
+    };
+  }
+
+  const lowerName = (file.name || '').trim().toLowerCase();
+  const isSvgCandidate = file.type === 'image/svg+xml' || lowerName.endsWith('.svg');
+
+  if (isSvgCandidate) {
+    try {
+      const svgText = await file.text();
+      const trimmed = svgText.trim();
+      const hasSvgRoot = /^<(?:xml|\?xml|!doctype|<svg|svg)/i.test(trimmed) && /<svg[\s>]/i.test(trimmed);
+      if (!hasSvgRoot) {
+        return { valid: false, error: 'SVG file does not contain a valid <svg> root element.' };
+      }
+      const forbiddenSvgPatterns = [
+        /<script[\s>]/i,
+        /<foreignObject[\s>]/i,
+        /<iframe[\s>]/i,
+        /<object[\s>]/i,
+        /<embed[\s>]/i,
+        /\son[a-z]+\s*=/i,
+        /javascript:/i,
+        /data:text\/html/i,
+      ];
+      if (forbiddenSvgPatterns.some((re) => re.test(trimmed))) {
+        return {
+          valid: false,
+          error: 'This SVG contains active scripts or event handlers and cannot be uploaded for security reasons.',
+        };
+      }
+      return { valid: true, mime: 'image/svg+xml', extension: 'svg' };
+    } catch {
+      return { valid: false, error: 'Unable to read SVG file contents.' };
+    }
+  }
+
+  if (hasBlockedExtension(file.name)) {
+    return { valid: false, error: 'This file format is not supported for company logos.' };
+  }
+
+  try {
+    const headerBuf = await file.slice(0, 64).arrayBuffer();
+    const detected = detectImageFormatFromBytes(new Uint8Array(headerBuf));
+    if (!detected || (detected.extension !== 'png' && detected.extension !== 'jpg' && detected.extension !== 'webp')) {
+      return {
+        valid: false,
+        error: 'Logo must be a valid PNG, JPG, WEBP, or clean SVG file.',
+      };
+    }
+    return { valid: true, mime: detected.mime, extension: detected.extension };
+  } catch {
+    return { valid: false, error: 'Could not verify logo image bytes.' };
+  }
+}
+
 /**
  * Computes a deterministic content fingerprint for deduplicating images without relying on filenames.
  */

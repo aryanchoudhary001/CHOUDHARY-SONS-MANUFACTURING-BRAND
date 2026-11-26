@@ -5,6 +5,8 @@ export const ALLOWED_FOLDERS: Record<string, string> = {
   categories: 'choudhary-sons/categories',
   banners: 'choudhary-sons/banners',
   branding: 'choudhary-sons/branding',
+  'custom-logos': 'choudhary-sons/custom-logos',
+  'custom-studio': 'choudhary-sons/custom-studio',
 };
 
 export const REQUIRED_FOLDER_PREFIX = 'choudhary-sons/';
@@ -231,7 +233,7 @@ export function generateCloudinaryUploadSignature(
       httpStatus: 400,
       code: 'INVALID_UPLOAD_FOLDER',
       error:
-        'Invalid upload folder. Allowed sections: products, categories, banners, branding.',
+        'Invalid upload folder. Allowed sections: products, categories, banners, branding, custom-logos, custom-studio.',
     };
   }
 
@@ -734,4 +736,33 @@ export async function destroyCloudinaryAsset(
           : 'Network error while communicating with Cloudinary.',
     };
   }
+}
+
+/**
+ * Deletes an uploaded customer logo strictly inside choudhary-sons/custom-logos/.
+ */
+export async function destroyCustomerLogoAsset(
+  publicId: string
+): Promise<
+  | { ok: true; deleted: boolean; result: string }
+  | { ok: false; httpStatus: number; code: string; error: string; missingEnvVars?: string[] }
+> {
+  const cleanId = publicId.trim();
+  if (!cleanId || cleanId.includes('..') || !/^[a-zA-Z0-9/_-]{1,255}$/.test(cleanId)) {
+    return {
+      ok: false,
+      httpStatus: 400,
+      code: 'INVALID_PUBLIC_ID',
+      error: 'Invalid Cloudinary public_id.',
+    };
+  }
+  if (!cleanId.startsWith('choudhary-sons/custom-logos/')) {
+    return {
+      ok: false,
+      httpStatus: 403,
+      code: 'ASSET_FOLDER_FORBIDDEN',
+      error: 'Customer logo deletion is strictly restricted to choudhary-sons/custom-logos/.',
+    };
+  }
+  return destroyCloudinaryAsset(cleanId);
 }

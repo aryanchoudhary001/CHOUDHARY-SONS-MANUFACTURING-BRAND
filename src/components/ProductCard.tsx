@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Eye, Heart, ShoppingBag } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Eye, Heart, Plus, ShoppingBag } from 'lucide-react';
 import {
   FeaturedProductCardOptions,
   Product,
@@ -57,7 +57,16 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   minimal = false,
 }) => {
   const [hovered, setHovered] = useState(false);
+  const [justAdded, setJustAdded] = useState(false);
+  const addLockRef = useRef(false);
+  const addTimerRef = useRef<number | null>(null);
   const themeCtx = useOptionalThemeAnimation();
+
+  useEffect(() => {
+    return () => {
+      if (addTimerRef.current) window.clearTimeout(addTimerRef.current);
+    };
+  }, []);
   const themeCard = {
     ...(themeCtx?.activeThemeStudio.productCard || {}),
     ...(themeCardOverride || {}),
@@ -118,7 +127,20 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     else if (onSelectProduct) onSelectProduct(product);
   };
 
+  const needsVariantSelection =
+    product.stock <= 0 || product.sizes.length > 1 || product.colors.length > 1;
+
   const handleAdd = () => {
+    if (addLockRef.current) return;
+    if (needsVariantSelection) {
+      onQuickView(product);
+      return;
+    }
+    addLockRef.current = true;
+    window.setTimeout(() => {
+      addLockRef.current = false;
+    }, 350);
+
     if (onQuickAdd) {
       onQuickAdd(product);
     } else if (onAddToCart) {
@@ -129,6 +151,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       const defaultSize = product.sizes[0] || 'M';
       onAddToCart(product, defaultColor, defaultSize, 1);
     }
+
+    setJustAdded(true);
+    if (addTimerRef.current) window.clearTimeout(addTimerRef.current);
+    addTimerRef.current = window.setTimeout(() => {
+      setJustAdded(false);
+    }, 1300);
   };
 
   const primaryImage = product.images?.[0] || product.imageUrl;
@@ -309,25 +337,65 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         </div>
 
         <div className="space-y-2">
-          {showPrice && (
-            <div className="flex items-baseline justify-between gap-2">
-              <div className="flex items-baseline gap-2 font-mono tabular-nums">
-                <span className={`${priceSizeClass} font-semibold text-black`}>
-                  {formatINR(product.price, currencySymbol)}
-                </span>
-                {showSalePrice && hasDiscount && product.compareAtPrice && (
-                  <span className="text-xs text-neutral-400 line-through">
-                    {formatINR(product.compareAtPrice, currencySymbol)}
+          <div className="flex items-center justify-between gap-2">
+            {showPrice ? (
+              <div className="min-w-0 flex flex-col">
+                <div className="flex items-baseline gap-2 font-mono tabular-nums">
+                  <span className={`${priceSizeClass} font-semibold text-black`}>
+                    {formatINR(product.price, currencySymbol)}
+                  </span>
+                  {showSalePrice && hasDiscount && product.compareAtPrice && (
+                    <span className="text-xs text-neutral-400 line-through">
+                      {formatINR(product.compareAtPrice, currencySymbol)}
+                    </span>
+                  )}
+                </div>
+                {!minimal && (
+                  <span className="text-[10px] font-mono text-neutral-500 tabular-nums whitespace-nowrap">
+                    MOQ {product.moq}
                   </span>
                 )}
               </div>
-              {!minimal && (
-                <span className="text-[10px] font-mono text-neutral-500 tabular-nums whitespace-nowrap">
-                  MOQ {product.moq}
-                </span>
-              )}
-            </div>
-          )}
+            ) : (
+              <div />
+            )}
+
+            {(onQuickAdd || onAddToCart) && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleAdd();
+                }}
+                aria-label={
+                  justAdded
+                    ? `${product.name} added to bag`
+                    : needsVariantSelection
+                      ? `Select size or colour for ${product.name}`
+                      : `Add ${product.name} to bag`
+                }
+                title={
+                  needsVariantSelection
+                    ? 'Select variant & add to bag'
+                    : 'Quick add 1 unit to bag'
+                }
+                className={`h-8 px-2.5 border inline-flex items-center justify-center gap-1 text-[10px] font-mono uppercase tracking-[0.12em] transition-colors cursor-pointer shrink-0 ${
+                  justAdded
+                    ? 'bg-black text-white border-black'
+                    : 'bg-white text-black border-[#D8D8D8] hover:bg-black hover:text-white hover:border-black'
+                }`}
+              >
+                {justAdded ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 stroke-[2]" />
+                    <span>Added</span>
+                  </>
+                ) : (
+                  <Plus className="w-3.5 h-3.5 stroke-[1.9]" />
+                )}
+              </button>
+            )}
+          </div>
 
           {!minimal && (
             <div className="flex items-center justify-between gap-2 pt-1">

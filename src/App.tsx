@@ -45,6 +45,7 @@ import {
   subscribeCustomerOrders,
   subscribeCustomerProfile,
   subscribeCustomerQuotations,
+  subscribeCustomerSavedDesigns,
   subscribePublicBanners,
   subscribePublicCategories,
   subscribePublicProducts,
@@ -54,6 +55,7 @@ import {
   updateCustomerProfileInFirestore,
   upsertCustomerProfileInFirestore,
 } from './lib/firestoreService';
+import { CUSTOM_AUTH_RETURN_KEY } from './config/customUniformStudio';
 import { AboutPage, ContactPage, PublicEnquiryPayload } from './pages/AboutContactPages';
 import { AdminDashboard } from './pages/AdminDashboard';
 import { AdminLoginPage } from './pages/AdminLoginPage';
@@ -61,6 +63,10 @@ import { BulkOrdersPage } from './pages/BulkOrdersPage';
 import { CategoriesPage } from './pages/CategoriesPage';
 import { CustomerAccountPage } from './pages/CustomerAccountPage';
 import { CustomerAuthPages } from './pages/CustomerAuthPages';
+import {
+  CustomUniformEnquiryPayload,
+  CustomUniformsPage,
+} from './pages/CustomUniformsPage';
 import { HomePage } from './pages/HomePage';
 import { IndustriesPage } from './pages/IndustriesPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
@@ -82,6 +88,7 @@ import {
   Product,
   ProductColor,
   Quotation,
+  SavedUniformDesign,
   SilhouetteItem,
   UnsubscribeEvent,
 } from './types';
@@ -107,6 +114,8 @@ function routeFromPathname(pathname: string): PageRoute {
       return 'products';
     case '/categories':
       return 'categories';
+    case '/custom-uniforms':
+      return 'custom-uniforms';
     case '/industries':
       return 'industries';
     case '/bulk-orders':
@@ -140,6 +149,8 @@ function pathnameFromRoute(route: PageRoute): string {
       return '/products';
     case 'categories':
       return '/categories';
+    case 'custom-uniforms':
+      return '/custom-uniforms';
     case 'industries':
       return '/industries';
     case 'bulk-orders':
@@ -196,11 +207,14 @@ export default function App() {
   const [adminQuotations, setAdminQuotations] = useState<Quotation[]>([]);
   const [adminRegistry, setAdminRegistry] = useState<AdminUserRecord[]>([]);
 
-  // Signed-in Customer live Firestore profile, orders, enquiries & quotations + local guest wishlist fallback
+  // Signed-in Customer live Firestore profile, orders, enquiries, quotations & saved uniform designs
   const [customerProfile, setCustomerProfile] = useState<CustomerProfile | null>(null);
   const [customerOrders, setCustomerOrders] = useState<Order[]>([]);
   const [customerEnquiries, setCustomerEnquiries] = useState<Enquiry[]>([]);
   const [customerQuotations, setCustomerQuotations] = useState<Quotation[]>([]);
+  const [customerSavedDesigns, setCustomerSavedDesigns] = useState<SavedUniformDesign[]>([]);
+  const [editingSavedDesign, setEditingSavedDesign] = useState<SavedUniformDesign | null>(null);
+  const [editingDesignIntent, setEditingDesignIntent] = useState<'edit' | 'reorder' | null>(null);
   const [guestWishlist, setGuestWishlist] = useState<string[]>([]);
 
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -219,6 +233,8 @@ export default function App() {
       title = 'Uniform Catalogue & Collections | CHOUDHARY & SONS';
     } else if (route === 'categories') {
       title = 'Uniform Categories | CHOUDHARY & SONS';
+    } else if (route === 'custom-uniforms') {
+      title = 'Create Your Signature Uniform | CHOUDHARY & SONS';
     } else if (route === 'industries') {
       title = 'Industries We Serve | CHOUDHARY & SONS';
     } else if (route === 'bulk-orders') {
@@ -288,11 +304,13 @@ export default function App() {
       setCustomerOrders([]);
       setCustomerEnquiries([]);
       setCustomerQuotations([]);
+      setCustomerSavedDesigns([]);
       return;
     }
     const unsubProfile = subscribeCustomerProfile(currentUser.uid, setCustomerProfile);
     const unsubOrders = subscribeCustomerOrders(currentUser.uid, setCustomerOrders);
     const unsubEnquiries = subscribeCustomerEnquiries(currentUser.uid, setCustomerEnquiries);
+    const unsubSavedDesigns = subscribeCustomerSavedDesigns(currentUser.uid, setCustomerSavedDesigns);
     const unsubQuotations = subscribeCustomerQuotations(
       currentUser.uid,
       currentUser.email,
@@ -303,6 +321,7 @@ export default function App() {
       unsubProfile();
       unsubOrders();
       unsubEnquiries();
+      unsubSavedDesigns();
       unsubQuotations();
     };
   }, [currentUser]);
@@ -473,7 +492,13 @@ export default function App() {
     setCart((prev) => prev.filter((item) => item.key !== key));
   };
 
-  const handleSubmitEnquiry = async (payload: PublicEnquiryPayload) => {
+  const handleSubmitEnquiry = async (
+    payload: PublicEnquiryPayload | CustomUniformEnquiryPayload
+  ): Promise<string> => {
+    return submitEnquiryToFirestore(payload);
+  };
+
+  const handleSubmitPublicEnquiry = async (payload: PublicEnquiryPayload): Promise<void> => {
     await submitEnquiryToFirestore(payload);
   };
 
@@ -561,13 +586,18 @@ export default function App() {
   };
 
   const handleQuickAddProduct = (product: Product) => {
+    const needsVariantChoice =
+      product.stock <= 0 || product.sizes.length > 1 || product.colors.length > 1;
+    if (needsVariantChoice) {
+      setQuickViewProduct(product);
+      return;
+    }
     const defaultColor: ProductColor = product.colors[0] || {
       name: 'Obsidian Black',
       hex: '#141414',
     };
     const defaultSize = product.sizes[0] || 'M';
     handleAddToCart(product, defaultColor, defaultSize, 1);
-    setCartOpen(true);
   };
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -753,6 +783,10 @@ export default function App() {
               wishlistIds={activeWishlistIds}
               onToggleWishlist={handleToggleWishlist}
               onNavigate={navigate}
+              onShopAll={(targetRoute = 'products') => {
+                if (targetRoute === 'products') setSelectedCategory('all');
+                navigate(targetRoute);
+              }}
               onSelectCategory={(slug) => handleSelectCategory(slug as CategorySlug)}
               onSelectProduct={handleSelectProduct}
               onQuickView={setQuickViewProduct}
@@ -798,6 +832,31 @@ export default function App() {
             />
           )}
 
+          {route === 'custom-uniforms' && (
+            <CustomUniformsPage
+              brandSettings={brandSettings}
+              customerUser={
+                currentUser
+                  ? {
+                      uid: currentUser.uid,
+                      displayName: currentUser.displayName,
+                      email: currentUser.email,
+                      phoneNumber: currentUser.phoneNumber,
+                    }
+                  : null
+              }
+              customerProfile={customerProfile}
+              initialSavedDesign={editingSavedDesign}
+              initialDesignIntent={editingDesignIntent}
+              onClearInitialDesign={() => {
+                setEditingSavedDesign(null);
+                setEditingDesignIntent(null);
+              }}
+              onNavigate={navigate}
+              onSubmitEnquiry={handleSubmitEnquiry}
+            />
+          )}
+
           {route === 'industries' && (
             <IndustriesPage
               onSelectCategory={handleSelectCategory}
@@ -809,7 +868,7 @@ export default function App() {
             <BulkOrdersPage
               categories={publicCategories}
               prefillProduct={bulkPrefillProduct}
-              onSubmitEnquiry={handleSubmitEnquiry}
+              onSubmitEnquiry={handleSubmitPublicEnquiry}
               onNavigate={navigate}
             />
           )}
@@ -821,7 +880,7 @@ export default function App() {
           {route === 'contact' && (
             <ContactPage
               brandSettings={brandSettings}
-              onSubmitEnquiry={handleSubmitEnquiry}
+              onSubmitEnquiry={handleSubmitPublicEnquiry}
               onNavigate={navigate}
             />
           )}
@@ -831,7 +890,16 @@ export default function App() {
               mode={route}
               brandSettings={brandSettings}
               onNavigate={navigate}
-              onAuthSuccess={() => navigate('account')}
+              onAuthSuccess={() => {
+                let returnRoute: string | null = null;
+                try {
+                  returnRoute = sessionStorage.getItem(CUSTOM_AUTH_RETURN_KEY);
+                  if (returnRoute) sessionStorage.removeItem(CUSTOM_AUTH_RETURN_KEY);
+                } catch {
+                  returnRoute = null;
+                }
+                navigate(returnRoute === 'custom-uniforms' ? 'custom-uniforms' : 'account');
+              }}
             />
           )}
 
@@ -842,12 +910,23 @@ export default function App() {
               orders={customerOrders}
               enquiries={customerEnquiries}
               quotations={customerQuotations}
+              savedDesigns={customerSavedDesigns}
               products={publicProducts}
               brandSettings={brandSettings}
               initialTab={route === 'email-preferences' ? 'email-preferences' : 'profile'}
               onNavigate={navigate}
               onSelectProduct={handleSelectProduct}
               onQuickAdd={handleQuickAddProduct}
+              onEditSavedDesign={(design) => {
+                setEditingSavedDesign(design);
+                setEditingDesignIntent('edit');
+                navigate('custom-uniforms');
+              }}
+              onReorderSavedDesign={(design) => {
+                setEditingSavedDesign(design);
+                setEditingDesignIntent('reorder');
+                navigate('custom-uniforms');
+              }}
               onSignOut={handleSignOut}
             />
           )}

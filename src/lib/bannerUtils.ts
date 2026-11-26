@@ -13,6 +13,7 @@ import {
 
 export const INTERNAL_BANNER_ROUTES: { value: PageRoute; label: string }[] = [
   { value: 'products', label: 'Products Catalog' },
+  { value: 'custom-uniforms', label: 'Custom Uniforms Page' },
   { value: 'bulk-orders', label: 'Bulk Orders Page' },
   { value: 'categories', label: 'Categories Page' },
   { value: 'industries', label: 'Industries Page' },

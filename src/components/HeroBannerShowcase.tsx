@@ -134,7 +134,8 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
     if (cfg.responsive.mobile.customized && cfg.responsive.mobile.height) {
       return Math.max(200, Math.min(900, Number(cfg.responsive.mobile.height)));
     }
-    return Math.max(220, Math.min(900, Number(cfg.layout.mobileHeight) || Math.round(deskH * 0.72)));
+    const baseMobile = Number(cfg.layout.mobileHeight) || Math.round(deskH * 0.62);
+    return Math.max(220, Math.min(400, baseMobile));
   }, [viewport, cfg.layout.desktopHeight, cfg.layout.mobileHeight, cfg.responsive]);
 
   const resolvedImageFit = useMemo(() => {
@@ -649,7 +650,7 @@ export const BannerSlideView: React.FC<BannerSlideViewProps> = ({
       {hasVisibleContent && (
         <div
           className={`relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 ${
-            viewport === 'mobile' ? 'py-10' : 'py-14 lg:py-20'
+            viewport === 'mobile' ? 'py-8' : 'py-14 lg:py-20'
           } flex`}
           style={{
             alignItems: getFlexVertical(resolvedVertPos),
