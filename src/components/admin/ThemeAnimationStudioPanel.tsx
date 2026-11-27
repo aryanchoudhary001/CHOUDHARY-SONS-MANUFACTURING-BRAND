@@ -1952,7 +1952,11 @@ export const ThemeAnimationStudioPanel: React.FC<ThemeAnimationStudioPanelProps>
                   onChange={(e) =>
                     setDraft((prev) => ({
                       ...prev,
-                      motion: { ...prev.motion, enabled: e.target.checked },
+                      motion: {
+                        ...prev.motion,
+                        enabled: e.target.checked,
+                        userDisabled: !e.target.checked,
+                      },
                     }))
                   }
                   className="accent-black"
@@ -1977,7 +1981,8 @@ export const ThemeAnimationStudioPanel: React.FC<ThemeAnimationStudioPanelProps>
                         ...prev,
                         motion: {
                           ...prev.motion,
-                          enabled: preset.id !== 'minimal-motion',
+                          enabled: true,
+                          userDisabled: false,
                           preset: preset.id,
                           sectionReveal:
                             preset.id === 'staggered-reveal'

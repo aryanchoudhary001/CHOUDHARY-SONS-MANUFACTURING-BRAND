@@ -108,6 +108,7 @@ interface ThemeAnimationProviderProps {
   firestoreThemeStudio?: ThemeStudioConfig;
   hasFirestoreSnapshot: boolean;
   routeKey: string;
+  splashReady?: boolean;
   children: React.ReactNode;
 }
 
@@ -117,6 +118,7 @@ export const ThemeAnimationProvider: React.FC<ThemeAnimationProviderProps> = ({
   firestoreThemeStudio,
   hasFirestoreSnapshot,
   routeKey,
+  splashReady = true,
   children,
 }) => {
   const initialStudio = useMemo(() => readBootCache(), []);
@@ -133,10 +135,17 @@ export const ThemeAnimationProvider: React.FC<ThemeAnimationProviderProps> = ({
     const nextAnimation = isValidAnimationPreset(firestoreAnimation)
       ? firestoreAnimation
       : DEFAULT_ANIMATION_PRESET;
+    // Automatically upgrade untouched legacy 'minimal-motion' Firestore default
+    const upgradedAnimation: AnimationPresetId =
+      nextAnimation === 'minimal-motion' &&
+      firestoreThemeStudio?.motion?.userDisabled !== true &&
+      firestoreThemeStudio?.motion?.enabled === false
+        ? DEFAULT_ANIMATION_PRESET
+        : nextAnimation;
     const normalized = normalizeThemeStudioConfig(
       firestoreThemeStudio,
       nextTheme,
-      nextAnimation
+      upgradedAnimation
     );
     setSavedThemeStudio(normalized);
     writeBootCache(normalized);
@@ -219,7 +228,7 @@ export const ThemeAnimationProvider: React.FC<ThemeAnimationProviderProps> = ({
               ...previewThemeStudio,
               motion: {
                 ...previewThemeStudio.motion,
-                enabled: animation !== 'minimal-motion' && previewThemeStudio.motion.enabled,
+                enabled: previewThemeStudio.motion.enabled,
                 preset: animation,
               },
               previousTheme: previousSnapshot,
@@ -312,7 +321,9 @@ export const ThemeAnimationProvider: React.FC<ThemeAnimationProviderProps> = ({
     if (!storefrontRoot) return;
 
     const targets = Array.from(
-      storefrontRoot.querySelectorAll<HTMLElement>('main section, main article.cs-product-card')
+      storefrontRoot.querySelectorAll<HTMLElement>(
+        'main section, main article.cs-product-card, main [data-cs-reveal="true"]'
+      )
     );
 
     if (targets.length === 0) return;
@@ -336,7 +347,7 @@ export const ThemeAnimationProvider: React.FC<ThemeAnimationProviderProps> = ({
 
     let cardIndex = 0;
     targets.forEach((el) => {
-      const isCard = el.matches('article.cs-product-card');
+      const isCard = el.matches('article.cs-product-card') || el.hasAttribute('data-cs-stagger');
       if (isCard) {
         el.style.setProperty('--cs-stagger-index', String(cardIndex % 6));
         cardIndex += 1;
@@ -347,12 +358,16 @@ export const ThemeAnimationProvider: React.FC<ThemeAnimationProviderProps> = ({
       const rect = el.getBoundingClientRect();
       el.setAttribute('data-cs-reveal', 'true');
 
-      if (rect.top < viewportHeight * 0.96) {
+      if (!splashReady) {
+        el.setAttribute('data-cs-visible', 'false');
+      } else if (rect.top < viewportHeight * 0.98) {
         el.setAttribute('data-cs-visible', 'true');
       } else {
         el.setAttribute('data-cs-visible', 'false');
       }
     });
+
+    if (!splashReady) return;
 
     let observer: IntersectionObserver | null = null;
     if (typeof IntersectionObserver !== 'undefined') {
@@ -365,7 +380,7 @@ export const ThemeAnimationProvider: React.FC<ThemeAnimationProviderProps> = ({
             }
           });
         },
-        { rootMargin: '0px 0px -6% 0px', threshold: 0.04 }
+        { rootMargin: '0px 0px -4% 0px', threshold: 0.03 }
       );
 
       targets.forEach((el) => {
@@ -381,18 +396,24 @@ export const ThemeAnimationProvider: React.FC<ThemeAnimationProviderProps> = ({
       targets.forEach((el) => {
         if (el.getAttribute('data-cs-visible') === 'false') {
           const rect = el.getBoundingClientRect();
-          if (rect.top < (window.innerHeight || 800) * 1.15) {
+          if (rect.top < (window.innerHeight || 800) * 1.25) {
             el.setAttribute('data-cs-visible', 'true');
           }
         }
       });
-    }, 850);
+    }, 750);
 
     return () => {
       window.clearTimeout(failsafeTimer);
       observer?.disconnect();
     };
-  }, [activeAnimation, activeThemeStudio.motion.enabled, activeThemeStudio.motion.sectionReveal, routeKey]);
+  }, [
+    activeAnimation,
+    activeThemeStudio.motion.enabled,
+    activeThemeStudio.motion.sectionReveal,
+    routeKey,
+    splashReady,
+  ]);
 
   const value = useMemo<ThemeAnimationContextValue>(
     () => ({

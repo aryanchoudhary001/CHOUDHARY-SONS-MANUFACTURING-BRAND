@@ -400,7 +400,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* EXPANDABLE FULL-WIDTH SEARCH OVERLAY BAR */}
         {showSearch && searchOpen && (
-          <div className="border-t border-[#E5E5E5] bg-white text-black">
+          <div className="cs-search-drop border-t border-[#E5E5E5] bg-white text-black">
             <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 py-5">
               <div className="relative flex items-center border-b border-black pb-2">
                 <Search className="w-4 h-4 text-neutral-500 mr-3 shrink-0" />
@@ -511,13 +511,13 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Scrim Backdrop */}
           <div
             onClick={() => setDrawerOpen(false)}
-            className="fixed inset-0 bg-black/45 backdrop-blur-[2px] transition-opacity"
+            className="cs-backdrop-fade fixed inset-0 bg-black/45 backdrop-blur-[2px] transition-opacity"
             aria-hidden="true"
           />
 
           {/* Spacious Editorial Panel */}
           <aside
-            className={`relative z-10 w-full max-w-[460px] h-full flex flex-col border-r shadow-2xl overflow-hidden ${
+            className={`cs-drawer-left relative z-10 w-full max-w-[460px] h-full flex flex-col border-r shadow-2xl overflow-hidden ${
               mobileMenuDark
                 ? 'bg-[#0B0B0B] text-white border-white/10'
                 : 'bg-white text-black border-[#E5E5E5]'

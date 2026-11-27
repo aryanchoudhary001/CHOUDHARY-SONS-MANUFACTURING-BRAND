@@ -133,8 +133,8 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       aria-modal="true"
       aria-label="Shopping bag"
     >
-      <div className="fixed inset-0 bg-black/50 backdrop-blur-[1px]" onClick={handleClose} aria-hidden="true" />
-      <aside className="relative z-10 w-full max-w-md bg-white h-full flex flex-col shadow-2xl">
+      <div className="cs-backdrop-fade fixed inset-0 bg-black/50 backdrop-blur-[1px]" onClick={handleClose} aria-hidden="true" />
+      <aside className="cs-drawer-right relative z-10 w-full max-w-md bg-white h-full flex flex-col shadow-2xl">
         {/* Top Bar */}
         <div className="px-6 h-16 border-b border-[#E5E5E5] flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">

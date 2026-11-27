@@ -808,7 +808,7 @@ export function subscribePublicSiteContent(onData: (settings: Partial<BrandSetti
             merged.themeStudio = normalizeThemeStudioConfig(
               data.themeStudio as Partial<ThemeStudioConfig>,
               merged.themePreset || 'elite-black',
-              merged.animationPreset || 'minimal-motion'
+              merged.animationPreset || 'luxury-motion'
             );
           }
           if (data.featuredProducts && typeof data.featuredProducts === 'object') {
@@ -1657,7 +1657,7 @@ export async function saveThemeStudioConfigToFirestore(
   const normalized = normalizeThemeStudioConfig(
     config,
     config.activePresetId,
-    config.motion?.preset || 'minimal-motion'
+    config.motion?.preset || 'luxury-motion'
   );
   const effectiveAnimation: AnimationPresetId = normalized.motion.enabled
     ? normalized.motion.preset

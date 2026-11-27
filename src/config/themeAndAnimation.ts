@@ -1,7 +1,7 @@
 import { AnimationPresetId, ThemePresetId } from '../types';
 
 export const DEFAULT_THEME_PRESET: ThemePresetId = 'elite-black';
-export const DEFAULT_ANIMATION_PRESET: AnimationPresetId = 'minimal-motion';
+export const DEFAULT_ANIMATION_PRESET: AnimationPresetId = 'luxury-motion';
 
 export const THEME_PRESET_IDS: readonly ThemePresetId[] = [
   'elite-black',

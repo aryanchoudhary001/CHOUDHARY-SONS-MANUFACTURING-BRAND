@@ -177,12 +177,12 @@ export const DEFAULT_LAYOUT: ThemeLayoutConfig = {
 
 export const DEFAULT_MOTION: ThemeMotionConfig = {
   enabled: true,
-  preset: 'minimal-motion',
+  preset: 'luxury-motion',
   pageTransition: 'fade',
   bannerTransition: 'fade',
-  cardHover: 'subtle',
-  buttonHover: 'darken',
-  sectionReveal: 'none',
+  cardHover: 'lift',
+  buttonHover: 'lift',
+  sectionReveal: 'fade',
   speed: 'normal',
 };
 
@@ -436,7 +436,7 @@ export const STUDIO_THEME_PRESETS: StudioThemePresetConfig[] = [
 
 export function buildPresetSnapshot(
   presetId: ThemePresetId,
-  animationPreset: AnimationPresetId = 'minimal-motion'
+  animationPreset: AnimationPresetId = 'luxury-motion'
 ): ThemeStudioSnapshot {
   const preset =
     STUDIO_THEME_PRESETS.find((p) => p.id === presetId) || STUDIO_THEME_PRESETS[0];
@@ -470,7 +470,7 @@ export function buildPresetSnapshot(
     productCard: { ...preset.productCard },
     motion: {
       ...DEFAULT_MOTION,
-      enabled: animationPreset !== 'minimal-motion',
+      enabled: true,
       preset: animationPreset,
       sectionReveal,
       cardHover: animationPreset === 'luxury-motion' ? 'lift' : 'subtle',
@@ -504,7 +504,7 @@ export function areThemeSnapshotsEqual(
 export function normalizeThemeStudioConfig(
   raw?: Partial<ThemeStudioConfig> | null,
   fallbackPreset: ThemePresetId = 'elite-black',
-  fallbackAnimation: AnimationPresetId = 'minimal-motion'
+  fallbackAnimation: AnimationPresetId = 'luxury-motion'
 ): ThemeStudioConfig {
   const presetId: ThemePresetId =
     raw?.activePresetId &&
@@ -521,9 +521,20 @@ export function normalizeThemeStudioConfig(
       ? raw.activePresetId
       : fallbackPreset;
 
+  const isLegacyUntouchedMinimal =
+    raw?.motion &&
+    raw.motion.preset === 'minimal-motion' &&
+    raw.motion.enabled === false &&
+    raw.motion.sectionReveal === 'none' &&
+    raw.motion.userDisabled !== true;
+
+  const effectivePreset: AnimationPresetId = isLegacyUntouchedMinimal
+    ? 'luxury-motion'
+    : raw?.motion?.preset || fallbackAnimation;
+
   const base = buildPresetSnapshot(
     presetId === 'custom' ? 'elite-black' : presetId,
-    raw?.motion?.preset || fallbackAnimation
+    effectivePreset
   );
 
   const customThemes: SavedCustomTheme[] = Array.isArray(raw?.customThemes)
@@ -531,6 +542,13 @@ export function normalizeThemeStudioConfig(
         .filter((t) => t && typeof t === 'object' && typeof t.id === 'string' && typeof t.name === 'string')
         .slice(0, 12)
     : [];
+
+  const mergedMotion: ThemeMotionConfig = isLegacyUntouchedMinimal
+    ? { ...base.motion }
+    : {
+        ...base.motion,
+        ...(raw?.motion || {}),
+      };
 
   return {
     version: 2,
@@ -561,10 +579,7 @@ export function normalizeThemeStudioConfig(
       ...base.productCard,
       ...(raw?.productCard || {}),
     },
-    motion: {
-      ...base.motion,
-      ...(raw?.motion || {}),
-    },
+    motion: mergedMotion,
     customThemes,
     previousTheme:
       raw?.previousTheme && typeof raw.previousTheme === 'object'

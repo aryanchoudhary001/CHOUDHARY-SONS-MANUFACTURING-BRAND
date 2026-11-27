@@ -26,7 +26,7 @@ export const INITIAL_BRAND_SETTINGS: BrandSettings = {
   currencySymbol: '₹',
   defaultMoq: 25,
   themePreset: 'elite-black',
-  animationPreset: 'minimal-motion',
+  animationPreset: 'luxury-motion',
 };
 
 export const INITIAL_CATEGORIES: Category[] = [

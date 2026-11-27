@@ -311,14 +311,30 @@ function isStrictEmailAddress(raw: unknown): raw is string {
   return typeof raw === 'string' && raw.length >= 5 && raw.length <= 160 && STRICT_EMAIL_REGEX.test(raw.trim());
 }
 
+function sanitizeEnvSecret(raw: string | undefined, varName: string): string {
+  let val = (raw || '').trim();
+  const prefix = `${varName}=`;
+  if (val.startsWith(prefix)) {
+    val = val.slice(prefix.length).trim();
+  }
+  if (
+    (val.startsWith('"') && val.endsWith('"')) ||
+    (val.startsWith("'") && val.endsWith("'"))
+  ) {
+    val = val.slice(1, -1).trim();
+  }
+  return val;
+}
+
 function getEmailProviderConfig() {
-  const brevoApiKey = (process.env.BREVO_API_KEY || '').trim();
-  const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
-  const envFromEmail = (process.env.EMAIL_FROM_ADDRESS || '').trim();
+  const brevoApiKey = sanitizeEnvSecret(process.env.BREVO_API_KEY, 'BREVO_API_KEY');
+  const resendApiKey = sanitizeEnvSecret(process.env.RESEND_API_KEY, 'RESEND_API_KEY');
+  const envFromEmail = sanitizeEnvSecret(process.env.EMAIL_FROM_ADDRESS, 'EMAIL_FROM_ADDRESS');
   const fromEmail = envFromEmail || DEFAULT_EMAIL_FROM_ADDRESS;
   const fromEmailValid = isStrictEmailAddress(fromEmail);
-  const fromName = (process.env.EMAIL_FROM_NAME || DEFAULT_EMAIL_FROM_NAME).trim() || DEFAULT_EMAIL_FROM_NAME;
-  const envReplyTo = (process.env.EMAIL_REPLY_TO || '').trim();
+  const fromName =
+    sanitizeEnvSecret(process.env.EMAIL_FROM_NAME, 'EMAIL_FROM_NAME') || DEFAULT_EMAIL_FROM_NAME;
+  const envReplyTo = sanitizeEnvSecret(process.env.EMAIL_REPLY_TO, 'EMAIL_REPLY_TO');
   const replyTo = envReplyTo || DEFAULT_EMAIL_REPLY_TO;
   const replyToValid = isStrictEmailAddress(replyTo);
 
@@ -1116,6 +1132,11 @@ export function createApiApp(): Express {
             : 'Checking provider connectivity...';
 
       if (configured && cfg.provider === 'Brevo') {
+        if (cfg.apiKey.startsWith('xsmtpsib-')) {
+          configWarnings.push(
+            'BREVO_API_KEY appears to be a Brevo SMTP key (xsmtpsib-...). Replace it with a Brevo v3 REST API key (starts with xkeysib-) from Brevo -> SMTP & API -> API Keys.'
+          );
+        }
         try {
           const accountRes = await fetchWithServerTimeout(
             'https://api.brevo.com/v3/account',
@@ -1170,7 +1191,45 @@ export function createApiApp(): Express {
           } else if (accountRes.status === 401 || accountRes.status === 403) {
             providerReachable = true;
             providerAuthenticated = false;
-            statusMessage = `Brevo API rejected BREVO_API_KEY (HTTP ${accountRes.status}). Check your server API key.`;
+
+            const rawErrBody = await accountRes.text().catch(() => '');
+            let brevoMessage = '';
+            let brevoCode = '';
+            try {
+              const parsedErr = rawErrBody
+                ? (JSON.parse(rawErrBody) as { message?: string; code?: string })
+                : {};
+              brevoMessage = typeof parsedErr.message === 'string' ? parsedErr.message.trim() : '';
+              brevoCode = typeof parsedErr.code === 'string' ? parsedErr.code.trim() : '';
+            } catch {
+              brevoMessage = rawErrBody.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 220);
+            }
+
+            const isIpBlocked =
+              /unrecogni[sz]ed ip|authori[sz]ed.?ip|authorised_ips|ip address/i.test(brevoMessage);
+
+            if (isIpBlocked) {
+              statusMessage =
+                'Brevo blocked this server outbound IP (HTTP 403 — Authorized IPs enabled). Disable Authorized IPs in Brevo -> Security -> Authorised IPs for dynamic Vercel hosting.';
+              configWarnings.push(
+                'Brevo Security -> Authorised IPs is blocking Vercel serverless IPs. Visit https://app.brevo.com/security/authorised_ips to deactivate IP restriction or authorize the outbound IP, then click Refresh Status.'
+              );
+            } else if (cfg.apiKey.startsWith('xsmtpsib-')) {
+              statusMessage =
+                'Brevo rejected BREVO_API_KEY (SMTP key provided instead of REST API v3 key). Generate an xkeysib-... key in Brevo -> SMTP & API -> API Keys.';
+            } else {
+              const detailSuffix = brevoMessage
+                ? ` Brevo message: "${brevoMessage.slice(0, 200)}"${brevoCode ? ` [${brevoCode}]` : ''}.`
+                : '';
+              statusMessage = `Brevo API rejected BREVO_API_KEY (HTTP ${accountRes.status}).${detailSuffix}`;
+              configWarnings.push(
+                'Check Vercel Environment Variables: ensure BREVO_API_KEY is an active xkeysib-... API key (not xsmtpsib-... SMTP key), has no extra quotes, and Brevo -> Security -> Authorised IPs is disabled.'
+              );
+            }
+
+            console.warn(
+              `[Email Status] [${requestId}] Brevo /v3/account returned HTTP ${accountRes.status} (code=${brevoCode || 'none'}, ipBlocked=${String(isIpBlocked)})`
+            );
           } else {
             providerReachable = false;
             providerAuthenticated = false;
@@ -1777,10 +1836,13 @@ export function createApiApp(): Express {
 
                   if (!r.ok) {
                     const retryable = r.status === 429 || r.status >= 500;
-                    const reason =
+                    const rawReason =
                       parsedResp.message ||
                       rawText.replace(/<[^>]+>/g, ' ').trim().slice(0, 220) ||
                       `Brevo HTTP ${r.status}`;
+                    const reason = /unrecogni[sz]ed ip|authori[sz]ed.?ip|authorised_ips/i.test(rawReason)
+                      ? `${rawReason} — Disable Authorized IPs in Brevo -> Security -> Authorised IPs for dynamic Vercel IPs.`
+                      : rawReason;
                     if (retryable && attempt < MAX_RETRIES && Date.now() + 2_000 < deadlineMs) {
                       const retryAfter = parseRetryAfterMs(r.headers.get('retry-after'));
                       const backoff = retryAfter ?? 400 * Math.pow(2, attempt) + Math.floor(Math.random() * 180);

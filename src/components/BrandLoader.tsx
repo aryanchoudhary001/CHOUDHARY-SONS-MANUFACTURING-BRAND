@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { RefreshCw, AlertCircle } from 'lucide-react';
+import { CsMonogram } from './CsMonogram';
 
 export const BRAND_LOADING_QUOTES = [
   'Style is the first impression.',
@@ -8,8 +9,83 @@ export const BRAND_LOADING_QUOTES = [
   'Great uniforms. Greater identities.',
   'Designed for confidence. Made for movement.',
   'Quality is always in fashion.',
-  'A better look begins here.',
+  'Precision tailoring for modern institutions.',
 ];
+
+interface StorefrontSplashLoaderProps {
+  /** 0..100 progress reflected smoothly on the hairline bar */
+  progress: number;
+  /** Triggers smooth fade/curtain exit transition */
+  exiting: boolean;
+}
+
+/**
+ * Full-screen luxury fashion entrance loader shown on initial storefront open/refresh.
+ * Displays the animated CS monogram symbol centered on a warm alabaster-white canvas,
+ * one curated fashion quote beneath it, and a minimal hairline progress indicator.
+ */
+export const StorefrontSplashLoader: React.FC<StorefrontSplashLoaderProps> = ({
+  progress,
+  exiting,
+}) => {
+  const [quote] = useState(
+    () => BRAND_LOADING_QUOTES[Math.floor(Math.random() * BRAND_LOADING_QUOTES.length)]
+  );
+
+  const clampedProgress = Math.max(8, Math.min(100, Math.round(progress)));
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-busy={!exiting}
+      aria-label="Loading CHOUDHARY & SONS storefront"
+      className={`fixed inset-0 z-[100] flex items-center justify-center px-6 select-none bg-[#FCFBF9] text-[#0B1B33] transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        exiting ? 'opacity-0 scale-[1.015] pointer-events-none' : 'opacity-100 scale-100'
+      }`}
+    >
+      {/* Subtle architectural background vignette */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 45%, rgba(181, 141, 61, 0.06) 0%, rgba(11, 27, 51, 0.025) 42%, rgba(252, 251, 249, 0) 75%)',
+        }}
+      />
+
+      <div className="relative z-10 max-w-md w-full flex flex-col items-center text-center">
+        {/* Animated CS Monogram Symbol Only */}
+        <CsMonogram size={92} animated />
+
+        {/* Static Brand Wordmark */}
+        <p className="mt-6 font-display text-[11px] font-semibold uppercase tracking-[0.34em] pl-[0.34em] text-[#0B1B33]">
+          CHOUDHARY &amp; SONS
+        </p>
+
+        {/* Single Editorial Fashion Quote */}
+        <p className="mt-3 font-display text-sm sm:text-[15px] font-normal tracking-[-0.01em] text-neutral-600 cs-splash-quote">
+          &ldquo;{quote}&rdquo;
+        </p>
+
+        {/* Minimal Hairline Progress Indicator */}
+        <div className="mt-7 w-40 sm:w-48 flex flex-col items-center gap-2.5" aria-hidden="true">
+          <div className="w-full h-[1.5px] bg-[#0B1B33]/10 overflow-hidden relative">
+            <div
+              className="h-full w-full bg-[#0B1B33] origin-left transition-transform duration-300 ease-out"
+              style={{
+                transform: `scaleX(${clampedProgress / 100})`,
+              }}
+            />
+          </div>
+          <span className="text-[10px] font-mono uppercase tracking-[0.22em] text-neutral-400 tabular-nums">
+            {clampedProgress}%
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 interface BrandLoaderProps {
   /** Optional subtitle shown beneath the quote (e.g. "Syncing catalog") */
@@ -65,10 +141,10 @@ export const BrandLoader: React.FC<BrandLoaderProps> = ({
 
   const wrapperClass = fullScreen
     ? `min-h-screen w-full flex items-center justify-center px-6 ${
-        dark ? 'bg-black text-white' : 'bg-white text-black'
+        dark ? 'bg-[#09090B] text-white' : 'bg-[#FCFBF9] text-[#0B1B33]'
       }`
     : `w-full py-16 sm:py-24 flex items-center justify-center px-6 ${
-        dark ? 'bg-black text-white' : 'bg-white text-black'
+        dark ? 'bg-[#09090B] text-white' : 'bg-[#FCFBF9] text-[#0B1B33]'
       }`;
 
   if (error) {
@@ -108,37 +184,27 @@ export const BrandLoader: React.FC<BrandLoaderProps> = ({
   return (
     <div className={wrapperClass} role="status" aria-live="polite" aria-busy="true">
       <div className="max-w-md w-full flex flex-col items-center text-center">
-        {/* Minimal Brand Monogram & Hairline Progress Indicator */}
-        <div
-          className={`w-12 h-12 border flex items-center justify-center select-none ${
-            dark ? 'border-white/25' : 'border-black/15'
-          }`}
-          aria-hidden="true"
-        >
-          <span className="font-display text-sm font-semibold tracking-[0.22em] pl-[0.22em]">
-            C&amp;S
-          </span>
-        </div>
+        <CsMonogram size={76} dark={dark} animated />
 
         {/* Hairline animated bar (GPU transform only) */}
         <div
-          className={`mt-6 w-28 h-[1.5px] overflow-hidden relative ${
-            dark ? 'bg-white/15' : 'bg-black/10'
+          className={`mt-6 w-32 h-[1.5px] overflow-hidden relative ${
+            dark ? 'bg-white/15' : 'bg-[#0B1B33]/12'
           }`}
           aria-hidden="true"
         >
           <div
             className={`h-full w-1/2 ${
-              dark ? 'bg-white' : 'bg-black'
+              dark ? 'bg-white' : 'bg-[#0B1B33]'
             } cs-loader-bar`}
           />
         </div>
 
         {/* Rotating Editorial Fashion Quote */}
         <p
-          className={`mt-6 font-display text-sm sm:text-base font-medium tracking-[-0.01em] transition-opacity duration-300 ${
+          className={`mt-5 font-display text-sm sm:text-base font-medium tracking-[-0.01em] transition-opacity duration-300 ${
             visible ? 'opacity-100' : 'opacity-0'
-          } ${dark ? 'text-white' : 'text-black'}`}
+          } ${dark ? 'text-white' : 'text-[#0B1B33]'}`}
         >
           {BRAND_LOADING_QUOTES[quoteIdx]}
         </p>
@@ -146,7 +212,7 @@ export const BrandLoader: React.FC<BrandLoaderProps> = ({
         {label && (
           <p
             className={`mt-2 text-[11px] font-mono uppercase tracking-[0.18em] ${
-              dark ? 'text-neutral-500' : 'text-neutral-400'
+              dark ? 'text-neutral-400' : 'text-neutral-500'
             }`}
           >
             {label}

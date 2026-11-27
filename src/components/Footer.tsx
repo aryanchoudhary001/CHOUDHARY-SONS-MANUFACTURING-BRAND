@@ -335,13 +335,13 @@ export const Footer: React.FC<FooterProps> = ({
 
       {policyModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          className="cs-backdrop-fade fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           onClick={() => setPolicyModal(null)}
         >
           <div
-            className="bg-white text-black max-w-lg w-full p-6 sm:p-8 border border-black/20 shadow-2xl space-y-4"
+            className="cs-modal-pop bg-white text-black max-w-lg w-full p-6 sm:p-8 border border-black/20 shadow-2xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-neutral-200 pb-3">

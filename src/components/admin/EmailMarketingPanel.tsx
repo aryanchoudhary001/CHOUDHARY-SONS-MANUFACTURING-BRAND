@@ -1363,6 +1363,15 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                       'BREVO_API_KEY (or RESEND_API_KEY)'
                     }. Add in deployment secrets to send real emails.`}
             </p>
+            {!statusLoading &&
+              !statusError &&
+              !emailStatus?.connected &&
+              emailStatus?.configWarnings &&
+              emailStatus.configWarnings.length > 0 && (
+                <p className="text-[11px] text-amber-900 mt-1 font-mono">
+                  {emailStatus.configWarnings[0]}
+                </p>
+              )}
           </div>
         </div>
         <button

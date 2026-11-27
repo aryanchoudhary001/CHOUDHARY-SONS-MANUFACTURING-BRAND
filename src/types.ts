@@ -862,6 +862,7 @@ export interface ThemeProductCardConfig {
 
 export interface ThemeMotionConfig {
   enabled: boolean;
+  userDisabled?: boolean;
   preset: AnimationPresetId;
   pageTransition: 'none' | 'fade' | 'slide' | 'scale';
   bannerTransition: 'fade' | 'slide';

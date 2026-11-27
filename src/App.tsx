@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
-import { BrandLoader } from './components/BrandLoader';
+import { BrandLoader, StorefrontSplashLoader } from './components/BrandLoader';
 import { CartDrawer } from './components/CartDrawer';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
@@ -195,6 +195,16 @@ export default function App() {
   const [publicBanners, setPublicBanners] = useState<HeroBanner[]>(INITIAL_BANNERS);
   const [brandSettings, setBrandSettings] = useState<BrandSettings>(INITIAL_BRAND_SETTINGS);
   const [hasSiteContentSnapshot, setHasSiteContentSnapshot] = useState(false);
+  const [publicProductsReady, setPublicProductsReady] = useState(false);
+  const [publicCategoriesReady, setPublicCategoriesReady] = useState(false);
+  const [publicBannersReady, setPublicBannersReady] = useState(false);
+  const [heroMediaReady, setHeroMediaReady] = useState(false);
+  const [minSplashElapsed, setMinSplashElapsed] = useState(false);
+  const [splashFailsafeElapsed, setSplashFailsafeElapsed] = useState(false);
+  const [splashPhase, setSplashPhase] = useState<'visible' | 'exiting' | 'done'>(() => {
+    const initialRoute = routeFromPathname(window.location.pathname);
+    return initialRoute === 'admin' || initialRoute === 'admin-login' ? 'done' : 'visible';
+  });
   const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('overview');
 
   // Admin-only live Firestore state (100% real Firestore documents, zero hardcoded stats)
@@ -340,11 +350,13 @@ export default function App() {
       if (hasLiveDocs) {
         setPublicProducts(list);
       }
+      setPublicProductsReady(true);
     });
     const unsubCategories = subscribePublicCategories((list, hasLiveDocs) => {
       if (hasLiveDocs) {
         setPublicCategories(list);
       }
+      setPublicCategoriesReady(true);
     });
     const unsubSilhouettes = subscribePublicSilhouettes((list, hasLiveDocs) => {
       setPublicSilhouettes(list);
@@ -354,6 +366,7 @@ export default function App() {
       if (hasLiveDocs) {
         setPublicBanners(list);
       }
+      setPublicBannersReady(true);
     });
     const unsubContent = subscribePublicSiteContent((partial) => {
       setBrandSettings((prev) => ({ ...prev, ...partial }));
@@ -368,6 +381,107 @@ export default function App() {
       unsubContent();
     };
   }, []);
+
+  // Preload critical above-the-fold hero banner image before lifting splash
+  useEffect(() => {
+    if (splashPhase !== 'visible' || !publicBannersReady) return;
+    const activeHero = [...publicBanners]
+      .filter((b) => b.active)
+      .sort((a, b) => a.sortOrder - b.sortOrder)[0];
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
+    const heroImg = isMobile
+      ? activeHero?.mobileImageUrl || activeHero?.imageUrl
+      : activeHero?.imageUrl || activeHero?.mobileImageUrl;
+
+    if (!heroImg) {
+      setHeroMediaReady(true);
+      return;
+    }
+
+    let settled = false;
+    const finish = () => {
+      if (!settled) {
+        settled = true;
+        setHeroMediaReady(true);
+      }
+    };
+    const img = new Image();
+    img.referrerPolicy = 'no-referrer';
+    img.onload = finish;
+    img.onerror = finish;
+    img.src = heroImg;
+    if (img.complete) finish();
+
+    const capTimer = window.setTimeout(finish, 800);
+    return () => {
+      settled = true;
+      window.clearTimeout(capTimer);
+    };
+  }, [splashPhase, publicBannersReady, publicBanners]);
+
+  // Minimum CS monogram showcase duration + hard network failsafe for initial splash
+  useEffect(() => {
+    if (splashPhase !== 'visible') return;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const minTimer = window.setTimeout(
+      () => setMinSplashElapsed(true),
+      prefersReduced ? 320 : 980
+    );
+    const maxTimer = window.setTimeout(() => setSplashFailsafeElapsed(true), 2600);
+    return () => {
+      window.clearTimeout(minTimer);
+      window.clearTimeout(maxTimer);
+    };
+  }, [splashPhase]);
+
+  // Lock background scroll while splash covers storefront
+  useEffect(() => {
+    if (splashPhase !== 'visible') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [splashPhase]);
+
+  const criticalStorefrontReady =
+    (hasSiteContentSnapshot &&
+      publicBannersReady &&
+      publicProductsReady &&
+      publicCategoriesReady &&
+      heroMediaReady) ||
+    splashFailsafeElapsed;
+
+  // Transition splash smoothly once minimum monogram showcase & critical content are ready
+  useEffect(() => {
+    if (splashPhase !== 'visible') return;
+    if (route === 'admin' || route === 'admin-login') {
+      setSplashPhase('done');
+      return;
+    }
+    if (minSplashElapsed && criticalStorefrontReady) {
+      setSplashPhase('exiting');
+    }
+  }, [splashPhase, route, minSplashElapsed, criticalStorefrontReady]);
+
+  useEffect(() => {
+    if (splashPhase !== 'exiting') return;
+    const timer = window.setTimeout(() => setSplashPhase('done'), 520);
+    return () => window.clearTimeout(timer);
+  }, [splashPhase]);
+
+  const splashProgress =
+    splashPhase !== 'visible'
+      ? 100
+      : 18 +
+        (hasSiteContentSnapshot ? 24 : 0) +
+        (publicBannersReady ? 20 : 0) +
+        (publicProductsReady ? 14 : 0) +
+        (publicCategoriesReady ? 10 : 0) +
+        (heroMediaReady ? 14 : 0);
 
   // Admin-only real-time Firestore subscriptions (attached strictly after verified admin auth)
   useEffect(() => {
@@ -688,6 +802,7 @@ export default function App() {
         firestoreThemeStudio={brandSettings.themeStudio}
         hasFirestoreSnapshot={hasSiteContentSnapshot}
         routeKey={pageTransitionKey}
+        splashReady={splashPhase !== 'visible'}
       >
         {route === 'admin' ? (
           !isAdminVerified || !currentUser ? (
@@ -727,14 +842,22 @@ export default function App() {
             />
           )
       ) : (
-        <StorefrontShell
-          route={route}
-          pageTransitionKey={pageTransitionKey}
-          isAdminVerified={isAdminVerified}
-          onBackToStudio={() => {
-            setAdminInitialTab('theme-studio');
-            navigate('admin');
-          }}
+        <>
+          {splashPhase !== 'done' && (
+            <StorefrontSplashLoader
+              progress={splashProgress}
+              exiting={splashPhase === 'exiting'}
+            />
+          )}
+          <StorefrontShell
+            route={route}
+            pageTransitionKey={pageTransitionKey}
+            splashVisible={splashPhase === 'visible'}
+            isAdminVerified={isAdminVerified}
+            onBackToStudio={() => {
+              setAdminInitialTab('theme-studio');
+              navigate('admin');
+            }}
           header={
             <Header
               currentRoute={route}
@@ -1117,6 +1240,7 @@ export default function App() {
             <UnsubscribePage firebaseUser={currentUser} onNavigate={navigate} />
           )}
         </StorefrontShell>
+        </>
       )}
       </ThemeAnimationProvider>
     </SilhouetteLibraryProvider>
@@ -1126,6 +1250,7 @@ export default function App() {
 interface StorefrontShellProps {
   route: PageRoute;
   pageTransitionKey: string;
+  splashVisible?: boolean;
   isAdminVerified: boolean;
   onBackToStudio: () => void;
   header: React.ReactNode;
@@ -1136,6 +1261,7 @@ interface StorefrontShellProps {
 
 function StorefrontShell({
   pageTransitionKey,
+  splashVisible = false,
   isAdminVerified,
   onBackToStudio,
   header,
@@ -1168,8 +1294,11 @@ function StorefrontShell({
       data-btn-hover={activeThemeStudio.motion.buttonHover}
       data-card-hover={activeThemeStudio.motion.cardHover}
       data-motion-enabled={activeThemeStudio.motion.enabled ? 'true' : 'false'}
+      aria-hidden={splashVisible ? true : undefined}
       style={cssVars}
-      className="min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-white text-black"
+      className={`min-h-screen w-full max-w-full overflow-x-clip flex flex-col bg-white text-black transition-opacity duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+        splashVisible ? 'opacity-0' : 'opacity-100'
+      }`}
     >
       {header}
 

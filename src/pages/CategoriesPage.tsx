@@ -42,15 +42,19 @@ export const CategoriesPage: React.FC<CategoriesPageProps> = ({
               return (
                 <div
                   key={category.id}
-                  className="grid grid-cols-1 lg:grid-cols-12 border border-[#E5E5E5] bg-white hover:border-black transition-colors"
+                  data-cs-reveal="true"
+                  data-cs-stagger="true"
+                  className="group grid grid-cols-1 lg:grid-cols-12 border border-[#E5E5E5] bg-white hover:border-black transition-colors duration-300"
                 >
-                  <div className="lg:col-span-4 bg-[#F8F8F8] aspect-[4/3] lg:aspect-auto lg:min-h-[300px] border-b lg:border-b-0 lg:border-r border-[#E5E5E5]">
-                    <GarmentVisual
-                      silhouette={category.silhouette}
-                      colorHex={category.swatchHex}
-                      imageUrl={category.imageUrl}
-                      alt={category.name}
-                    />
+                  <div className="lg:col-span-4 bg-[#F8F8F8] aspect-[4/3] lg:aspect-auto lg:min-h-[300px] border-b lg:border-b-0 lg:border-r border-[#E5E5E5] overflow-hidden">
+                    <div className="w-full h-full transition-transform duration-700 ease-out group-hover:scale-[1.03]">
+                      <GarmentVisual
+                        silhouette={category.silhouette}
+                        colorHex={category.swatchHex}
+                        imageUrl={category.imageUrl}
+                        alt={category.name}
+                      />
+                    </div>
                   </div>
                   <div className="lg:col-span-8 p-7 sm:p-10 flex flex-col justify-between">
                     <div>
