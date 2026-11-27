@@ -763,7 +763,11 @@ export function generateCampaignPreviewHtml(params: {
     .filter(Boolean)
     .join('');
 
-  const contactBits = [contactEmail, contactPhone].filter(Boolean).join(' · ');
+  const validContactEmail =
+    typeof contactEmail === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contactEmail.trim())
+      ? contactEmail.trim()
+      : 'choudharyandsons.co@gmail.com';
+  const contactBits = [validContactEmail, contactPhone].filter(Boolean).join(' · ');
 
   return `<!doctype html>
 <html lang="en">

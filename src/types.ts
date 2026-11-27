@@ -536,6 +536,7 @@ export type CampaignStatus =
   | 'Sending'
   | 'Test Sent'
   | 'Sent'
+  | 'Partially Sent'
   | 'Failed';
 
 export type EmailBlockType =
@@ -612,6 +613,10 @@ export interface EmailCampaign {
   segmentId?: EmailSegmentId;
   selectedRecipientEmails?: string[];
   recipientCount: number;
+  eligibleCount?: number;
+  excludedCount?: number;
+  attemptedCount?: number;
+  acceptedCount?: number;
   deliveredCount: number;
   failedCount: number;
   bouncedCount?: number;
@@ -619,8 +624,10 @@ export interface EmailCampaign {
   clickedCount?: number;
   unsubscribedCount?: number;
   status: CampaignStatus;
+  idempotencyKey?: string;
   providerUsed?: string;
   providerMessageIds?: string[];
+  providerStatusNote?: string;
   lastError?: string;
   scheduledAt?: string | null;
   sentAt?: string | null;

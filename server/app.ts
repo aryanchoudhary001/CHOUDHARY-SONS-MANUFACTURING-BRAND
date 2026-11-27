@@ -302,20 +302,110 @@ function createRateLimiter(bucketName: string, maxRequests: number, windowMs: nu
   };
 }
 
+const DEFAULT_EMAIL_FROM_ADDRESS = 'choudharyandsons.co@gmail.com';
+const DEFAULT_EMAIL_FROM_NAME = 'CHOUDHARY & SONS';
+const DEFAULT_EMAIL_REPLY_TO = 'choudharyandsons.co@gmail.com';
+const STRICT_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+function isStrictEmailAddress(raw: unknown): raw is string {
+  return typeof raw === 'string' && raw.length >= 5 && raw.length <= 160 && STRICT_EMAIL_REGEX.test(raw.trim());
+}
+
 function getEmailProviderConfig() {
   const brevoApiKey = (process.env.BREVO_API_KEY || '').trim();
   const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
-  const fromEmail = (process.env.EMAIL_FROM_ADDRESS || '').trim();
-  const fromName = (process.env.EMAIL_FROM_NAME || 'CHOUDHARY & SONS').trim();
-  const replyTo = (process.env.EMAIL_REPLY_TO || '').trim();
+  const envFromEmail = (process.env.EMAIL_FROM_ADDRESS || '').trim();
+  const fromEmail = envFromEmail || DEFAULT_EMAIL_FROM_ADDRESS;
+  const fromEmailValid = isStrictEmailAddress(fromEmail);
+  const fromName = (process.env.EMAIL_FROM_NAME || DEFAULT_EMAIL_FROM_NAME).trim() || DEFAULT_EMAIL_FROM_NAME;
+  const envReplyTo = (process.env.EMAIL_REPLY_TO || '').trim();
+  const replyTo = envReplyTo || DEFAULT_EMAIL_REPLY_TO;
+  const replyToValid = isStrictEmailAddress(replyTo);
 
   if (brevoApiKey) {
-    return { provider: 'Brevo' as const, apiKey: brevoApiKey, fromEmail, fromName, replyTo };
+    return {
+      provider: 'Brevo' as const,
+      apiKey: brevoApiKey,
+      fromEmail,
+      fromEmailValid,
+      fromName,
+      replyTo,
+      replyToValid,
+    };
   }
   if (resendApiKey) {
-    return { provider: 'Resend' as const, apiKey: resendApiKey, fromEmail, fromName, replyTo };
+    return {
+      provider: 'Resend' as const,
+      apiKey: resendApiKey,
+      fromEmail,
+      fromEmailValid,
+      fromName,
+      replyTo,
+      replyToValid,
+    };
   }
-  return { provider: 'None' as const, apiKey: '', fromEmail, fromName, replyTo };
+  return {
+    provider: 'None' as const,
+    apiKey: '',
+    fromEmail,
+    fromEmailValid,
+    fromName,
+    replyTo,
+    replyToValid,
+  };
+}
+
+interface CampaignSendRecord {
+  state: 'in-flight' | 'completed';
+  startedAt: number;
+  expiresAt: number;
+  summary?: Record<string, unknown>;
+}
+
+const campaignIdempotencyStore = new Map<string, CampaignSendRecord>();
+const activeCampaignSendIds = new Set<string>();
+
+function pruneIdempotencyStore(now = Date.now()): void {
+  for (const [k, entry] of campaignIdempotencyStore.entries()) {
+    if (entry.expiresAt <= now) {
+      campaignIdempotencyStore.delete(k);
+    }
+  }
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function parseRetryAfterMs(headerVal: string | null): number | null {
+  if (!headerVal) return null;
+  const secs = Number(headerVal.trim());
+  if (Number.isFinite(secs) && secs >= 0) {
+    return Math.min(Math.max(secs * 1000, 300), 3000);
+  }
+  return null;
+}
+
+async function runWithConcurrency<T, R>(
+  items: T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<R>
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let nextIndex = 0;
+
+  async function runner(): Promise<void> {
+    while (true) {
+      const idx = nextIndex;
+      nextIndex += 1;
+      if (idx >= items.length) return;
+      results[idx] = await worker(items[idx], idx);
+    }
+  }
+
+  const workerCount = Math.min(Math.max(1, limit), items.length);
+  await Promise.all(Array.from({ length: workerCount }, () => runner()));
+  return results;
 }
 
 async function fetchWithServerTimeout(
@@ -988,51 +1078,188 @@ export function createApiApp(): Express {
     })
   );
 
-  // --- EMAIL MARKETING ENDPOINTS (Admin-only; never fakes delivery) ---
+  // --- EMAIL MARKETING ENDPOINTS (Admin-only; live provider verification; never fakes delivery) ---
 
   app.get(
     '/api/email/status',
     emailLimiter,
     requireVerifiedAdmin,
-    (req: AdminRequest, res: Response) => {
+    asyncHandler(async (req: AdminRequest, res: Response) => {
+      const requestId = req.requestId || generateRequestId();
       const cfg = getEmailProviderConfig();
       const missingEnvVars: string[] = [];
+      const configWarnings: string[] = [];
+
       if (!cfg.apiKey) {
         missingEnvVars.push('BREVO_API_KEY (or RESEND_API_KEY)');
       }
-      if (!cfg.fromEmail) {
-        missingEnvVars.push('EMAIL_FROM_ADDRESS');
+      if (!cfg.fromEmailValid) {
+        configWarnings.push(
+          `EMAIL_FROM_ADDRESS ("${cfg.fromEmail || 'empty'}") is not a valid email address.`
+        );
+      }
+      if (!cfg.replyToValid) {
+        configWarnings.push(
+          `EMAIL_REPLY_TO ("${cfg.replyTo}") is not a valid email address.`
+        );
       }
 
-      const configured = Boolean(cfg.apiKey && cfg.fromEmail && cfg.provider !== 'None');
+      const configured = Boolean(cfg.apiKey && cfg.fromEmailValid && cfg.provider !== 'None');
+      let providerReachable = false;
+      let providerAuthenticated = false;
+      let senderVerified: boolean | null = null;
+      let statusMessage =
+        cfg.provider === 'None'
+          ? 'No email provider API key configured. Add BREVO_API_KEY in server secrets.'
+          : !cfg.fromEmailValid
+            ? 'Configured sender email is invalid.'
+            : 'Checking provider connectivity...';
+
+      if (configured && cfg.provider === 'Brevo') {
+        try {
+          const accountRes = await fetchWithServerTimeout(
+            'https://api.brevo.com/v3/account',
+            {
+              method: 'GET',
+              headers: {
+                Accept: 'application/json',
+                'api-key': cfg.apiKey,
+              },
+            },
+            6_000
+          );
+
+          if (accountRes.status === 200) {
+            providerReachable = true;
+            providerAuthenticated = true;
+            statusMessage = `Brevo API connected and authenticated for sender ${cfg.fromName} <${cfg.fromEmail}>.`;
+
+            try {
+              const sendersRes = await fetchWithServerTimeout(
+                'https://api.brevo.com/v3/senders',
+                {
+                  method: 'GET',
+                  headers: {
+                    Accept: 'application/json',
+                    'api-key': cfg.apiKey,
+                  },
+                },
+                5_000
+              );
+              if (sendersRes.ok) {
+                const sendersBody = (await sendersRes.json()) as {
+                  senders?: Array<{ email?: string; active?: boolean }>;
+                };
+                if (Array.isArray(sendersBody?.senders)) {
+                  const matched = sendersBody.senders.find(
+                    (s) =>
+                      typeof s.email === 'string' &&
+                      s.email.trim().toLowerCase() === cfg.fromEmail.toLowerCase()
+                  );
+                  senderVerified = Boolean(matched && matched.active !== false);
+                  if (!senderVerified) {
+                    configWarnings.push(
+                      `Sender ${cfg.fromEmail} was not found as an active verified sender in Brevo.`
+                    );
+                  }
+                }
+              }
+            } catch {
+              // Non-fatal sender listing check; account endpoint already proved live auth
+            }
+          } else if (accountRes.status === 401 || accountRes.status === 403) {
+            providerReachable = true;
+            providerAuthenticated = false;
+            statusMessage = `Brevo API rejected BREVO_API_KEY (HTTP ${accountRes.status}). Check your server API key.`;
+          } else {
+            providerReachable = false;
+            providerAuthenticated = false;
+            statusMessage = `Brevo API returned HTTP ${accountRes.status} during connectivity verification.`;
+          }
+        } catch (err) {
+          providerReachable = false;
+          providerAuthenticated = false;
+          const isAbort = err instanceof Error && err.name === 'AbortError';
+          statusMessage = isAbort
+            ? 'Brevo API connectivity check timed out.'
+            : 'Unable to reach Brevo API from server.';
+        }
+      } else if (configured && cfg.provider === 'Resend') {
+        try {
+          const domainRes = await fetchWithServerTimeout(
+            'https://api.resend.com/domains',
+            {
+              method: 'GET',
+              headers: {
+                Accept: 'application/json',
+                Authorization: `Bearer ${cfg.apiKey}`,
+              },
+            },
+            6_000
+          );
+          if (domainRes.ok) {
+            providerReachable = true;
+            providerAuthenticated = true;
+            statusMessage = `Resend API connected and authenticated for sender ${cfg.fromName} <${cfg.fromEmail}>.`;
+          } else if (domainRes.status === 401 || domainRes.status === 403) {
+            providerReachable = true;
+            providerAuthenticated = false;
+            statusMessage = `Resend API rejected RESEND_API_KEY (HTTP ${domainRes.status}).`;
+          } else {
+            providerReachable = false;
+            providerAuthenticated = false;
+            statusMessage = `Resend API returned HTTP ${domainRes.status} during connectivity verification.`;
+          }
+        } catch (err) {
+          providerReachable = false;
+          providerAuthenticated = false;
+          const isAbort = err instanceof Error && err.name === 'AbortError';
+          statusMessage = isAbort
+            ? 'Resend API connectivity check timed out.'
+            : 'Unable to reach Resend API from server.';
+        }
+      }
+
+      const connected = Boolean(
+        configured && providerReachable && providerAuthenticated && cfg.replyToValid
+      );
+
       const freeTierSummary =
         cfg.provider === 'Brevo'
-          ? 'Brevo Free Tier active (up to 300 emails/day).'
+          ? 'Brevo Free Tier configured (up to 300 emails/day).'
           : cfg.provider === 'Resend'
-            ? 'Resend Free Tier active (up to 100 emails/day · 3,000/month).'
-            : 'No email provider configured. Add BREVO_API_KEY (recommended: 300/day free) or RESEND_API_KEY along with EMAIL_FROM_ADDRESS.';
+            ? 'Resend Free Tier configured (up to 100 emails/day · 3,000/month).'
+            : 'No email provider configured. Add BREVO_API_KEY (recommended: 300/day free) or RESEND_API_KEY in server secrets.';
 
       res.setHeader('Cache-Control', 'no-store');
       res.json({
         reachable: true,
         configured,
+        connected,
+        providerReachable,
+        providerAuthenticated,
+        senderVerified,
+        statusMessage,
+        configWarnings,
         provider: cfg.provider,
         hasApiKey: Boolean(cfg.apiKey),
         fromEmailConfigured: Boolean(cfg.fromEmail),
-        fromAddress: cfg.fromEmail || '',
+        fromEmailValid: cfg.fromEmailValid,
+        fromAddress: cfg.fromEmail,
         fromName: cfg.fromName,
         replyToConfigured: Boolean(cfg.replyTo),
-        replyToAddress: cfg.replyTo || '',
+        replyToValid: cfg.replyToValid,
+        replyToAddress: cfg.replyToValid ? cfg.replyTo : '',
         missingEnvVars,
         freeTierSummary,
         capabilities: {
-          scheduling: configured,
+          scheduling: connected,
           testMode: true,
-          openClickTracking: configured ? 'provider-dashboard' : 'unavailable',
+          openClickTracking: connected ? 'provider-dashboard' : 'unavailable',
         },
-        requestId: req.requestId,
+        requestId,
       });
-    }
+    })
   );
 
   app.all('/api/email/status', (req: AdminRequest, res: Response) => {
@@ -1050,23 +1277,47 @@ export function createApiApp(): Express {
     requireVerifiedAdmin,
     asyncHandler(async (req: AdminRequest, res: Response) => {
       const requestId = req.requestId || generateRequestId();
+      pruneIdempotencyStore();
       const cfg = getEmailProviderConfig();
       const missingEnvVars: string[] = [];
       if (!cfg.apiKey) missingEnvVars.push('BREVO_API_KEY (or RESEND_API_KEY)');
-      if (!cfg.fromEmail) missingEnvVars.push('EMAIL_FROM_ADDRESS');
 
-      if (!cfg.apiKey || !cfg.fromEmail || cfg.provider === 'None') {
+      if (!cfg.apiKey || cfg.provider === 'None') {
         res.status(503).json({
           ok: false,
           error:
-            'Email delivery provider is not configured yet. Add BREVO_API_KEY (recommended free tier: 300 emails/day) or RESEND_API_KEY along with EMAIL_FROM_ADDRESS in your server environment variables or Vercel Project Settings -> Environment Variables.',
+            'Email delivery provider is not configured yet. Add BREVO_API_KEY (recommended free tier: 300 emails/day) or RESEND_API_KEY in your server environment variables or Vercel Project Settings -> Environment Variables.',
           code: 'EMAIL_CONFIG_MISSING',
           provider: cfg.provider,
           missingEnvVars,
+          eligibleCount: 0,
+          excludedCount: 0,
+          attemptedCount: 0,
+          acceptedCount: 0,
           sentCount: 0,
           deliveredCount: 0,
           failedCount: 0,
-          errors: ['Missing required email server configuration.'],
+          errors: ['Missing required email API key on server.'],
+          requestId,
+        });
+        return;
+      }
+
+      if (!cfg.fromEmailValid) {
+        res.status(503).json({
+          ok: false,
+          error: `Configured server sender email ("${cfg.fromEmail}") is invalid. Set EMAIL_FROM_ADDRESS to a valid verified email such as ${DEFAULT_EMAIL_FROM_ADDRESS}.`,
+          code: 'EMAIL_CONFIG_INVALID',
+          provider: cfg.provider,
+          missingEnvVars: ['EMAIL_FROM_ADDRESS'],
+          eligibleCount: 0,
+          excludedCount: 0,
+          attemptedCount: 0,
+          acceptedCount: 0,
+          sentCount: 0,
+          deliveredCount: 0,
+          failedCount: 0,
+          errors: ['Invalid server EMAIL_FROM_ADDRESS configuration.'],
           requestId,
         });
         return;
@@ -1075,6 +1326,8 @@ export function createApiApp(): Express {
       const bodyPayload = (req.body || {}) as {
         confirmSend?: boolean;
         testOnly?: boolean;
+        campaignId?: string;
+        idempotencyKey?: string;
         ownerEmail?: string;
         testRecipientEmail?: string;
         campaignType?: string;
@@ -1103,18 +1356,34 @@ export function createApiApp(): Express {
           name?: string;
           unsubscribeToken?: string;
           collectionType?: 'customers' | 'newsletter_subscribers';
+          unsubscribed?: boolean;
+          unsubscribeStatus?: boolean;
+          bounced?: boolean;
+          blocklisted?: boolean;
+          marketingConsent?: boolean;
+          consentStatus?: boolean;
+          confirmationStatus?: 'confirmed' | 'pending' | 'not-required';
         }>;
         siteOrigin?: string;
       };
 
       const testOnly = bodyPayload.testOnly === true;
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      const cleanCampaignId =
+        typeof bodyPayload.campaignId === 'string' ? bodyPayload.campaignId.trim().slice(0, 128) : '';
+      const cleanIdempotencyKey =
+        typeof bodyPayload.idempotencyKey === 'string'
+          ? bodyPayload.idempotencyKey.trim().slice(0, 128)
+          : '';
 
       if (!testOnly && bodyPayload.confirmSend !== true) {
         res.status(400).json({
           ok: false,
           error: 'Explicit owner confirmation (confirmSend: true) is required before sending.',
           code: 'CONFIRMATION_REQUIRED',
+          eligibleCount: 0,
+          excludedCount: 0,
+          attemptedCount: 0,
+          acceptedCount: 0,
           sentCount: 0,
           deliveredCount: 0,
           failedCount: 0,
@@ -1126,15 +1395,61 @@ export function createApiApp(): Express {
       const resolvedSubject = (bodyPayload.subject || '').trim();
       const resolvedHeadline = (bodyPayload.headline || bodyPayload.heading || '').trim();
       const resolvedBody = (bodyPayload.body || bodyPayload.bodyText || '').trim();
-      const resolvedSenderName = (bodyPayload.senderName || cfg.fromName || 'CHOUDHARY & SONS').trim();
-      const rawReplyTo = (bodyPayload.replyTo || cfg.replyTo || '').trim();
-      const resolvedReplyTo = rawReplyTo && emailRegex.test(rawReplyTo) ? rawReplyTo : '';
+      const resolvedSenderName = (bodyPayload.senderName || cfg.fromName || DEFAULT_EMAIL_FROM_NAME)
+        .trim()
+        .slice(0, 120);
 
-      if (!resolvedSubject || !resolvedHeadline || !resolvedBody) {
+      if (!resolvedSubject || resolvedSubject.length < 2 || !resolvedHeadline || !resolvedBody) {
         res.status(400).json({
           ok: false,
-          error: 'Subject, headline, and email content are required.',
+          error: 'Subject (minimum 2 characters), headline, and email content are required.',
           code: 'VALIDATION_ERROR',
+          eligibleCount: 0,
+          excludedCount: 0,
+          attemptedCount: 0,
+          acceptedCount: 0,
+          sentCount: 0,
+          deliveredCount: 0,
+          failedCount: 0,
+          requestId,
+        });
+        return;
+      }
+
+      // Strict Reply-To validation — never silently discard malformed values such as domain-only strings
+      const suppliedReplyTo = typeof bodyPayload.replyTo === 'string' ? bodyPayload.replyTo.trim() : '';
+      let resolvedReplyTo = '';
+      if (suppliedReplyTo) {
+        if (!isStrictEmailAddress(suppliedReplyTo)) {
+          res.status(400).json({
+            ok: false,
+            error: `Invalid Reply-To email address ("${suppliedReplyTo}"). Please enter a complete email address such as ${DEFAULT_EMAIL_REPLY_TO}.`,
+            code: 'INVALID_REPLY_TO',
+            eligibleCount: 0,
+            excludedCount: 0,
+            attemptedCount: 0,
+            acceptedCount: 0,
+            sentCount: 0,
+            deliveredCount: 0,
+            failedCount: 0,
+            requestId,
+          });
+          return;
+        }
+        resolvedReplyTo = suppliedReplyTo.toLowerCase();
+      } else if (cfg.replyToValid) {
+        resolvedReplyTo = cfg.replyTo.toLowerCase();
+      }
+
+      if (bodyPayload.ctaUrl && bodyPayload.ctaUrl.trim() && !sanitizeHttpsUrl(bodyPayload.ctaUrl.trim())) {
+        res.status(400).json({
+          ok: false,
+          error: 'Primary CTA URL must start with https:// or http://.',
+          code: 'INVALID_CTA_URL',
+          eligibleCount: 0,
+          excludedCount: 0,
+          attemptedCount: 0,
+          acceptedCount: 0,
           sentCount: 0,
           deliveredCount: 0,
           failedCount: 0,
@@ -1151,6 +1466,10 @@ export function createApiApp(): Express {
             ok: false,
             error: 'Invalid scheduled date/time format.',
             code: 'INVALID_SCHEDULE_TIME',
+            eligibleCount: 0,
+            excludedCount: 0,
+            attemptedCount: 0,
+            acceptedCount: 0,
             sentCount: 0,
             deliveredCount: 0,
             failedCount: 0,
@@ -1158,11 +1477,15 @@ export function createApiApp(): Express {
           });
           return;
         }
-        if (parsedDate.getTime() <= Date.now() + 60_000) {
+        if (parsedDate.getTime() <= Date.now() + 90_000) {
           res.status(400).json({
             ok: false,
             error: 'Scheduled send time must be at least 2 minutes in the future.',
             code: 'SCHEDULE_IN_PAST',
+            eligibleCount: 0,
+            excludedCount: 0,
+            attemptedCount: 0,
+            acceptedCount: 0,
             sentCount: 0,
             deliveredCount: 0,
             failedCount: 0,
@@ -1182,6 +1505,7 @@ export function createApiApp(): Express {
       };
 
       let cleanRecipients: NormalizedRecipient[] = [];
+      let excludedCount = 0;
 
       if (testOnly) {
         const candidateTestEmail = (
@@ -1193,11 +1517,15 @@ export function createApiApp(): Express {
           .trim()
           .toLowerCase();
 
-        if (!candidateTestEmail || !emailRegex.test(candidateTestEmail)) {
+        if (!isStrictEmailAddress(candidateTestEmail)) {
           res.status(400).json({
             ok: false,
             error: 'Please enter a valid test recipient email address.',
             code: 'INVALID_TEST_RECIPIENT',
+            eligibleCount: 0,
+            excludedCount: 0,
+            attemptedCount: 0,
+            acceptedCount: 0,
             sentCount: 0,
             deliveredCount: 0,
             failedCount: 0,
@@ -1215,11 +1543,51 @@ export function createApiApp(): Express {
           },
         ];
       } else if (Array.isArray(bodyPayload.recipients)) {
+        if (bodyPayload.recipients.length > 500) {
+          res.status(400).json({
+            ok: false,
+            error:
+              'Maximum 500 recipients per campaign dispatch batch to stay within serverless execution limits. Use segments to dispatch in smaller batches.',
+            code: 'RECIPIENT_BATCH_TOO_LARGE',
+            eligibleCount: 0,
+            excludedCount: 0,
+            attemptedCount: 0,
+            acceptedCount: 0,
+            sentCount: 0,
+            deliveredCount: 0,
+            failedCount: 0,
+            requestId,
+          });
+          return;
+        }
+
         const seenEmails = new Set<string>();
         for (const r of bodyPayload.recipients) {
-          if (!r || typeof r.email !== 'string') continue;
+          if (!r || typeof r.email !== 'string') {
+            excludedCount += 1;
+            continue;
+          }
           const cleanEmail = r.email.trim().toLowerCase();
-          if (!emailRegex.test(cleanEmail) || seenEmails.has(cleanEmail)) continue;
+          if (!isStrictEmailAddress(cleanEmail)) {
+            excludedCount += 1;
+            continue;
+          }
+          if (seenEmails.has(cleanEmail)) {
+            excludedCount += 1;
+            continue;
+          }
+          if (
+            r.unsubscribed === true ||
+            r.unsubscribeStatus === true ||
+            r.bounced === true ||
+            r.blocklisted === true ||
+            r.marketingConsent === false ||
+            r.consentStatus === false ||
+            r.confirmationStatus === 'pending'
+          ) {
+            excludedCount += 1;
+            continue;
+          }
           seenEmails.add(cleanEmail);
           cleanRecipients.push({
             uid: typeof r.uid === 'string' ? r.uid.trim() : '',
@@ -1227,17 +1595,24 @@ export function createApiApp(): Express {
             name: typeof r.name === 'string' && r.name.trim() ? r.name.trim() : cleanEmail,
             unsubscribeToken:
               typeof r.unsubscribeToken === 'string' ? r.unsubscribeToken.trim() : undefined,
-            collectionType: r.collectionType === 'newsletter_subscribers' ? 'newsletter_subscribers' : 'customers',
+            collectionType:
+              r.collectionType === 'newsletter_subscribers' ? 'newsletter_subscribers' : 'customers',
           });
-          if (cleanRecipients.length >= 250) break;
         }
       }
 
       if (cleanRecipients.length === 0) {
         res.status(400).json({
           ok: false,
-          error: 'No valid opted-in recipients provided.',
+          error:
+            excludedCount > 0
+              ? `All ${excludedCount} provided contact(s) were excluded (unsubscribed, unconsented, pending confirmation, or invalid email). No email was sent.`
+              : 'No valid opted-in recipients provided.',
           code: 'NO_VALID_RECIPIENTS',
+          eligibleCount: 0,
+          excludedCount,
+          attemptedCount: 0,
+          acceptedCount: 0,
           sentCount: 0,
           deliveredCount: 0,
           failedCount: 0,
@@ -1246,167 +1621,364 @@ export function createApiApp(): Express {
         return;
       }
 
-      const baseOrigin =
-        (bodyPayload.siteOrigin && sanitizeHttpsUrl(bodyPayload.siteOrigin)) ||
-        `${req.headers['x-forwarded-proto'] || req.protocol || 'https'}://${req.headers['x-forwarded-host'] || req.get('host') || 'choudharyandsons.co.in'}`;
-      const cleanBase = baseOrigin.replace(/\/+$/, '');
+      // Duplicate-send / idempotency protection for live campaigns
+      if (!testOnly) {
+        if (cleanCampaignId && activeCampaignSendIds.has(cleanCampaignId)) {
+          res.status(409).json({
+            ok: false,
+            error:
+              'This campaign is already actively dispatching. Please wait for it to finish rather than sending a duplicate request.',
+            code: 'DUPLICATE_SEND_IN_PROGRESS',
+            campaignId: cleanCampaignId,
+            idempotencyKey: cleanIdempotencyKey || undefined,
+            eligibleCount: cleanRecipients.length,
+            excludedCount,
+            attemptedCount: 0,
+            acceptedCount: 0,
+            sentCount: 0,
+            deliveredCount: 0,
+            failedCount: 0,
+            requestId,
+          });
+          return;
+        }
 
-      let sentCount = 0;
-      let failedCount = 0;
-      const errors: string[] = [];
-      const providerMessageIds: string[] = [];
-
-      const subjectToSend = testOnly
-        ? resolvedSubject.startsWith('[TEST]')
-          ? resolvedSubject
-          : `[TEST] ${resolvedSubject}`
-        : resolvedSubject;
-
-      for (const recipient of cleanRecipients) {
-        const unsubUrl =
-          recipient.uid && recipient.unsubscribeToken
-            ? recipient.collectionType === 'newsletter_subscribers'
-              ? `${cleanBase}/unsubscribe?sub=${encodeURIComponent(recipient.uid)}&token=${encodeURIComponent(recipient.unsubscribeToken)}`
-              : `${cleanBase}/unsubscribe?uid=${encodeURIComponent(recipient.uid)}&token=${encodeURIComponent(recipient.unsubscribeToken)}`
-            : `${cleanBase}/email-preferences`;
-        const prefUrl = `${cleanBase}/email-preferences`;
-
-        const html = buildCampaignHtml({
-          campaignType: bodyPayload.campaignType || 'CHOUDHARY & SONS Update',
-          previewText: bodyPayload.previewText?.trim(),
-          headline: resolvedHeadline,
-          body: resolvedBody,
-          bannerImageUrl: bodyPayload.bannerImageUrl?.trim(),
-          offerDetails: bodyPayload.offerDetails?.trim(),
-          discountCode: bodyPayload.discountCode?.trim(),
-          ctaLabel: bodyPayload.ctaLabel?.trim() || 'Explore Collection',
-          ctaUrl: bodyPayload.ctaUrl?.trim() || `${cleanBase}/products`,
-          blocks: Array.isArray(bodyPayload.blocks) ? bodyPayload.blocks : undefined,
-          products: Array.isArray(bodyPayload.products) ? bodyPayload.products : [],
-          unsubscribeUrl: unsubUrl,
-          preferencesUrl: prefUrl,
-          officeAddress: bodyPayload.officeAddress?.trim(),
-          contactEmail: bodyPayload.contactEmail?.trim(),
-          contactPhone: bodyPayload.contactPhone?.trim(),
-        });
-
-        try {
-          if (cfg.provider === 'Brevo') {
-            const brevoBody: Record<string, unknown> = {
-              sender: { name: resolvedSenderName, email: cfg.fromEmail },
-              to: [{ email: recipient.email, name: recipient.name || recipient.email }],
-              subject: subjectToSend,
-              htmlContent: html,
-              headers: {
-                'List-Unsubscribe': `<${unsubUrl}>`,
-              },
-            };
-            if (resolvedReplyTo) {
-              brevoBody.replyTo = { email: resolvedReplyTo, name: resolvedSenderName };
-            }
-            if (scheduledIso) {
-              brevoBody.scheduledAt = scheduledIso;
-            }
-
-            const r = await fetchWithServerTimeout(
-              'https://api.brevo.com/v3/smtp/email',
-              {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'api-key': cfg.apiKey,
-                },
-                body: JSON.stringify(brevoBody),
-              },
-              15_000
-            );
-            const rawText = await r.text();
-            let parsedResp: { message?: string; code?: string; messageId?: string } = {};
-            try {
-              parsedResp = rawText ? JSON.parse(rawText) : {};
-            } catch {
-              // Plain-text provider response
-            }
-            if (!r.ok) {
-              const reason = parsedResp.message || rawText.slice(0, 220) || `Brevo HTTP ${r.status}`;
-              throw new Error(`${reason}${parsedResp.code ? ` (${parsedResp.code})` : ''}`);
-            }
-            if (parsedResp.messageId) {
-              providerMessageIds.push(parsedResp.messageId);
-            }
-          } else if (cfg.provider === 'Resend') {
-            const resendBody: Record<string, unknown> = {
-              from: `${resolvedSenderName} <${cfg.fromEmail}>`,
-              to: [recipient.email],
-              subject: subjectToSend,
-              html,
-              headers: {
-                'List-Unsubscribe': `<${unsubUrl}>`,
-              },
-            };
-            if (resolvedReplyTo) {
-              resendBody.reply_to = resolvedReplyTo;
-            }
-            if (scheduledIso) {
-              resendBody.scheduled_at = scheduledIso;
-            }
-
-            const r = await fetchWithServerTimeout(
-              'https://api.resend.com/emails',
-              {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  Authorization: `Bearer ${cfg.apiKey}`,
-                },
-                body: JSON.stringify(resendBody),
-              },
-              15_000
-            );
-            const rawText = await r.text();
-            let parsedResp: { message?: string; name?: string; id?: string } = {};
-            try {
-              parsedResp = rawText ? JSON.parse(rawText) : {};
-            } catch {
-              // Plain-text provider response
-            }
-            if (!r.ok) {
-              const reason = parsedResp.message || rawText.slice(0, 220) || `Resend HTTP ${r.status}`;
-              throw new Error(`${reason}${parsedResp.name ? ` (${parsedResp.name})` : ''}`);
-            }
-            if (parsedResp.id) {
-              providerMessageIds.push(parsedResp.id);
-            }
+        if (cleanIdempotencyKey) {
+          const prior = campaignIdempotencyStore.get(cleanIdempotencyKey);
+          if (prior) {
+            res.status(409).json({
+              ok: false,
+              error:
+                prior.state === 'in-flight'
+                  ? 'A dispatch with this idempotency key is already in progress.'
+                  : 'This campaign send key was already executed recently. Duplicate send blocked.',
+              code:
+                prior.state === 'in-flight'
+                  ? 'DUPLICATE_SEND_IN_PROGRESS'
+                  : 'DUPLICATE_IDEMPOTENCY_KEY',
+              campaignId: cleanCampaignId || undefined,
+              idempotencyKey: cleanIdempotencyKey,
+              previousSummary: prior.summary,
+              requestId,
+            });
+            return;
           }
-          sentCount += 1;
-        } catch (err) {
-          failedCount += 1;
-          errors.push(
-            `${recipient.email}: ${err instanceof Error ? err.message : 'Delivery error'}`
-          );
+          campaignIdempotencyStore.set(cleanIdempotencyKey, {
+            state: 'in-flight',
+            startedAt: Date.now(),
+            expiresAt: Date.now() + 15 * 60_000,
+          });
+        }
+
+        if (cleanCampaignId) {
+          activeCampaignSendIds.add(cleanCampaignId);
         }
       }
 
-      const allFailed = sentCount === 0 && failedCount > 0;
-      const timestamp = new Date().toISOString();
+      try {
+        const baseOrigin =
+          (bodyPayload.siteOrigin && sanitizeHttpsUrl(bodyPayload.siteOrigin)) ||
+          `${req.headers['x-forwarded-proto'] || req.protocol || 'https'}://${req.headers['x-forwarded-host'] || req.get('host') || 'choudharyandsons.co.in'}`;
+        const cleanBase = baseOrigin.replace(/\/+$/, '');
 
-      res.setHeader('Cache-Control', 'no-store');
-      res.status(allFailed ? 502 : 200).json({
-        ok: !allFailed,
-        provider: cfg.provider,
-        testOnly,
-        recipientCount: cleanRecipients.length,
-        sentCount,
-        deliveredCount: sentCount,
-        failedCount,
-        bouncedCount: 0,
-        scheduledAt: scheduledIso || null,
-        providerMessageIds: providerMessageIds.slice(0, 250),
-        errors: errors.slice(0, 15),
-        error: allFailed ? errors[0] || 'Email provider failed to accept delivery.' : undefined,
-        timestamp,
-        requestId,
-      });
+        const safeFooterEmail = isStrictEmailAddress(bodyPayload.contactEmail?.trim())
+          ? bodyPayload.contactEmail!.trim()
+          : resolvedReplyTo || cfg.fromEmail;
+
+        const subjectToSend = testOnly
+          ? resolvedSubject.startsWith('[TEST]')
+            ? resolvedSubject
+            : `[TEST] ${resolvedSubject}`
+          : resolvedSubject;
+
+        const deadlineMs = Date.now() + 45_000;
+        const BATCH_CONCURRENCY = 5;
+        const MAX_RETRIES = 2;
+
+        const sendResults = await runWithConcurrency(
+          cleanRecipients,
+          BATCH_CONCURRENCY,
+          async (recipient) => {
+            if (Date.now() > deadlineMs) {
+              return {
+                ok: false as const,
+                email: recipient.email,
+                error: 'Execution time budget exceeded before recipient dispatch.',
+              };
+            }
+
+            const unsubUrl =
+              recipient.uid && recipient.unsubscribeToken
+                ? recipient.collectionType === 'newsletter_subscribers'
+                  ? `${cleanBase}/unsubscribe?sub=${encodeURIComponent(recipient.uid)}&token=${encodeURIComponent(recipient.unsubscribeToken)}`
+                  : `${cleanBase}/unsubscribe?uid=${encodeURIComponent(recipient.uid)}&token=${encodeURIComponent(recipient.unsubscribeToken)}`
+                : `${cleanBase}/email-preferences`;
+            const prefUrl = `${cleanBase}/email-preferences`;
+
+            const html = buildCampaignHtml({
+              campaignType: bodyPayload.campaignType || 'CHOUDHARY & SONS Update',
+              previewText: bodyPayload.previewText?.trim(),
+              headline: resolvedHeadline,
+              body: resolvedBody,
+              bannerImageUrl: bodyPayload.bannerImageUrl?.trim(),
+              offerDetails: bodyPayload.offerDetails?.trim(),
+              discountCode: bodyPayload.discountCode?.trim(),
+              ctaLabel: bodyPayload.ctaLabel?.trim() || 'Explore Collection',
+              ctaUrl: bodyPayload.ctaUrl?.trim() || `${cleanBase}/products`,
+              blocks: Array.isArray(bodyPayload.blocks) ? bodyPayload.blocks : undefined,
+              products: Array.isArray(bodyPayload.products) ? bodyPayload.products : [],
+              unsubscribeUrl: unsubUrl,
+              preferencesUrl: prefUrl,
+              officeAddress: bodyPayload.officeAddress?.trim(),
+              contactEmail: safeFooterEmail,
+              contactPhone: bodyPayload.contactPhone?.trim(),
+            });
+
+            for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
+              try {
+                if (cfg.provider === 'Brevo') {
+                  const brevoBody: Record<string, unknown> = {
+                    sender: { name: resolvedSenderName, email: cfg.fromEmail },
+                    to: [{ email: recipient.email, name: recipient.name || recipient.email }],
+                    subject: subjectToSend,
+                    htmlContent: html,
+                    headers: {
+                      'List-Unsubscribe': `<${unsubUrl}>`,
+                      ...(cleanCampaignId ? { 'X-Campaign-ID': cleanCampaignId } : {}),
+                    },
+                  };
+                  if (resolvedReplyTo) {
+                    brevoBody.replyTo = { email: resolvedReplyTo, name: resolvedSenderName };
+                  }
+                  if (scheduledIso) {
+                    brevoBody.scheduledAt = scheduledIso;
+                  }
+
+                  const r = await fetchWithServerTimeout(
+                    'https://api.brevo.com/v3/smtp/email',
+                    {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        'api-key': cfg.apiKey,
+                      },
+                      body: JSON.stringify(brevoBody),
+                    },
+                    10_000
+                  );
+                  const rawText = await r.text();
+                  let parsedResp: { message?: string; code?: string; messageId?: string } = {};
+                  try {
+                    parsedResp = rawText ? JSON.parse(rawText) : {};
+                  } catch {
+                    // Plain-text provider response
+                  }
+
+                  if (!r.ok) {
+                    const retryable = r.status === 429 || r.status >= 500;
+                    const reason =
+                      parsedResp.message ||
+                      rawText.replace(/<[^>]+>/g, ' ').trim().slice(0, 220) ||
+                      `Brevo HTTP ${r.status}`;
+                    if (retryable && attempt < MAX_RETRIES && Date.now() + 2_000 < deadlineMs) {
+                      const retryAfter = parseRetryAfterMs(r.headers.get('retry-after'));
+                      const backoff = retryAfter ?? 400 * Math.pow(2, attempt) + Math.floor(Math.random() * 180);
+                      await sleepMs(backoff);
+                      continue;
+                    }
+                    return {
+                      ok: false as const,
+                      email: recipient.email,
+                      error: `${reason}${parsedResp.code ? ` (${parsedResp.code})` : ''}`,
+                    };
+                  }
+
+                  return {
+                    ok: true as const,
+                    email: recipient.email,
+                    messageId: parsedResp.messageId || undefined,
+                  };
+                } else {
+                  const resendBody: Record<string, unknown> = {
+                    from: `${resolvedSenderName} <${cfg.fromEmail}>`,
+                    to: [recipient.email],
+                    subject: subjectToSend,
+                    html,
+                    headers: {
+                      'List-Unsubscribe': `<${unsubUrl}>`,
+                      ...(cleanCampaignId ? { 'X-Campaign-ID': cleanCampaignId } : {}),
+                    },
+                  };
+                  if (resolvedReplyTo) {
+                    resendBody.reply_to = resolvedReplyTo;
+                  }
+                  if (scheduledIso) {
+                    resendBody.scheduled_at = scheduledIso;
+                  }
+
+                  const r = await fetchWithServerTimeout(
+                    'https://api.resend.com/emails',
+                    {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                        Authorization: `Bearer ${cfg.apiKey}`,
+                      },
+                      body: JSON.stringify(resendBody),
+                    },
+                    10_000
+                  );
+                  const rawText = await r.text();
+                  let parsedResp: { message?: string; name?: string; id?: string } = {};
+                  try {
+                    parsedResp = rawText ? JSON.parse(rawText) : {};
+                  } catch {
+                    // Plain-text provider response
+                  }
+
+                  if (!r.ok) {
+                    const retryable = r.status === 429 || r.status >= 500;
+                    const reason =
+                      parsedResp.message ||
+                      rawText.replace(/<[^>]+>/g, ' ').trim().slice(0, 220) ||
+                      `Resend HTTP ${r.status}`;
+                    if (retryable && attempt < MAX_RETRIES && Date.now() + 2_000 < deadlineMs) {
+                      const retryAfter = parseRetryAfterMs(r.headers.get('retry-after'));
+                      const backoff = retryAfter ?? 400 * Math.pow(2, attempt) + Math.floor(Math.random() * 180);
+                      await sleepMs(backoff);
+                      continue;
+                    }
+                    return {
+                      ok: false as const,
+                      email: recipient.email,
+                      error: `${reason}${parsedResp.name ? ` (${parsedResp.name})` : ''}`,
+                    };
+                  }
+
+                  return {
+                    ok: true as const,
+                    email: recipient.email,
+                    messageId: parsedResp.id || undefined,
+                  };
+                }
+              } catch (err) {
+                if (attempt < MAX_RETRIES && Date.now() + 2_000 < deadlineMs) {
+                  await sleepMs(400 * Math.pow(2, attempt) + Math.floor(Math.random() * 180));
+                  continue;
+                }
+                const msg =
+                  err instanceof Error
+                    ? err.name === 'AbortError'
+                      ? 'Provider request timed out.'
+                      : err.message
+                    : 'Delivery network error';
+                return {
+                  ok: false as const,
+                  email: recipient.email,
+                  error: msg,
+                };
+              }
+            }
+
+            return {
+              ok: false as const,
+              email: recipient.email,
+              error: 'Exceeded retry attempts.',
+            };
+          }
+        );
+
+        let acceptedCount = 0;
+        let failedCount = 0;
+        const errors: string[] = [];
+        const providerMessageIds: string[] = [];
+
+        for (const item of sendResults) {
+          if (item.ok) {
+            acceptedCount += 1;
+            if (item.messageId) {
+              providerMessageIds.push(item.messageId);
+            }
+          } else {
+            failedCount += 1;
+            errors.push(`${item.email}: ${item.error}`);
+          }
+        }
+
+        const allFailed = acceptedCount === 0 && failedCount > 0;
+        const partial = acceptedCount > 0 && failedCount > 0;
+        const status = allFailed
+          ? 'Failed'
+          : partial
+            ? 'Partially Sent'
+            : scheduledIso
+              ? 'Scheduled'
+              : 'Sent';
+        const timestamp = new Date().toISOString();
+        const providerStatusNote = allFailed
+          ? `${cfg.provider} rejected or failed all ${failedCount} recipient send(s).`
+          : partial
+            ? `${cfg.provider} accepted ${acceptedCount} of ${cleanRecipients.length} email(s); ${failedCount} failed. Final inbox delivery requires provider webhook confirmation.`
+            : scheduledIso
+              ? `${cfg.provider} queued ${acceptedCount} scheduled email(s) for ${scheduledIso}.`
+              : `${cfg.provider} accepted ${acceptedCount} of ${cleanRecipients.length} email(s) into send queue. Final inbox delivery requires provider webhook confirmation.`;
+
+        const responsePayload = {
+          ok: !allFailed,
+          partial,
+          status,
+          provider: cfg.provider,
+          testOnly,
+          campaignId: cleanCampaignId || undefined,
+          idempotencyKey: cleanIdempotencyKey || undefined,
+          recipientCount: cleanRecipients.length,
+          eligibleCount: cleanRecipients.length,
+          excludedCount,
+          attemptedCount: cleanRecipients.length,
+          acceptedCount,
+          sentCount: acceptedCount,
+          deliveredCount: 0,
+          failedCount,
+          bouncedCount: 0,
+          scheduledAt: scheduledIso || null,
+          providerMessageIds: providerMessageIds.slice(0, 500),
+          providerStatusNote,
+          errors: errors.slice(0, 15),
+          error: allFailed ? errors[0] || 'Email provider failed to accept delivery.' : undefined,
+          timestamp,
+          requestId,
+        };
+
+        if (!testOnly && cleanIdempotencyKey) {
+          campaignIdempotencyStore.set(cleanIdempotencyKey, {
+            state: 'completed',
+            startedAt: Date.now(),
+            expiresAt: Date.now() + 15 * 60_000,
+            summary: {
+              status,
+              acceptedCount,
+              failedCount,
+              attemptedCount: cleanRecipients.length,
+              timestamp,
+            },
+          });
+        }
+
+        res.setHeader('Cache-Control', 'no-store');
+        res.status(allFailed ? 502 : 200).json(responsePayload);
+      } finally {
+        if (!testOnly && cleanCampaignId) {
+          activeCampaignSendIds.delete(cleanCampaignId);
+        }
+        if (!testOnly && cleanIdempotencyKey) {
+          const entry = campaignIdempotencyStore.get(cleanIdempotencyKey);
+          if (entry && entry.state === 'in-flight') {
+            campaignIdempotencyStore.delete(cleanIdempotencyKey);
+          }
+        }
+      }
     })
   );
 

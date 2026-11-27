@@ -141,4 +141,23 @@ export const SECURITY_TEST_SUITE: SecurityTestCase[] = [
     expected: 'PERMISSION_DENIED',
     rationale: 'newsletter_subscribers PII reads require verified admin; public create requires explicit consentStatus == true and consentTimestamp; token unsubscribe requires matching unsubscribeProof.',
   },
+  {
+    id: 15,
+    name: 'Verified admin cannot create /campaigns document with malformed domain-only replyTo',
+    actor: 'admin',
+    collection: '/campaigns/{campaignId}',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+    rationale: 'isValidCampaign enforces isOptionalEmail(data, "replyTo") with ^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$ so domain-only strings like choudharyandsons.co.in are rejected safely.',
+  },
+  {
+    id: 16,
+    name: 'Customer or unverified user cannot list, create, update, or delete /campaigns',
+    actor: 'customer',
+    collection: '/campaigns',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+    rationale: 'All campaign reads, listings, writes, and deletes are strictly scoped to verified administrators via isAdmin().',
+  },
 ];
+

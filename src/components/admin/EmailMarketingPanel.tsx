@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -37,6 +37,7 @@ import {
 } from '../../lib/emailTemplates';
 import {
   deleteCampaignFromFirestore,
+  isStrictEmailAddress,
   saveCampaignToFirestore,
   saveEmailTemplatesConfigToFirestore,
   saveNewsletterConfigToFirestore,
@@ -75,15 +76,55 @@ interface EmailMarketingPanelProps {
   brandSettings: BrandSettings;
 }
 
+const DEFAULT_SENDER_NAME = 'CHOUDHARY & SONS';
+const DEFAULT_SENDER_EMAIL = 'choudharyandsons.co@gmail.com';
+const DEFAULT_REPLY_TO_EMAIL = 'choudharyandsons.co@gmail.com';
+
+function resolveValidReplyTo(
+  brandContactEmail?: string | null,
+  statusReplyTo?: string | null
+): string {
+  if (isStrictEmailAddress(brandContactEmail)) return brandContactEmail.trim();
+  if (isStrictEmailAddress(statusReplyTo)) return statusReplyTo.trim();
+  return DEFAULT_REPLY_TO_EMAIL;
+}
+
+async function fetchWithClientTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = 20_000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Request timed out while waiting for email server response.');
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 interface EmailServiceStatus {
   reachable?: boolean;
   configured: boolean;
+  connected?: boolean;
+  providerReachable?: boolean;
+  providerAuthenticated?: boolean;
+  senderVerified?: boolean | null;
+  statusMessage?: string;
+  configWarnings?: string[];
   provider: 'Brevo' | 'Resend' | 'None' | string;
   hasApiKey?: boolean;
   fromEmailConfigured?: boolean;
+  fromEmailValid?: boolean;
   fromAddress: string;
   fromName: string;
   replyToConfigured?: boolean;
+  replyToValid?: boolean;
   replyToAddress?: string;
   missingEnvVars?: string[];
   freeTierSummary: string;
@@ -164,6 +205,8 @@ function formatStatusBadge(status: CampaignStatus): string {
   switch (status) {
     case 'Sent':
       return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+    case 'Partially Sent':
+      return 'bg-amber-50 text-amber-800 border-amber-300';
     case 'Scheduled':
       return 'bg-sky-50 text-sky-800 border-sky-200';
     case 'Test Sent':
@@ -202,8 +245,12 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
   const [type, setType] = useState<CampaignType>('New Product Launch');
   const [subject, setSubject] = useState('');
   const [previewText, setPreviewText] = useState('');
-  const [senderName, setSenderName] = useState('CHOUDHARY & SONS');
-  const [replyTo, setReplyTo] = useState(brandSettings.contactEmail || '');
+  const [senderName, setSenderName] = useState(DEFAULT_SENDER_NAME);
+  const [replyTo, setReplyTo] = useState(() =>
+    resolveValidReplyTo(brandSettings.contactEmail, null)
+  );
+  const replyToTouchedRef = useRef(false);
+  const actionLockRef = useRef(false);
   const [heading, setHeading] = useState('');
   const [bodyText, setBodyText] = useState('');
   const [bannerImageUrl, setBannerImageUrl] = useState('');
@@ -277,9 +324,13 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
         setStatusError('Administrator session token unavailable.');
         return;
       }
-      const res = await fetch('/api/email/status', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetchWithClientTimeout(
+        '/api/email/status',
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        },
+        15_000
+      );
       const { parsed, parseError } = await parseApiJsonResponse(res);
       if (parseError) {
         setStatusError(parseError);
@@ -293,7 +344,11 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
         setEmailStatus(null);
         return;
       }
-      setEmailStatus(parsed as unknown as EmailServiceStatus);
+      const statusData = parsed as unknown as EmailServiceStatus;
+      setEmailStatus(statusData);
+      if (!editingId && !replyToTouchedRef.current) {
+        setReplyTo(resolveValidReplyTo(brandSettings.contactEmail, statusData.replyToAddress));
+      }
     } catch (err) {
       setStatusError(
         err instanceof Error ? err.message : 'Unable to reach /api/email/status endpoint.'
@@ -302,7 +357,7 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
     } finally {
       setStatusLoading(false);
     }
-  }, []);
+  }, [brandSettings.contactEmail, editingId]);
 
   useEffect(() => {
     void fetchStatus();
@@ -438,13 +493,14 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
   );
 
   const resetForm = () => {
+    replyToTouchedRef.current = false;
     setEditingId(null);
     setTitle('');
     setType('New Product Launch');
     setSubject('');
     setPreviewText('');
-    setSenderName(emailStatus?.fromName || 'CHOUDHARY & SONS');
-    setReplyTo(emailStatus?.replyToAddress || brandSettings.contactEmail || '');
+    setSenderName(emailStatus?.fromName || DEFAULT_SENDER_NAME);
+    setReplyTo(resolveValidReplyTo(brandSettings.contactEmail, emailStatus?.replyToAddress));
     setHeading('');
     setBodyText('');
     setBannerImageUrl('');
@@ -462,13 +518,18 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
   };
 
   const loadCampaignIntoEditor = (c: EmailCampaign, asDuplicate = false) => {
+    replyToTouchedRef.current = false;
     setEditingId(asDuplicate ? null : c.campaignId);
     setTitle(asDuplicate ? `${c.title} (Copy)` : c.title);
     setType(c.type);
     setSubject(c.subject);
     setPreviewText(c.previewText || '');
-    setSenderName(c.senderName || 'CHOUDHARY & SONS');
-    setReplyTo(c.replyTo || brandSettings.contactEmail || '');
+    setSenderName(c.senderName || emailStatus?.fromName || DEFAULT_SENDER_NAME);
+    setReplyTo(
+      isStrictEmailAddress(c.replyTo)
+        ? c.replyTo.trim()
+        : resolveValidReplyTo(brandSettings.contactEmail, emailStatus?.replyToAddress)
+    );
     setHeading(c.heading || '');
     setBodyText(c.bodyText || '');
     setBannerImageUrl(c.bannerImageUrl || '');
@@ -586,10 +647,35 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
     setBlocks((prev) => prev.filter((b) => b.id !== blockId));
   };
 
+  const replyToError = useMemo(() => {
+    const clean = replyTo.trim();
+    if (!clean) return null;
+    if (!isStrictEmailAddress(clean)) {
+      return `Invalid Reply-To email ("${clean}"). Enter a full address such as ${DEFAULT_REPLY_TO_EMAIL} or leave blank.`;
+    }
+    return null;
+  }, [replyTo]);
+
+  const editingCampaignRecord = useMemo(
+    () => (editingId ? campaigns.find((c) => c.campaignId === editingId) || null : null),
+    [campaigns, editingId]
+  );
+
   const validateCampaign = (): string | null => {
-    if (title.trim().length < 2) return 'Please enter an internal campaign title.';
-    if (subject.trim().length < 2) return 'Please enter an email subject line.';
-    if (bodyText.trim().length < 10) return 'Please write the campaign email message body.';
+    if (title.trim().length < 2) return 'Please enter an internal campaign title (min 2 characters).';
+    if (subject.trim().length < 2) return 'Please enter an email subject line (min 2 characters).';
+    if (bodyText.trim().length < 10) return 'Please write the campaign email message body (min 10 characters).';
+    if (replyToError) return replyToError;
+    if (ctaUrl.trim()) {
+      try {
+        const parsedCta = new URL(ctaUrl.trim());
+        if (parsedCta.protocol !== 'https:' && parsedCta.protocol !== 'http:') {
+          return 'Primary CTA URL must use https:// or http://.';
+        }
+      } catch {
+        return 'Primary CTA URL must be a valid URL starting with https:// or http://.';
+      }
+    }
     if (scheduledLocal) {
       const d = new Date(scheduledLocal);
       if (Number.isNaN(d.getTime())) return 'Invalid scheduled date/time.';
@@ -617,42 +703,49 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
       };
     });
 
-  const buildDraftPayload = (overrides?: Partial<EmailCampaign>) => ({
-    campaignId: editingId || undefined,
-    title: title.trim() || 'Untitled Campaign',
-    type,
-    subject: subject.trim(),
-    previewText: previewText.trim(),
-    senderName: senderName.trim() || 'CHOUDHARY & SONS',
-    replyTo: replyTo.trim(),
-    heading: (heading || title).trim(),
-    bodyText: bodyText.trim(),
-    bannerImageUrl: bannerImageUrl.trim(),
-    bannerImagePublicId: bannerImagePublicId.trim(),
-    offerDetails: offerDetails.trim(),
-    discountCode: discountCode.trim(),
-    ctaLabel: ctaLabel.trim() || 'Explore Collection',
-    ctaUrl: ctaUrl.trim() || `${window.location.origin}/products`,
-    featuredProductIds,
-    blocks,
-    audienceType,
-    segmentId,
-    selectedRecipientEmails: selectedEmails,
-    recipientCount: targetRecipients.length,
-    deliveredCount: 0,
-    failedCount: 0,
-    scheduledAt: scheduledLocal ? new Date(scheduledLocal).toISOString() : null,
-    status: (scheduledLocal ? 'Scheduled' : 'Draft') as CampaignStatus,
-    ...overrides,
-  });
+  const buildDraftPayload = (overrides?: Partial<EmailCampaign>) => {
+    const cleanReplyTo = replyTo.trim();
+    return {
+      campaignId: editingId || undefined,
+      title: title.trim() || 'Untitled Campaign',
+      type,
+      subject: subject.trim(),
+      previewText: previewText.trim(),
+      senderName: senderName.trim() || DEFAULT_SENDER_NAME,
+      replyTo: isStrictEmailAddress(cleanReplyTo) ? cleanReplyTo : '',
+      heading: (heading || title).trim(),
+      bodyText: bodyText.trim(),
+      bannerImageUrl: bannerImageUrl.trim(),
+      bannerImagePublicId: bannerImagePublicId.trim(),
+      offerDetails: offerDetails.trim(),
+      discountCode: discountCode.trim(),
+      ctaLabel: ctaLabel.trim() || 'Explore Collection',
+      ctaUrl: ctaUrl.trim() || `${window.location.origin}/products`,
+      featuredProductIds,
+      blocks,
+      audienceType,
+      segmentId,
+      selectedRecipientEmails: selectedEmails,
+      recipientCount: targetRecipients.length,
+      eligibleCount: contactEval.eligibleContacts.length,
+      excludedCount: contactEval.excludedContacts.length,
+      deliveredCount: 0,
+      failedCount: 0,
+      scheduledAt: scheduledLocal ? new Date(scheduledLocal).toISOString() : null,
+      status: (scheduledLocal ? 'Scheduled' : 'Draft') as CampaignStatus,
+      ...overrides,
+    };
+  };
 
   const handleSaveDraft = async () => {
+    if (actionLockRef.current) return;
     setFeedback(null);
     const err = validateCampaign();
     if (err) {
       setFeedback({ kind: 'error', text: err });
       return;
     }
+    actionLockRef.current = true;
     setSaving(true);
     try {
       const id = await saveCampaignToFirestore(
@@ -668,6 +761,7 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
       });
     } finally {
       setSaving(false);
+      actionLockRef.current = false;
     }
   };
 
@@ -675,73 +769,95 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
     testRecipientMode === 'custom' ? customTestEmail.trim().toLowerCase() : adminEmail.trim();
 
   const handleSendTest = async () => {
+    if (actionLockRef.current) return;
     setFeedback(null);
     const err = validateCampaign();
     if (err) {
       setFeedback({ kind: 'error', text: err });
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(resolvedTestRecipient)) {
+    if (!emailStatus?.connected) {
+      setFeedback({
+        kind: 'error',
+        text:
+          emailStatus?.statusMessage ||
+          'Email provider is not connected or verified yet. Check Diagnostics before sending.',
+      });
+      return;
+    }
+    if (!isStrictEmailAddress(resolvedTestRecipient)) {
       setFeedback({ kind: 'error', text: 'Please enter a valid test recipient email address.' });
       return;
     }
+
+    actionLockRef.current = true;
     setSendingTest(true);
     try {
-      const token = await auth.currentUser?.getIdToken();
+      const token = await auth.currentUser?.getIdToken(true);
       if (!token) throw new Error('Administrator session expired. Please sign in again.');
 
-      const res = await fetch('/api/email/send', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+      const res = await fetchWithClientTimeout(
+        '/api/email/send',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            testOnly: true,
+            ownerEmail: adminEmail,
+            testRecipientEmail: resolvedTestRecipient,
+            senderName: senderName.trim() || undefined,
+            replyTo: replyTo.trim() || undefined,
+            subject: subject.trim(),
+            previewText: previewText.trim(),
+            heading: (heading || title).trim(),
+            bodyText: bodyText.trim(),
+            bannerImageUrl: bannerImageUrl.trim(),
+            offerDetails: offerDetails.trim(),
+            discountCode: discountCode.trim(),
+            ctaLabel: ctaLabel.trim(),
+            ctaUrl: ctaUrl.trim(),
+            campaignType: type,
+            siteOrigin: window.location.origin,
+            officeAddress: brandSettings.officeAddress,
+            contactEmail: resolveValidReplyTo(brandSettings.contactEmail, emailStatus?.replyToAddress),
+            contactPhone: brandSettings.contactPhone,
+            blocks,
+            products: buildPayloadProducts(),
+            recipients: [],
+          }),
         },
-        body: JSON.stringify({
-          testOnly: true,
-          ownerEmail: adminEmail,
-          testRecipientEmail: resolvedTestRecipient,
-          senderName: senderName.trim() || undefined,
-          replyTo: replyTo.trim() || undefined,
-          subject: subject.trim(),
-          previewText: previewText.trim(),
-          heading: (heading || title).trim(),
-          bodyText: bodyText.trim(),
-          bannerImageUrl: bannerImageUrl.trim(),
-          offerDetails: offerDetails.trim(),
-          discountCode: discountCode.trim(),
-          ctaLabel: ctaLabel.trim(),
-          ctaUrl: ctaUrl.trim(),
-          campaignType: type,
-          siteOrigin: window.location.origin,
-          officeAddress: brandSettings.officeAddress,
-          contactEmail: brandSettings.contactEmail,
-          contactPhone: brandSettings.contactPhone,
-          blocks,
-          products: buildPayloadProducts(),
-          recipients: [],
-        }),
-      });
+        30_000
+      );
 
       const { parsed, parseError } = await parseApiJsonResponse(res);
       if (parseError || !parsed) {
         throw new Error(parseError || `Unexpected server response (HTTP ${res.status}).`);
       }
 
-      const delivered = Number(parsed.deliveredCount ?? parsed.sentCount ?? 0);
+      const accepted = Number(parsed.acceptedCount ?? parsed.sentCount ?? 0);
+      const delivered = Number(parsed.deliveredCount ?? 0);
       const failed = Number(parsed.failedCount ?? 0);
+      const providerUsed = String(parsed.provider || emailStatus?.provider || '');
+      const statusNote = typeof parsed.providerStatusNote === 'string' ? parsed.providerStatusNote : undefined;
       const errMsg =
         (parsed.error as string) ||
         (Array.isArray(parsed.errors) ? String(parsed.errors[0] || '') : '') ||
         `Email API responded with HTTP ${res.status}`;
 
-      if (!res.ok || delivered === 0) {
+      if (!res.ok || accepted === 0) {
         const failedId = await saveCampaignToFirestore(
           buildDraftPayload({
             status: 'Failed',
             recipientCount: 1,
+            attemptedCount: 1,
+            acceptedCount: 0,
             deliveredCount: 0,
             failedCount: Math.max(1, failed),
-            providerUsed: String(parsed.provider || emailStatus?.provider || ''),
+            providerUsed,
+            providerStatusNote: statusNote,
             lastError: errMsg,
           }),
           !editingId
@@ -751,17 +867,19 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
       }
 
       const nowIso = String(parsed.timestamp || new Date().toISOString());
-      const providerUsed = String(parsed.provider || emailStatus?.provider || '');
       const savedId = await saveCampaignToFirestore(
         buildDraftPayload({
           status: 'Test Sent',
           recipientCount: targetRecipients.length,
+          attemptedCount: 1,
+          acceptedCount: accepted,
           deliveredCount: delivered,
           failedCount: failed,
           providerUsed,
           providerMessageIds: Array.isArray(parsed.providerMessageIds)
             ? (parsed.providerMessageIds as string[])
             : undefined,
+          providerStatusNote: statusNote,
           lastError: undefined,
           lastTestAt: nowIso,
           lastTestRecipient: resolvedTestRecipient,
@@ -776,7 +894,7 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
       });
       setFeedback({
         kind: 'success',
-        text: `Real test email delivered to ${resolvedTestRecipient} via ${providerUsed}.`,
+        text: `Test email accepted by ${providerUsed} for ${resolvedTestRecipient}. Check your inbox and Brevo logs to confirm final delivery.`,
       });
     } catch (e) {
       setFeedback({
@@ -785,15 +903,34 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
       });
     } finally {
       setSendingTest(false);
+      actionLockRef.current = false;
     }
   };
 
   const handleConfirmSendCampaign = async () => {
+    if (actionLockRef.current) return;
     setConfirmModalOpen(false);
     setFeedback(null);
+
     const err = validateCampaign();
     if (err) {
       setFeedback({ kind: 'error', text: err });
+      return;
+    }
+    if (!emailStatus?.connected) {
+      setFeedback({
+        kind: 'error',
+        text:
+          emailStatus?.statusMessage ||
+          'Brevo / Email provider is not connected. Verify configuration in Diagnostics before sending.',
+      });
+      return;
+    }
+    if (editingCampaignRecord && editingCampaignRecord.status === 'Sent') {
+      setFeedback({
+        kind: 'error',
+        text: `Campaign (${editingCampaignRecord.campaignId}) was already marked Sent. Use "Duplicate" in History to send a new campaign safely.`,
+      });
       return;
     }
     if (targetRecipients.length === 0) {
@@ -803,17 +940,39 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
       });
       return;
     }
+    if (targetRecipients.length > 500) {
+      setFeedback({
+        kind: 'error',
+        text: `Selected audience has ${targetRecipients.length} contacts (batch cap is 500 per dispatch). Narrow the audience using Segments or Select Contacts.`,
+      });
+      return;
+    }
 
     const scheduledIso = scheduledLocal ? new Date(scheduledLocal).toISOString() : '';
+    const preparedCampaignId =
+      editingId || `CMP-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const idempotencyKey = `SEND-${preparedCampaignId}-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 6)
+      .toUpperCase()}`;
+
+    actionLockRef.current = true;
     setSendingCampaign(true);
 
-    // Record accurate Sending state first
-    let workingId = editingId;
+    // Step 1: Persist Sending record to Firestore strictly BEFORE contacting Brevo.
+    // Abort immediately if Firestore save/permissions fail so no ghost emails are ever dispatched.
+    let workingId = preparedCampaignId;
     try {
       workingId = await saveCampaignToFirestore(
         buildDraftPayload({
+          campaignId: preparedCampaignId,
+          idempotencyKey,
           status: 'Sending',
           recipientCount: targetRecipients.length,
+          eligibleCount: targetRecipients.length,
+          excludedCount: contactEval.excludedContacts.length,
+          attemptedCount: targetRecipients.length,
+          acceptedCount: 0,
           deliveredCount: 0,
           failedCount: 0,
           lastError: undefined,
@@ -821,12 +980,21 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
         !editingId
       );
       setEditingId(workingId);
-    } catch {
-      // Non-blocking before API call
+    } catch (saveErr) {
+      setFeedback({
+        kind: 'error',
+        text:
+          saveErr instanceof Error
+            ? `Campaign could not be saved before sending: ${saveErr.message}`
+            : 'Campaign could not be saved to Firestore before sending. Aborted without sending emails.',
+      });
+      setSendingCampaign(false);
+      actionLockRef.current = false;
+      return;
     }
 
     try {
-      const token = await auth.currentUser?.getIdToken();
+      const token = await auth.currentUser?.getIdToken(true);
       if (!token) throw new Error('Administrator session expired. Please sign in again.');
 
       const recipientsPayload = targetRecipients.map((c) => ({
@@ -835,60 +1003,78 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
         email: c.email,
         unsubscribeToken: c.unsubscribeToken || '',
         collectionType: c.collectionType,
+        unsubscribed: c.unsubscribeStatus,
+        bounced: c.bounced,
+        blocklisted: c.blocklisted,
+        marketingConsent: c.hasConsent,
+        confirmationStatus: c.confirmationStatus,
       }));
 
-      const res = await fetch('/api/email/send', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+      const res = await fetchWithClientTimeout(
+        '/api/email/send',
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            testOnly: false,
+            confirmSend: true,
+            campaignId: workingId,
+            idempotencyKey,
+            senderName: senderName.trim() || undefined,
+            replyTo: replyTo.trim() || undefined,
+            subject: subject.trim(),
+            previewText: previewText.trim(),
+            heading: (heading || title).trim(),
+            bodyText: bodyText.trim(),
+            bannerImageUrl: bannerImageUrl.trim(),
+            offerDetails: offerDetails.trim(),
+            discountCode: discountCode.trim(),
+            ctaLabel: ctaLabel.trim(),
+            ctaUrl: ctaUrl.trim(),
+            campaignType: type,
+            siteOrigin: window.location.origin,
+            officeAddress: brandSettings.officeAddress,
+            contactEmail: resolveValidReplyTo(brandSettings.contactEmail, emailStatus?.replyToAddress),
+            contactPhone: brandSettings.contactPhone,
+            scheduledAt: scheduledIso || undefined,
+            blocks,
+            products: buildPayloadProducts(),
+            recipients: recipientsPayload,
+          }),
         },
-        body: JSON.stringify({
-          testOnly: false,
-          confirmSend: true,
-          senderName: senderName.trim() || undefined,
-          replyTo: replyTo.trim() || undefined,
-          subject: subject.trim(),
-          previewText: previewText.trim(),
-          heading: (heading || title).trim(),
-          bodyText: bodyText.trim(),
-          bannerImageUrl: bannerImageUrl.trim(),
-          offerDetails: offerDetails.trim(),
-          discountCode: discountCode.trim(),
-          ctaLabel: ctaLabel.trim(),
-          ctaUrl: ctaUrl.trim(),
-          campaignType: type,
-          siteOrigin: window.location.origin,
-          officeAddress: brandSettings.officeAddress,
-          contactEmail: brandSettings.contactEmail,
-          contactPhone: brandSettings.contactPhone,
-          scheduledAt: scheduledIso || undefined,
-          blocks,
-          products: buildPayloadProducts(),
-          recipients: recipientsPayload,
-        }),
-      });
+        60_000
+      );
 
       const { parsed, parseError } = await parseApiJsonResponse(res);
       if (parseError || !parsed) {
         const msg = parseError || `Server returned HTTP ${res.status} without JSON.`;
         await saveCampaignToFirestore(
           buildDraftPayload({
-            campaignId: workingId || undefined,
+            campaignId: workingId,
+            idempotencyKey,
             status: 'Failed',
             recipientCount: recipientsPayload.length,
+            attemptedCount: recipientsPayload.length,
+            acceptedCount: 0,
             deliveredCount: 0,
             failedCount: recipientsPayload.length,
             lastError: msg,
           }),
-          !workingId
+          false
         );
         throw new Error(msg);
       }
 
-      const delivered = Number(parsed.deliveredCount ?? parsed.sentCount ?? 0);
+      const attempted = Number(parsed.attemptedCount ?? recipientsPayload.length);
+      const accepted = Number(parsed.acceptedCount ?? parsed.sentCount ?? 0);
+      const delivered = Number(parsed.deliveredCount ?? 0);
       const failed = Number(parsed.failedCount ?? 0);
       const providerUsed = String(parsed.provider || emailStatus?.provider || '');
+      const providerStatusNote =
+        typeof parsed.providerStatusNote === 'string' ? parsed.providerStatusNote : undefined;
       const errDetail =
         (parsed.error as string) ||
         (Array.isArray(parsed.errors) && parsed.errors.length > 0
@@ -896,17 +1082,24 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
           : undefined);
 
       const finalStatus: CampaignStatus =
-        !res.ok || delivered === 0
+        !res.ok || accepted === 0
           ? 'Failed'
-          : scheduledIso
-            ? 'Scheduled'
-            : 'Sent';
+          : failed > 0
+            ? 'Partially Sent'
+            : scheduledIso
+              ? 'Scheduled'
+              : 'Sent';
 
       await saveCampaignToFirestore(
         buildDraftPayload({
-          campaignId: workingId || undefined,
+          campaignId: workingId,
+          idempotencyKey,
           status: finalStatus,
           recipientCount: recipientsPayload.length,
+          eligibleCount: Number(parsed.eligibleCount ?? recipientsPayload.length),
+          excludedCount: Number(parsed.excludedCount ?? contactEval.excludedContacts.length),
+          attemptedCount: attempted,
+          acceptedCount: accepted,
           deliveredCount: delivered,
           failedCount: !res.ok && failed === 0 ? recipientsPayload.length : failed,
           bouncedCount: Number(parsed.bouncedCount ?? 0),
@@ -914,15 +1107,26 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
           providerMessageIds: Array.isArray(parsed.providerMessageIds)
             ? (parsed.providerMessageIds as string[])
             : undefined,
+          providerStatusNote,
           lastError: errDetail || (!res.ok ? `HTTP ${res.status}` : undefined),
           scheduledAt: scheduledIso || null,
-          sentAt: delivered > 0 && !scheduledIso ? new Date().toISOString() : null,
+          sentAt: accepted > 0 && !scheduledIso ? new Date().toISOString() : null,
         }),
-        !workingId
+        false
       );
 
       if (finalStatus === 'Failed') {
         throw new Error(errDetail || `Campaign send failed with HTTP ${res.status}.`);
+      }
+
+      if (finalStatus === 'Partially Sent') {
+        setFeedback({
+          kind: 'error',
+          text: `Partially Sent via ${providerUsed}: ${accepted}/${attempted} accepted by provider queue, ${failed} failed. ${
+            errDetail ? `First error: ${errDetail}` : ''
+          }`,
+        });
+        return;
       }
 
       setFeedback({
@@ -930,8 +1134,8 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
         text: scheduledIso
           ? `Campaign scheduled via ${providerUsed} for ${new Date(
               scheduledIso
-            ).toLocaleString()} (${delivered} queued, ${failed} failed).`
-          : `Campaign dispatched via ${providerUsed}: ${delivered}/${recipientsPayload.length} accepted, ${failed} failed.`,
+            ).toLocaleString()} (${accepted}/${attempted} queued).`
+          : `Campaign queued with ${providerUsed}: ${accepted}/${attempted} accepted. Confirmed inbox delivery updates separately via provider dashboard/webhooks.`,
       });
     } catch (e) {
       setFeedback({
@@ -940,6 +1144,7 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
       });
     } finally {
       setSendingCampaign(false);
+      actionLockRef.current = false;
     }
   };
 
@@ -1059,7 +1264,7 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
         <div className="flex items-start sm:items-center gap-3">
           {statusLoading ? (
             <Loader2 className="w-5 h-5 text-neutral-400 animate-spin shrink-0" />
-          ) : emailStatus?.configured ? (
+          ) : emailStatus?.connected ? (
             <ShieldCheck className="w-5 h-5 text-emerald-700 shrink-0" />
           ) : (
             <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
@@ -1067,18 +1272,24 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.12em] text-black">
               {statusLoading
-                ? 'Checking Email Provider Diagnostics...'
+                ? 'Verifying Live Email Provider Connection...'
                 : statusError
                   ? 'Email API Diagnostics Error'
-                  : emailStatus?.configured
-                    ? `Active Provider: ${emailStatus.provider} (${emailStatus.fromName} <${emailStatus.fromAddress}>)`
-                    : 'Email Provider Not Configured (Draft, Preview & Compliance Active)'}
+                  : emailStatus?.connected
+                    ? `Connected: ${emailStatus.provider} (${emailStatus.fromName} <${emailStatus.fromAddress}>)`
+                    : emailStatus?.configured
+                      ? `${emailStatus.provider} Not Connected — Live Verification Failed`
+                      : 'Email Provider Not Configured (Draft, Preview & Compliance Active)'}
             </p>
             <p className="text-[11px] text-neutral-500 mt-0.5">
               {statusError
                 ? statusError
-                : emailStatus?.configured
+                : emailStatus?.connected
                   ? `${emailStatus.freeTierSummary}${
+                      emailStatus.senderVerified === false
+                        ? ' · Warning: Verify sender address in Brevo Senders.'
+                        : ''
+                    }${
                       latestRecordedTest
                         ? ` · Last verified test: ${latestRecordedTest.recipient} (${latestRecordedTest.at.slice(
                             0,
@@ -1086,9 +1297,10 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                           ).replace('T', ' ')})`
                         : ''
                     }`
-                  : `Missing env vars: ${
+                  : emailStatus?.statusMessage ||
+                    `Missing env vars: ${
                       emailStatus?.missingEnvVars?.join(', ') ||
-                      'BREVO_API_KEY (or RESEND_API_KEY), EMAIL_FROM_ADDRESS'
+                      'BREVO_API_KEY (or RESEND_API_KEY)'
                     }. Add in deployment secrets to send real emails.`}
             </p>
           </div>
@@ -1271,15 +1483,25 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
               </div>
               <div>
                 <label className="block text-[11px] font-mono uppercase text-neutral-600 mb-1">
-                  Reply-To Email (Optional)
+                  Reply-To Email
                 </label>
                 <input
                   type="email"
                   value={replyTo}
-                  onChange={(e) => setReplyTo(e.target.value)}
-                  placeholder={brandSettings.contactEmail || 'sales@choudharyandsons.co.in'}
-                  className="w-full border border-[#D4D4D4] px-3 py-2 text-xs focus:border-black focus:outline-none"
+                  onChange={(e) => {
+                    replyToTouchedRef.current = true;
+                    setReplyTo(e.target.value);
+                  }}
+                  placeholder={emailStatus?.replyToAddress || DEFAULT_REPLY_TO_EMAIL}
+                  className={`w-full border px-3 py-2 text-xs focus:outline-none ${
+                    replyToError
+                      ? 'border-red-500 focus:border-red-600 bg-red-50/40'
+                      : 'border-[#D4D4D4] focus:border-black'
+                  }`}
                 />
+                {replyToError && (
+                  <p className="text-[11px] text-red-700 mt-1">{replyToError}</p>
+                )}
               </div>
             </div>
 
@@ -1738,7 +1960,7 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
             <div className="pt-2 flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                disabled={saving}
+                disabled={saving || sendingCampaign}
                 onClick={() => void handleSaveDraft()}
                 className="px-4 py-2.5 border border-black text-black text-xs font-semibold uppercase tracking-[0.12em] hover:bg-[#F8F8F8] disabled:opacity-50 cursor-pointer"
               >
@@ -1746,20 +1968,21 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
               </button>
               <button
                 type="button"
-                disabled={sendingTest || !emailStatus?.configured}
+                disabled={sendingTest || sendingCampaign || !emailStatus?.connected || Boolean(replyToError)}
                 onClick={() => void handleSendTest()}
                 className="px-4 py-2.5 border border-neutral-400 text-neutral-800 text-xs font-semibold uppercase tracking-[0.12em] hover:border-black disabled:opacity-40 cursor-pointer"
               >
-                {sendingTest
-                  ? 'Sending Test...'
-                  : `Send Test Email`}
+                {sendingTest ? 'Sending Test...' : 'Send Test Email'}
               </button>
               <button
                 type="button"
                 disabled={
                   sendingCampaign ||
-                  !emailStatus?.configured ||
-                  targetRecipients.length === 0
+                  sendingTest ||
+                  !emailStatus?.connected ||
+                  Boolean(replyToError) ||
+                  targetRecipients.length === 0 ||
+                  editingCampaignRecord?.status === 'Sent'
                 }
                 onClick={() => {
                   const err = validateCampaign();
@@ -1779,9 +2002,11 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                 <span>
                   {sendingCampaign
                     ? 'Dispatching...'
-                    : scheduledLocal
-                      ? `Schedule for ${targetRecipients.length} Recipients`
-                      : `Send to ${targetRecipients.length} Eligible Contacts`}
+                    : editingCampaignRecord?.status === 'Sent'
+                      ? 'Already Sent (Duplicate to Resend)'
+                      : scheduledLocal
+                        ? `Schedule for ${targetRecipients.length} Recipients`
+                        : `Send to ${targetRecipients.length} Eligible Contacts`}
                 </span>
               </button>
             </div>
@@ -1824,14 +2049,15 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
 
               <div className="bg-white border border-[#E5E5E5] p-3 text-[11px] space-y-1">
                 <p className="text-neutral-600">
-                  <strong className="text-black">From:</strong> {senderName || 'CHOUDHARY & SONS'}{' '}
-                  &lt;{emailStatus?.fromAddress || 'configured-sender@domain'}&gt;
+                  <strong className="text-black">From:</strong>{' '}
+                  {senderName || emailStatus?.fromName || DEFAULT_SENDER_NAME} &lt;
+                  {emailStatus?.fromAddress || DEFAULT_SENDER_EMAIL}&gt;
                 </p>
-                {replyTo && (
-                  <p className="text-neutral-600">
-                    <strong className="text-black">Reply-To:</strong> {replyTo}
-                  </p>
-                )}
+                <p className={replyToError ? 'text-red-700' : 'text-neutral-600'}>
+                  <strong className="text-black">Reply-To:</strong>{' '}
+                  {replyTo.trim() || emailStatus?.replyToAddress || DEFAULT_REPLY_TO_EMAIL}
+                  {replyToError ? ' (Invalid email format)' : ''}
+                </p>
                 <p className="text-neutral-600">
                   <strong className="text-black">Subject:</strong>{' '}
                   {subject || '(Enter subject line)'}
@@ -2323,8 +2549,11 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                   <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#EFEFEF]">
-                {campaigns.map((c) => (
+                <tbody className="divide-y divide-[#EFEFEF]">
+                {campaigns.map((c) => {
+                  const acceptedVal = c.acceptedCount ?? c.deliveredCount ?? 0;
+                  const attemptedVal = c.attemptedCount ?? c.recipientCount ?? 0;
+                  return (
                   <tr key={c.id} className="hover:bg-[#FAFAFA]">
                     <td className="py-3 px-4 max-w-xs">
                       <p className="font-medium text-black truncate">{c.title}</p>
@@ -2333,6 +2562,9 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                       </p>
                       {c.lastError && (
                         <p className="text-[11px] text-red-700 mt-1 break-words">{c.lastError}</p>
+                      )}
+                      {c.providerStatusNote && !c.lastError && (
+                        <p className="text-[10px] text-neutral-500 mt-0.5 break-words">{c.providerStatusNote}</p>
                       )}
                       {c.scheduledAt && c.status === 'Scheduled' && (
                         <p className="text-[10px] font-mono text-sky-700 mt-0.5">
@@ -2355,10 +2587,13 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                       )}
                     </td>
                     <td className="py-3 px-4 font-mono text-[11px] text-neutral-800 whitespace-nowrap">
-                      {c.deliveredCount}/{c.recipientCount}
+                      <span>{acceptedVal}/{attemptedVal} accepted</span>
+                      {c.excludedCount !== undefined && c.excludedCount > 0 && (
+                        <p className="text-[10px] text-neutral-500">{c.excludedCount} excluded</p>
+                      )}
                     </td>
                     <td className="py-3 px-4 font-mono text-[11px] text-neutral-600 whitespace-nowrap">
-                      {c.failedCount} failed · {c.bouncedCount || 0} bounced
+                      {c.failedCount} failed · {c.bouncedCount || 0} bounced · {c.deliveredCount} confirmed
                     </td>
                     <td className="py-3 px-4 font-mono text-[11px] text-neutral-500 whitespace-nowrap">
                       {c.openedCount || 0} / {c.clickedCount || 0} / {c.unsubscribedCount || 0}
@@ -2387,7 +2622,7 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                         <Copy className="w-3 h-3" />
                         Duplicate
                       </button>
-                      {c.status === 'Failed' && (
+                      {(c.status === 'Failed' || c.status === 'Partially Sent') && (
                         <button
                           type="button"
                           onClick={() => {
@@ -2402,15 +2637,27 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                       )}
                       <button
                         type="button"
-                        onClick={() => void deleteCampaignFromFirestore(c.campaignId)}
+                        disabled={sendingCampaign}
+                        onClick={() => {
+                          void deleteCampaignFromFirestore(c.campaignId).catch((delErr) => {
+                            setFeedback({
+                              kind: 'error',
+                              text:
+                                delErr instanceof Error
+                                  ? delErr.message
+                                  : 'Failed to delete campaign.',
+                            });
+                          });
+                        }}
                         aria-label={`Delete campaign ${c.title}`}
-                        className="p-1 text-neutral-400 hover:text-red-600 inline-flex align-middle cursor-pointer"
+                        className="p-1 text-neutral-400 hover:text-red-600 inline-flex align-middle cursor-pointer disabled:opacity-30"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           )}
@@ -2444,13 +2691,33 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                 </p>
               </div>
               <div className="border border-[#E5E5E5] p-3">
-                <p className="text-[10px] font-mono uppercase text-neutral-500">Active Provider</p>
-                <p className="mt-1 font-semibold text-black">{emailStatus?.provider || 'None'}</p>
+                <p className="text-[10px] font-mono uppercase text-neutral-500">
+                  Live Provider Connection
+                </p>
+                <p
+                  className={`mt-1 font-semibold ${
+                    emailStatus?.connected ? 'text-emerald-800' : 'text-red-700'
+                  }`}
+                >
+                  {statusLoading
+                    ? 'Checking...'
+                    : emailStatus?.connected
+                      ? `Connected (${emailStatus.provider})`
+                      : emailStatus?.providerReachable === false
+                        ? 'Unreachable'
+                        : emailStatus?.providerAuthenticated === false
+                          ? 'Auth Rejected'
+                          : 'Disconnected'}
+                </p>
               </div>
               <div className="border border-[#E5E5E5] p-3">
                 <p className="text-[10px] font-mono uppercase text-neutral-500">API Key Present</p>
                 <p className="mt-1 font-semibold text-black">
-                  {emailStatus?.hasApiKey ? 'Configured (Secret Hidden)' : 'Not Configured'}
+                  {emailStatus?.hasApiKey
+                    ? emailStatus?.providerAuthenticated
+                      ? 'Configured & Verified (Hidden)'
+                      : 'Present (Not Verified / Rejected)'
+                    : 'Not Configured'}
                 </p>
               </div>
               <div className="border border-[#E5E5E5] p-3">
@@ -2458,7 +2725,7 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                 <p className="mt-1 font-mono text-black truncate">
                   {emailStatus?.fromAddress
                     ? `${emailStatus.fromName} <${emailStatus.fromAddress}>`
-                    : 'Missing EMAIL_FROM_ADDRESS'}
+                    : DEFAULT_SENDER_EMAIL}
                 </p>
               </div>
               <div className="border border-[#E5E5E5] p-3">
@@ -2466,7 +2733,7 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                   Reply-To Address
                 </p>
                 <p className="mt-1 font-mono text-black truncate">
-                  {emailStatus?.replyToAddress || 'Optional (not set)'}
+                  {emailStatus?.replyToAddress || DEFAULT_REPLY_TO_EMAIL}
                 </p>
               </div>
               <div className="border border-[#E5E5E5] p-3">
@@ -2480,6 +2747,30 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                 </p>
               </div>
             </div>
+
+            {emailStatus?.statusMessage && (
+              <div
+                className={`p-3.5 border text-xs ${
+                  emailStatus.connected
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                    : 'border-amber-300 bg-amber-50 text-amber-950'
+                }`}
+              >
+                <p className="font-semibold">Live Provider Check</p>
+                <p className="mt-0.5">{emailStatus.statusMessage}</p>
+              </div>
+            )}
+
+            {emailStatus?.configWarnings && emailStatus.configWarnings.length > 0 && (
+              <div className="p-3.5 border border-amber-300 bg-amber-50 text-amber-950 text-xs space-y-1">
+                <p className="font-semibold">Sender &amp; Configuration Warnings</p>
+                {emailStatus.configWarnings.map((w, idx) => (
+                  <p key={idx} className="font-mono text-[11px]">
+                    {w}
+                  </p>
+                ))}
+              </div>
+            )}
 
             {emailStatus?.missingEnvVars && emailStatus.missingEnvVars.length > 0 && (
               <div className="p-3.5 border border-amber-300 bg-amber-50 text-amber-950 text-xs space-y-1">
@@ -2575,7 +2866,12 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                 <strong>Subject:</strong> &ldquo;{subject}&rdquo;
               </p>
               <p>
-                <strong>Sender:</strong> {senderName} &lt;{emailStatus?.fromAddress || 'server'}&gt;
+                <strong>Sender:</strong> {senderName || DEFAULT_SENDER_NAME} &lt;
+                {emailStatus?.fromAddress || DEFAULT_SENDER_EMAIL}&gt;
+              </p>
+              <p>
+                <strong>Reply-To:</strong>{' '}
+                {replyTo.trim() || emailStatus?.replyToAddress || DEFAULT_REPLY_TO_EMAIL}
               </p>
               <p>
                 <strong>Timing:</strong>{' '}
@@ -2645,10 +2941,13 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                 <p className="font-semibold text-black mt-0.5">{inspectCampaign.status}</p>
               </div>
               <div className="border border-neutral-200 p-2.5">
-                <p className="text-[10px] font-mono uppercase text-neutral-500">Delivery</p>
+                <p className="text-[10px] font-mono uppercase text-neutral-500">
+                  Accepted / Confirmed
+                </p>
                 <p className="font-mono text-black mt-0.5">
-                  {inspectCampaign.deliveredCount}/{inspectCampaign.recipientCount} (
-                  {inspectCampaign.failedCount} failed)
+                  {inspectCampaign.acceptedCount ?? inspectCampaign.deliveredCount}/
+                  {inspectCampaign.attemptedCount ?? inspectCampaign.recipientCount} accepted ·{' '}
+                  {inspectCampaign.failedCount} failed · {inspectCampaign.deliveredCount} confirmed
                 </p>
               </div>
               <div className="border border-neutral-200 p-2.5">
@@ -2669,6 +2968,12 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                 </p>
               </div>
             </div>
+
+            {inspectCampaign.providerStatusNote && (
+              <div className="p-3 border border-neutral-200 bg-neutral-50 text-neutral-700 text-xs">
+                <strong>Provider Note:</strong> {inspectCampaign.providerStatusNote}
+              </div>
+            )}
 
             {inspectCampaign.lastError && (
               <div className="p-3 border border-red-200 bg-red-50 text-red-800 text-xs">
