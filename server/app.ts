@@ -9,8 +9,6 @@ import express, {
   type Request,
   type Response,
 } from 'express';
-import { getApp, getApps, initializeApp } from 'firebase-admin/app';
-import { type DecodedIdToken, getAuth } from 'firebase-admin/auth';
 import {
   ALLOWED_FOLDERS,
   destroyCloudinaryAsset,
@@ -24,11 +22,45 @@ import {
 
 export { ALLOWED_FOLDERS, getCloudinaryConfig };
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+function resolveModuleDir(): string {
+  try {
+    if (import.meta?.url) {
+      return path.dirname(fileURLToPath(import.meta.url));
+    }
+  } catch {
+    // CommonJS / bundled serverless fallback
+  }
+  return process.cwd();
+}
+
+const moduleDir = resolveModuleDir();
 
 const OWNER_ADMIN_EMAIL = 'aryanchoudhary0526@gmail.com';
 const DEFAULT_FIREBASE_PROJECT_ID = 'nth-field-g8f9p';
+const FIREBASE_CERT_URL =
+  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
+
+export interface VerifiedFirebaseToken {
+  uid: string;
+  sub: string;
+  aud: string;
+  iss: string;
+  iat: number;
+  exp: number;
+  auth_time?: number;
+  email?: string;
+  email_verified?: boolean;
+  admin?: boolean;
+  [key: string]: unknown;
+}
+
+interface CertCacheEntry {
+  keys: Record<string, string>;
+  expiresAt: number;
+}
+
+let firebaseCertCache: CertCacheEntry | null = null;
+let firebaseCertFetchPromise: Promise<CertCacheEntry> | null = null;
 
 function resolveFirebaseProjectId(): string {
   const envProjectId = (process.env.FIREBASE_PROJECT_ID || '').trim();
@@ -38,8 +70,8 @@ function resolveFirebaseProjectId(): string {
 
   const candidatePaths = [
     path.resolve(process.cwd(), 'firebase-applet-config.json'),
-    path.resolve(__dirname, '..', 'firebase-applet-config.json'),
-    path.resolve(__dirname, 'firebase-applet-config.json'),
+    path.resolve(moduleDir, '..', 'firebase-applet-config.json'),
+    path.resolve(moduleDir, 'firebase-applet-config.json'),
   ];
 
   for (const configPath of candidatePaths) {
@@ -60,18 +92,159 @@ function resolveFirebaseProjectId(): string {
   return DEFAULT_FIREBASE_PROJECT_ID;
 }
 
-// Initialize Firebase Admin SDK lazily & safely with projectId ONLY for zero-IAM verifyIdToken().
-// Works on Vercel Serverless Functions, Starter Tier, and standard Google Cloud / Firebase projects.
-function getFirebaseAdminAuth() {
-  const firebaseProjectId = resolveFirebaseProjectId();
-  const adminApp = getApps().length
-    ? getApp()
-    : initializeApp({ projectId: firebaseProjectId });
-  return getAuth(adminApp);
+function parseMaxAgeSeconds(cacheControl: string | null): number {
+  if (!cacheControl) return 3600;
+  const match = /max-age=(\d+)/i.exec(cacheControl);
+  if (!match) return 3600;
+  const parsed = Number(match[1]);
+  if (!Number.isFinite(parsed) || parsed <= 0) return 60;
+  return Math.min(parsed, 86_400);
+}
+
+async function getFirebasePublicKeys(forceRefresh = false): Promise<Record<string, string>> {
+  const now = Date.now();
+  if (!forceRefresh && firebaseCertCache && firebaseCertCache.expiresAt > now) {
+    return firebaseCertCache.keys;
+  }
+
+  if (!forceRefresh && firebaseCertFetchPromise) {
+    const entry = await firebaseCertFetchPromise;
+    return entry.keys;
+  }
+
+  firebaseCertFetchPromise = (async () => {
+    const response = await fetchWithServerTimeout(
+      FIREBASE_CERT_URL,
+      { method: 'GET', headers: { Accept: 'application/json' } },
+      10_000
+    );
+    if (!response.ok) {
+      throw new Error(`Failed to fetch Firebase public keys (HTTP ${response.status}).`);
+    }
+    const keys = (await response.json()) as Record<string, string>;
+    if (!keys || typeof keys !== 'object' || Object.keys(keys).length === 0) {
+      throw new Error('Firebase public keys endpoint returned an empty key map.');
+    }
+    const maxAgeSec = parseMaxAgeSeconds(response.headers.get('cache-control'));
+    const entry: CertCacheEntry = {
+      keys,
+      expiresAt: Date.now() + maxAgeSec * 1000,
+    };
+    firebaseCertCache = entry;
+    return entry;
+  })();
+
+  try {
+    const entry = await firebaseCertFetchPromise;
+    return entry.keys;
+  } finally {
+    firebaseCertFetchPromise = null;
+  }
+}
+
+function decodeBase64UrlJson<T>(segment: string, label: string): T {
+  try {
+    const decoded = Buffer.from(segment, 'base64url').toString('utf8');
+    return JSON.parse(decoded) as T;
+  } catch {
+    throw new Error(`Invalid Firebase ID token ${label}.`);
+  }
+}
+
+/**
+ * Verifies a Firebase Auth ID token using Node's built-in crypto RS256 verification
+ * against Google's official x509 certificates for Firebase Auth.
+ * Avoids ESM/CJS transitive loader conflicts (such as jwks-rsa -> jose) in Vercel Serverless.
+ */
+export async function verifyFirebaseIdToken(
+  idToken: string,
+  projectId: string = resolveFirebaseProjectId()
+): Promise<VerifiedFirebaseToken> {
+  const parts = idToken.split('.');
+  if (parts.length !== 3 || parts.some((part) => !part)) {
+    throw new Error('Malformed Firebase ID token format.');
+  }
+
+  const [headerB64, payloadB64, signatureB64] = parts;
+  const header = decodeBase64UrlJson<{ alg?: unknown; kid?: unknown }>(headerB64, 'header');
+
+  if (header.alg !== 'RS256') {
+    throw new Error('Firebase ID token has unsupported signing algorithm.');
+  }
+  if (typeof header.kid !== 'string' || !header.kid.trim()) {
+    throw new Error('Firebase ID token header is missing key ID (kid).');
+  }
+
+  let keys = await getFirebasePublicKeys(false);
+  let certPem = keys[header.kid];
+  if (!certPem) {
+    keys = await getFirebasePublicKeys(true);
+    certPem = keys[header.kid];
+  }
+  if (typeof certPem !== 'string' || !certPem.includes('BEGIN CERTIFICATE')) {
+    throw new Error('Firebase ID token signing key ID is unrecognized.');
+  }
+
+  let signatureValid = false;
+  try {
+    const verifier = crypto.createVerify('RSA-SHA256');
+    verifier.update(`${headerB64}.${payloadB64}`);
+    verifier.end();
+    const signatureBuffer = Buffer.from(signatureB64, 'base64url');
+    signatureValid = verifier.verify(certPem, signatureBuffer);
+  } catch {
+    signatureValid = false;
+  }
+
+  if (!signatureValid) {
+    throw new Error('Firebase ID token signature verification failed.');
+  }
+
+  const payload = decodeBase64UrlJson<Record<string, unknown>>(payloadB64, 'payload');
+  const nowSec = Math.floor(Date.now() / 1000);
+  const expectedIssuer = `https://securetoken.google.com/${projectId}`;
+
+  if (payload.aud !== projectId) {
+    throw new Error('Firebase ID token audience (aud) mismatch.');
+  }
+  if (payload.iss !== expectedIssuer) {
+    throw new Error('Firebase ID token issuer (iss) mismatch.');
+  }
+  if (typeof payload.sub !== 'string' || payload.sub.length === 0 || payload.sub.length > 128) {
+    throw new Error('Firebase ID token subject (sub) claim is invalid.');
+  }
+  if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp) || payload.exp <= nowSec) {
+    throw new Error('Firebase ID token has expired.');
+  }
+  if (typeof payload.iat !== 'number' || !Number.isFinite(payload.iat) || payload.iat > nowSec + 300) {
+    throw new Error('Firebase ID token issued-at (iat) claim is in the future.');
+  }
+  if (
+    payload.auth_time !== undefined &&
+    (typeof payload.auth_time !== 'number' ||
+      !Number.isFinite(payload.auth_time) ||
+      payload.auth_time > nowSec + 300)
+  ) {
+    throw new Error('Firebase ID token auth_time claim is invalid.');
+  }
+
+  return {
+    ...(payload as Record<string, unknown>),
+    uid: payload.sub,
+    sub: payload.sub,
+    aud: payload.aud,
+    iss: payload.iss,
+    iat: payload.iat,
+    exp: payload.exp,
+    auth_time: typeof payload.auth_time === 'number' ? payload.auth_time : undefined,
+    email: typeof payload.email === 'string' ? payload.email : undefined,
+    email_verified: payload.email_verified === true,
+    admin: payload.admin === true,
+  };
 }
 
 interface AdminRequest extends Request {
-  adminUser?: DecodedIdToken;
+  adminUser?: VerifiedFirebaseToken;
   requestId?: string;
   _body?: boolean;
 }
@@ -453,8 +626,7 @@ const requireVerifiedAdmin = asyncHandler(
     }
 
     try {
-      const adminAuth = getFirebaseAdminAuth();
-      const decoded = await adminAuth.verifyIdToken(idToken);
+      const decoded = await verifyFirebaseIdToken(idToken);
       const email = (decoded.email || '').toLowerCase();
       const isVerified = decoded.email_verified === true;
       const isOwnerOrClaimAdmin =
@@ -513,8 +685,7 @@ const requireSignedInUser = asyncHandler(
     }
 
     try {
-      const adminAuth = getFirebaseAdminAuth();
-      req.adminUser = await adminAuth.verifyIdToken(idToken);
+      req.adminUser = await verifyFirebaseIdToken(idToken);
       next();
     } catch {
       res.status(401).json({
