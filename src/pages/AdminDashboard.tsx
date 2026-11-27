@@ -63,6 +63,7 @@ import { StorefrontDesignStudioPanel } from '../components/admin/StorefrontDesig
 import { ThemeAnimationStudioPanel } from '../components/admin/ThemeAnimationStudioPanel';
 import { normalizeHomepageLayoutConfig } from '../config/storefrontStudio';
 import { formatINR } from '../data/mockData';
+import { evaluateMarketingContacts } from '../lib/emailTemplates';
 import {
   createDefaultBannerConfig,
   getBannerDisplayTitle,
@@ -126,6 +127,7 @@ import {
   EnquiryStatus,
   GarmentSilhouette,
   HeroBanner,
+  NewsletterSubscriber,
   Order,
   OrderStatus,
   PageDesignKey,
@@ -148,6 +150,7 @@ interface AdminDashboardProps {
   banners: HeroBanner[];
   enquiries: Enquiry[];
   customers: CustomerProfile[];
+  newsletterSubscribers?: NewsletterSubscriber[];
   admins: AdminUserRecord[];
   campaigns: EmailCampaign[];
   unsubscribeEvents: UnsubscribeEvent[];
@@ -275,6 +278,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   banners,
   enquiries,
   customers,
+  newsletterSubscribers = [],
   admins,
   campaigns,
   unsubscribeEvents,
@@ -455,9 +459,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const pendingQuotationsCount = quotations.filter(
     (q) => q.status === 'Draft' || q.status === 'Sent' || q.status === 'Revised'
   ).length;
-  const subscribedCustomersCount = customers.filter(
-    (c) => Boolean(c.marketingConsent) && !Boolean(c.unsubscribeStatus)
-  ).length;
+  const subscribedCustomersCount = useMemo(
+    () =>
+      evaluateMarketingContacts({
+        customers,
+        newsletterSubscribers,
+        enquiries,
+        unsubscribeEvents,
+      }).eligibleContacts.length,
+    [customers, newsletterSubscribers, enquiries, unsubscribeEvents]
+  );
   const verifiedPaidSales = orders
     .filter((o) => o.paymentStatus === 'Paid')
     .reduce((sum, o) => sum + o.totalAmount, 0);
@@ -2984,7 +2995,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {activeTab === 'customers' && (
             <CustomersMarketingPanel
               customers={customers}
+              newsletterSubscribers={newsletterSubscribers}
               orders={orders}
+              enquiries={enquiries}
+              unsubscribeEvents={unsubscribeEvents}
               brandSettings={brandSettings}
             />
           )}
@@ -2994,7 +3008,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <EmailMarketingPanel
               adminEmail={adminEmail}
               customers={customers}
+              newsletterSubscribers={newsletterSubscribers}
+              enquiries={enquiries}
               products={products}
+              categories={categories}
+              banners={banners}
               campaigns={campaigns}
               unsubscribeEvents={unsubscribeEvents}
               brandSettings={brandSettings}

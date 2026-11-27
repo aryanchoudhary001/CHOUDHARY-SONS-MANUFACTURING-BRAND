@@ -445,6 +445,13 @@ export interface SavedAddress {
   isDefault?: boolean;
 }
 
+export interface MarketingPreferences {
+  productLaunches: boolean;
+  corporateUpdates: boolean;
+  exclusiveOffers: boolean;
+  newCollections: boolean;
+}
+
 export interface CustomerProfile {
   uid: string;
   name: string;
@@ -457,22 +464,130 @@ export interface CustomerProfile {
   unsubscribeStatus?: boolean;
   unsubscribedAt?: string | null;
   unsubscribeToken?: string;
+  customerType?: 'Retail' | 'Corporate' | 'Institutional' | 'Newsletter';
+  industry?: string;
+  signupSource?: string;
+  marketingPreferences?: MarketingPreferences;
+  bounced?: boolean;
+  blocklisted?: boolean;
+  confirmationStatus?: 'confirmed' | 'pending' | 'not-required';
+  notes?: string;
   addresses?: SavedAddress[];
   wishlist?: string[];
   createdAt: string;
   updatedAt?: string;
 }
 
+export type SubscriberStatus =
+  | 'subscribed'
+  | 'pending'
+  | 'unsubscribed'
+  | 'bounced'
+  | 'blocklisted';
+
+export interface NewsletterSubscriber {
+  id: string;
+  subscriberId: string;
+  email: string;
+  name: string;
+  companyName?: string;
+  phone?: string;
+  customerType: 'Retail' | 'Corporate' | 'Institutional' | 'Newsletter';
+  industry?: string;
+  interestedCategories?: string[];
+  subscriptionStatus: SubscriberStatus;
+  consentStatus: boolean;
+  consentTimestamp: string | null;
+  consentSource: string;
+  consentPurpose: string;
+  preferences: MarketingPreferences;
+  confirmationStatus: 'confirmed' | 'pending' | 'not-required';
+  unsubscribeStatus: boolean;
+  unsubscribedAt?: string | null;
+  unsubscribeToken: string;
+  bounced?: boolean;
+  blocklisted?: boolean;
+  notes?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
 export type CampaignType =
   | 'New Product Launch'
+  | 'New Collection Launch'
+  | 'Corporate Uniform Campaign'
+  | 'New Customer Welcome'
+  | 'Best Sellers'
+  | 'Seasonal Offer'
+  | 'Custom Uniform Enquiry'
+  | 'Product Announcement'
+  | 'Minimal Editorial'
   | 'Festival Offer'
   | 'Seasonal Collection'
   | 'Exclusive Discount'
   | 'Bulk Institutional Offer'
   | 'Catalogue Announcement'
+  | 'Re-engagement'
   | 'Brand Update';
 
-export type CampaignStatus = 'Draft' | 'Test Sent' | 'Sent' | 'Failed';
+export type CampaignStatus =
+  | 'Draft'
+  | 'Scheduled'
+  | 'Sending'
+  | 'Test Sent'
+  | 'Sent'
+  | 'Failed';
+
+export type EmailBlockType =
+  | 'heading'
+  | 'paragraph'
+  | 'image'
+  | 'image-text'
+  | 'multi-image'
+  | 'promo-banner'
+  | 'coupon'
+  | 'product-collection'
+  | 'cta';
+
+export interface EmailBlockImageItem {
+  url: string;
+  publicId?: string;
+  caption?: string;
+  linkUrl?: string;
+}
+
+export interface EmailContentBlock {
+  id: string;
+  type: EmailBlockType;
+  title?: string;
+  text?: string;
+  imageUrl?: string;
+  imagePublicId?: string;
+  images?: EmailBlockImageItem[];
+  ctaLabel?: string;
+  ctaUrl?: string;
+  couponCode?: string;
+  badgeText?: string;
+  alignment?: 'left' | 'center';
+}
+
+export type EmailAudienceType =
+  | 'all-eligible'
+  | 'segment'
+  | 'selected'
+  | 'opted-in-group';
+
+export type EmailSegmentId =
+  | 'all-eligible'
+  | 'new-subscribers'
+  | 'existing-customers'
+  | 'corporate-enquiries'
+  | 'healthcare-enquiries'
+  | 'industrial-enquiries'
+  | 'formal-wear-interest'
+  | 'opted-in-offers'
+  | 'opted-in-product-updates'
+  | 'opted-in-new-collections';
 
 export interface EmailCampaign {
   id: string;
@@ -481,20 +596,66 @@ export interface EmailCampaign {
   type: CampaignType;
   subject: string;
   previewText: string;
+  senderName?: string;
+  replyTo?: string;
   heading: string;
   bodyText: string;
+  bannerImageUrl?: string;
+  bannerImagePublicId?: string;
+  offerDetails?: string;
+  discountCode?: string;
   featuredProductIds: string[];
+  blocks?: EmailContentBlock[];
   ctaLabel: string;
   ctaUrl: string;
+  audienceType?: EmailAudienceType;
+  segmentId?: EmailSegmentId;
+  selectedRecipientEmails?: string[];
   recipientCount: number;
   deliveredCount: number;
   failedCount: number;
+  bouncedCount?: number;
+  openedCount?: number;
+  clickedCount?: number;
+  unsubscribedCount?: number;
   status: CampaignStatus;
   providerUsed?: string;
+  providerMessageIds?: string[];
   lastError?: string;
-  createdAt: string;
+  scheduledAt?: string | null;
   sentAt?: string | null;
+  lastTestAt?: string | null;
+  lastTestRecipient?: string;
+  createdAt: string;
   updatedAt?: string;
+}
+
+export interface EmailTemplateItem {
+  id: string;
+  name: string;
+  category: CampaignType;
+  description: string;
+  subject: string;
+  previewText: string;
+  heading: string;
+  bodyText: string;
+  bannerImageUrl?: string;
+  offerDetails?: string;
+  discountCode?: string;
+  ctaLabel: string;
+  ctaUrl: string;
+  blocks: EmailContentBlock[];
+  isBuiltIn?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface NewsletterConfig {
+  enabled: boolean;
+  doubleOptInEnabled: boolean;
+  popupEnabled: boolean;
+  heading: string;
+  subheading: string;
 }
 
 export interface UnsubscribeEvent {
@@ -502,7 +663,13 @@ export interface UnsubscribeEvent {
   eventId: string;
   uid: string;
   email?: string;
-  source: 'email-link' | 'unsubscribe-link' | 'account-preferences' | 'admin';
+  source:
+    | 'email-link'
+    | 'unsubscribe-link'
+    | 'newsletter-link'
+    | 'account-preferences'
+    | 'admin';
+  collectionType?: 'customers' | 'newsletter_subscribers';
   createdAt: string;
 }
 
@@ -1239,6 +1406,8 @@ export interface BrandSettings {
   featuredProducts?: FeaturedProductsConfig;
   homepageLayout?: HomepageLayoutConfig;
   customUniformStudio?: CustomUniformStudioConfig;
+  emailTemplates?: EmailTemplateItem[];
+  newsletterConfig?: NewsletterConfig;
 }
 
 export type PageRoute =

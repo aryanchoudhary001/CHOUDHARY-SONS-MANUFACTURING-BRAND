@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, ExternalLink, X } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { NewsletterSignupSection } from './NewsletterSignupSection';
 import { BrandSettings, Category, CategorySlug, PageRoute } from '../types';
 import { normalizeHomepageLayoutConfig } from '../config/storefrontStudio';
 
@@ -77,6 +78,12 @@ export const Footer: React.FC<FooterProps> = ({
           paddingBottom: 'calc(var(--cs-footer-py, 56px) * 0.72)',
         }}
       >
+        <NewsletterSignupSection
+          variant="footer"
+          brandSettings={brandSettings}
+          onNavigate={onNavigate}
+        />
+
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-white/15">
           {/* Brand & Verified Contact Column */}
           <div className="lg:col-span-4 space-y-4">

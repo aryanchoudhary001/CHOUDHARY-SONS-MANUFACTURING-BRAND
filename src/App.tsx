@@ -4,6 +4,7 @@ import { BrandLoader } from './components/BrandLoader';
 import { CartDrawer } from './components/CartDrawer';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
+import { NewsletterSignupSection } from './components/NewsletterSignupSection';
 import { PageDesignZoneWrapper } from './components/PageDesignZoneWrapper';
 import { QuickViewModal } from './components/QuickViewModal';
 import {
@@ -47,6 +48,7 @@ import {
   subscribeCustomerProfile,
   subscribeCustomerQuotations,
   subscribeCustomerSavedDesigns,
+  subscribeNewsletterSubscribersAdmin,
   subscribePublicBanners,
   subscribePublicCategories,
   subscribePublicProducts,
@@ -84,6 +86,7 @@ import {
   EmailCampaign,
   Enquiry,
   HeroBanner,
+  NewsletterSubscriber,
   Order,
   PageRoute,
   Product,
@@ -203,10 +206,14 @@ export default function App() {
   const [adminOrders, setAdminOrders] = useState<Order[]>([]);
   const [adminEnquiries, setAdminEnquiries] = useState<Enquiry[]>([]);
   const [adminCustomers, setAdminCustomers] = useState<CustomerProfile[]>([]);
+  const [adminNewsletterSubscribers, setAdminNewsletterSubscribers] = useState<
+    NewsletterSubscriber[]
+  >([]);
   const [adminCampaigns, setAdminCampaigns] = useState<EmailCampaign[]>([]);
   const [adminUnsubscribeEvents, setAdminUnsubscribeEvents] = useState<UnsubscribeEvent[]>([]);
   const [adminQuotations, setAdminQuotations] = useState<Quotation[]>([]);
   const [adminRegistry, setAdminRegistry] = useState<AdminUserRecord[]>([]);
+  const [nlPopupOpen, setNlPopupOpen] = useState(false);
 
   // Signed-in Customer live Firestore profile, orders, enquiries, quotations & saved uniform designs
   const [customerProfile, setCustomerProfile] = useState<CustomerProfile | null>(null);
@@ -373,6 +380,7 @@ export default function App() {
       setAdminOrders([]);
       setAdminEnquiries([]);
       setAdminCustomers([]);
+      setAdminNewsletterSubscribers([]);
       setAdminCampaigns([]);
       setAdminUnsubscribeEvents([]);
       setAdminQuotations([]);
@@ -391,6 +399,7 @@ export default function App() {
       subscribeAllOrdersAdmin(setAdminOrders),
       subscribeAllEnquiriesAdmin(setAdminEnquiries),
       subscribeAllCustomersAdmin(setAdminCustomers),
+      subscribeNewsletterSubscribersAdmin(setAdminNewsletterSubscribers),
       subscribeAllCampaignsAdmin(setAdminCampaigns),
       subscribeUnsubscribeEventsAdmin(setAdminUnsubscribeEvents),
       subscribeAllQuotationsAdmin(setAdminQuotations),
@@ -404,6 +413,33 @@ export default function App() {
       unsubs.forEach((fn) => fn());
     };
   }, [authReady, isAdminVerified]);
+
+  // Controlled optional storefront newsletter popup (only if enabled by Admin, never intrusive)
+  useEffect(() => {
+    const cfg = brandSettings.newsletterConfig;
+    if (!cfg?.enabled || !cfg?.popupEnabled) {
+      setNlPopupOpen(false);
+      return;
+    }
+    const excludedRoutes: PageRoute[] = [
+      'admin',
+      'admin-login',
+      'login',
+      'register',
+      'unsubscribe',
+      'email-preferences',
+    ];
+    if (excludedRoutes.includes(route)) return;
+    try {
+      if (window.sessionStorage.getItem('cs_nl_popup_dismissed') === '1') return;
+    } catch {
+      // ignore storage failure
+    }
+    const timer = window.setTimeout(() => {
+      setNlPopupOpen(true);
+    }, 12000);
+    return () => window.clearTimeout(timer);
+  }, [brandSettings.newsletterConfig, route]);
 
   const navigate = (nextRoute: PageRoute) => {
     if (nextRoute !== 'bulk-orders') {
@@ -679,6 +715,7 @@ export default function App() {
               banners={adminBanners}
               enquiries={adminEnquiries}
               customers={adminCustomers}
+              newsletterSubscribers={adminNewsletterSubscribers}
               campaigns={adminCampaigns}
               unsubscribeEvents={adminUnsubscribeEvents}
               quotations={adminQuotations}
@@ -772,6 +809,30 @@ export default function App() {
                 onNavigate={navigate}
                 onSubmitOrder={handleSubmitOrder}
               />
+
+              {nlPopupOpen && (
+                <NewsletterSignupSection
+                  variant="popup"
+                  brandSettings={brandSettings}
+                  onNavigate={(r) => {
+                    setNlPopupOpen(false);
+                    try {
+                      window.sessionStorage.setItem('cs_nl_popup_dismissed', '1');
+                    } catch {
+                      // ignore
+                    }
+                    navigate(r);
+                  }}
+                  onClosePopup={() => {
+                    setNlPopupOpen(false);
+                    try {
+                      window.sessionStorage.setItem('cs_nl_popup_dismissed', '1');
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                />
+              )}
             </>
           }
         >

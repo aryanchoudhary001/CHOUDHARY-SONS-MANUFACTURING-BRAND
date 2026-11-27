@@ -24,6 +24,7 @@ import {
   BrandSettings,
   CustomerProfile,
   Enquiry,
+  MarketingPreferences,
   Order,
   PageRoute,
   Product,
@@ -31,6 +32,7 @@ import {
   SavedAddress,
   SavedUniformDesign,
 } from '../types';
+import { DEFAULT_MARKETING_PREFERENCES } from '../lib/emailTemplates';
 import {
   deleteUniformDesignFromFirestore,
   saveUniformDesignToFirestore,
@@ -255,7 +257,15 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
     }
   };
 
-  const handleToggleMarketing = async (optIn: boolean) => {
+  const activePreferences: MarketingPreferences = {
+    ...DEFAULT_MARKETING_PREFERENCES,
+    ...(profile?.marketingPreferences || {}),
+  };
+
+  const handleToggleMarketing = async (
+    optIn: boolean,
+    nextPreferences: MarketingPreferences = activePreferences
+  ) => {
     setSavingPref(true);
     setErrorMsg('');
     try {
@@ -263,11 +273,12 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
         user.uid,
         profile?.email || user.email || '',
         optIn,
-        'account-preferences'
+        'account-preferences',
+        nextPreferences
       );
       showSuccess(
         optIn
-          ? 'Subscribed to CHOUDHARY & SONS updates and catalog launches.'
+          ? 'Email communication preferences saved.'
           : 'Unsubscribed from promotional emails.'
       );
     } catch {
@@ -275,6 +286,15 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
     } finally {
       setSavingPref(false);
     }
+  };
+
+  const handleToggleTopicPreference = async (key: keyof MarketingPreferences) => {
+    const updated: MarketingPreferences = {
+      ...activePreferences,
+      [key]: !activePreferences[key],
+    };
+    const isSubscribed = Boolean(profile?.marketingConsent && !profile?.unsubscribeStatus);
+    await handleToggleMarketing(isSubscribed, updated);
   };
 
   const handleRenameDesign = async (design: SavedUniformDesign) => {
@@ -1259,6 +1279,38 @@ export const CustomerAccountPage: React.FC<CustomerAccountPageProps> = ({
                         : 'Subscribe to Updates'}
                   </button>
                 </div>
+
+                {profile?.marketingConsent && !profile?.unsubscribeStatus && (
+                  <div className="border border-[#EFEFEF] p-5 space-y-3">
+                    <p className="text-xs font-mono uppercase tracking-[0.14em] text-neutral-500">
+                      Topic Preferences
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {(
+                        [
+                          { key: 'newCollections', label: 'New Collections & Lookbooks' },
+                          { key: 'productLaunches', label: 'Product Launches & Fabric Specs' },
+                          { key: 'corporateUpdates', label: 'Corporate & Uniform Briefs' },
+                          { key: 'exclusiveOffers', label: 'Seasonal & Bulk Offers' },
+                        ] as const
+                      ).map((pref) => (
+                        <label
+                          key={pref.key}
+                          className="flex items-center gap-2.5 text-xs text-neutral-800 cursor-pointer border border-[#E5E5E5] px-3.5 py-2.5 hover:border-black transition-colors"
+                        >
+                          <input
+                            type="checkbox"
+                            disabled={savingPref}
+                            checked={activePreferences[pref.key]}
+                            onChange={() => void handleToggleTopicPreference(pref.key)}
+                            className="accent-black"
+                          />
+                          <span>{pref.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

@@ -134,14 +134,15 @@ function getEmailProviderConfig() {
   const resendApiKey = (process.env.RESEND_API_KEY || '').trim();
   const fromEmail = (process.env.EMAIL_FROM_ADDRESS || '').trim();
   const fromName = (process.env.EMAIL_FROM_NAME || 'CHOUDHARY & SONS').trim();
+  const replyTo = (process.env.EMAIL_REPLY_TO || '').trim();
 
   if (brevoApiKey) {
-    return { provider: 'Brevo' as const, apiKey: brevoApiKey, fromEmail, fromName };
+    return { provider: 'Brevo' as const, apiKey: brevoApiKey, fromEmail, fromName, replyTo };
   }
   if (resendApiKey) {
-    return { provider: 'Resend' as const, apiKey: resendApiKey, fromEmail, fromName };
+    return { provider: 'Resend' as const, apiKey: resendApiKey, fromEmail, fromName, replyTo };
   }
-  return { provider: 'None' as const, apiKey: '', fromEmail, fromName };
+  return { provider: 'None' as const, apiKey: '', fromEmail, fromName, replyTo };
 }
 
 async function fetchWithServerTimeout(
@@ -179,38 +180,161 @@ function sanitizeHttpsUrl(raw: string): string {
   }
 }
 
+interface IncomingEmailProduct {
+  name?: string;
+  price?: string;
+  priceFormatted?: string;
+  categoryName?: string;
+  imageUrl?: string;
+  url?: string;
+}
+
+interface IncomingEmailBlock {
+  id?: string;
+  type?: string;
+  title?: string;
+  text?: string;
+  imageUrl?: string;
+  images?: Array<{ url?: string; caption?: string; linkUrl?: string }>;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  couponCode?: string;
+  badgeText?: string;
+  alignment?: 'left' | 'center';
+}
+
+function renderEmailContentBlock(block: IncomingEmailBlock, defaultCtaUrl: string): string {
+  const type = String(block.type || '').trim();
+  const align = block.alignment === 'center' ? 'center' : 'left';
+  const title = typeof block.title === 'string' ? block.title.trim() : '';
+  const text = typeof block.text === 'string' ? block.text.trim() : '';
+  const safeImg = typeof block.imageUrl === 'string' ? sanitizeHttpsUrl(block.imageUrl.trim()) : '';
+  const safeCta = typeof block.ctaUrl === 'string' ? sanitizeHttpsUrl(block.ctaUrl.trim()) : defaultCtaUrl;
+
+  if (type === 'heading' && title) {
+    return `<div style="margin:22px 0 10px;text-align:${align};">
+      ${block.badgeText ? `<p style="margin:0 0 6px;font-size:10px;letter-spacing:0.16em;text-transform:uppercase;color:#737373;">${escapeHtml(block.badgeText)}</p>` : ''}
+      <h2 style="margin:0;font-size:20px;line-height:1.3;color:#000000;">${escapeHtml(title)}</h2>
+    </div>`;
+  }
+
+  if (type === 'paragraph' && text) {
+    return `<p style="margin:0 0 16px;font-size:14px;line-height:1.65;color:#404040;white-space:pre-line;text-align:${align};">${escapeHtml(text)}</p>`;
+  }
+
+  if (type === 'image' && safeImg) {
+    const imgTag = `<img src="${escapeHtml(safeImg)}" alt="${escapeHtml(title || 'CHOUDHARY & SONS')}" style="width:100%;max-height:360px;object-fit:cover;display:block;border:1px solid #E5E5E5;" />`;
+    return `<div style="margin:18px 0;text-align:${align};">
+      ${safeCta ? `<a href="${escapeHtml(safeCta)}" style="display:block;text-decoration:none;">${imgTag}</a>` : imgTag}
+      ${text ? `<p style="margin:8px 0 0;font-size:12px;color:#525252;">${escapeHtml(text)}</p>` : ''}
+    </div>`;
+  }
+
+  if (type === 'image-text' && (safeImg || title || text)) {
+    return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:18px 0;border:1px solid #E5E5E5;background:#FAFAFA;">
+      <tr>
+        ${safeImg ? `<td style="width:45%;vertical-align:top;"><img src="${escapeHtml(safeImg)}" alt="${escapeHtml(title || 'Uniform Highlight')}" style="width:100%;height:190px;object-fit:cover;display:block;" /></td>` : ''}
+        <td style="padding:18px;vertical-align:middle;">
+          ${block.badgeText ? `<p style="margin:0 0 6px;font-size:10px;letter-spacing:0.14em;text-transform:uppercase;color:#737373;">${escapeHtml(block.badgeText)}</p>` : ''}
+          ${title ? `<h3 style="margin:0 0 8px;font-size:16px;color:#000000;">${escapeHtml(title)}</h3>` : ''}
+          ${text ? `<p style="margin:0 0 12px;font-size:13px;line-height:1.55;color:#404040;white-space:pre-line;">${escapeHtml(text)}</p>` : ''}
+          ${block.ctaLabel && safeCta ? `<a href="${escapeHtml(safeCta)}" style="font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#000000;text-decoration:underline;">${escapeHtml(block.ctaLabel)}</a>` : ''}
+        </td>
+      </tr>
+    </table>`;
+  }
+
+  if (type === 'multi-image' && Array.isArray(block.images) && block.images.length > 0) {
+    const validImgs = block.images
+      .map((item) => ({
+        url: item?.url ? sanitizeHttpsUrl(item.url.trim()) : '',
+        caption: typeof item?.caption === 'string' ? item.caption.trim() : '',
+        linkUrl: item?.linkUrl ? sanitizeHttpsUrl(item.linkUrl.trim()) : safeCta,
+      }))
+      .filter((i) => i.url)
+      .slice(0, 4);
+    if (validImgs.length === 0) return '';
+    const cells = validImgs.map((img) => `
+      <td style="width:${validImgs.length === 1 ? '100%' : '50%'};padding:6px;vertical-align:top;">
+        <a href="${escapeHtml(img.linkUrl || '#')}" style="display:block;text-decoration:none;">
+          <img src="${escapeHtml(img.url)}" alt="${escapeHtml(img.caption || 'Collection Showcase')}" style="width:100%;height:170px;object-fit:cover;display:block;border:1px solid #E5E5E5;" />
+        </a>
+        ${img.caption ? `<p style="margin:6px 0 0;font-size:12px;color:#262626;font-weight:500;">${escapeHtml(img.caption)}</p>` : ''}
+      </td>`);
+    const rows: string[] = [];
+    for (let i = 0; i < cells.length; i += 2) {
+      rows.push(`<tr>${cells[i]}${cells[i + 1] || (validImgs.length > 1 ? '<td style="width:50%;padding:6px;"></td>' : '')}</tr>`);
+    }
+    return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:16px 0;">${rows.join('')}</table>`;
+  }
+
+  if (type === 'promo-banner' && (title || text)) {
+    return `<div style="margin:20px 0;padding:22px 24px;background:#111111;color:#FFFFFF;text-align:${align};">
+      ${block.badgeText ? `<p style="margin:0 0 6px;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#A3A3A3;">${escapeHtml(block.badgeText)}</p>` : ''}
+      ${title ? `<h3 style="margin:0 0 8px;font-size:18px;line-height:1.3;color:#FFFFFF;">${escapeHtml(title)}</h3>` : ''}
+      ${text ? `<p style="margin:0 0 14px;font-size:13px;line-height:1.55;color:#D4D4D4;">${escapeHtml(text)}</p>` : ''}
+      ${block.ctaLabel && safeCta ? `<a href="${escapeHtml(safeCta)}" style="display:inline-block;padding:10px 20px;background:#FFFFFF;color:#000000;text-decoration:none;font-size:11px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;">${escapeHtml(block.ctaLabel)}</a>` : ''}
+    </div>`;
+  }
+
+  if (type === 'coupon' && (block.couponCode || title)) {
+    return `<div style="margin:20px 0;padding:18px 20px;background:#FAFAFA;border:1px dashed #171717;text-align:center;">
+      ${title ? `<p style="margin:0 0 6px;font-size:12px;letter-spacing:0.12em;text-transform:uppercase;color:#525252;">${escapeHtml(title)}</p>` : ''}
+      ${block.couponCode ? `<p style="margin:4px 0;font-size:20px;font-family:monospace;font-weight:700;letter-spacing:0.18em;color:#000000;">${escapeHtml(block.couponCode)}</p>` : ''}
+      ${text ? `<p style="margin:6px 0 0;font-size:12px;color:#525252;">${escapeHtml(text)}</p>` : ''}
+    </div>`;
+  }
+
+  if (type === 'cta' && block.ctaLabel && safeCta) {
+    return `<p style="margin:20px 0;text-align:${align};"><a href="${escapeHtml(safeCta)}" style="display:inline-block;padding:13px 26px;background:#000000;color:#FFFFFF;text-decoration:none;font-size:12px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;">${escapeHtml(block.ctaLabel)}</a></p>`;
+  }
+
+  return '';
+}
+
 function buildCampaignHtml(params: {
   campaignType: string;
+  previewText?: string;
   headline: string;
   body: string;
+  bannerImageUrl?: string;
   offerDetails?: string;
+  discountCode?: string;
   ctaLabel: string;
   ctaUrl: string;
-  products: Array<{ name: string; price: string; imageUrl?: string; url?: string }>;
+  blocks?: IncomingEmailBlock[];
+  products: IncomingEmailProduct[];
   unsubscribeUrl: string;
   preferencesUrl: string;
   officeAddress?: string;
+  contactEmail?: string;
+  contactPhone?: string;
 }): string {
   const safeCtaUrl = sanitizeHttpsUrl(params.ctaUrl);
+  const safeBannerImg = params.bannerImageUrl ? sanitizeHttpsUrl(params.bannerImageUrl) : '';
   const safeUnsubUrl = sanitizeHttpsUrl(params.unsubscribeUrl) || '#';
   const safePrefUrl = sanitizeHttpsUrl(params.preferencesUrl) || '#';
 
   const productBlocks = params.products
-    .slice(0, 4)
+    .slice(0, 8)
     .map((p) => {
       const safeImg = p.imageUrl ? sanitizeHttpsUrl(p.imageUrl) : '';
       const safeUrl = p.url ? sanitizeHttpsUrl(p.url) : safeCtaUrl;
+      const displayName = (p.name || 'Uniform Product').trim();
+      const displayPrice = (p.priceFormatted || p.price || '').trim();
+      const displayCategory = (p.categoryName || '').trim();
       return `
         <td style="width:50%;padding:8px;vertical-align:top;">
           <div style="border:1px solid #E5E5E5;background:#FFFFFF;">
             ${
               safeImg
-                ? `<a href="${escapeHtml(safeUrl || '#')}" style="display:block;text-decoration:none;"><img src="${escapeHtml(safeImg)}" alt="${escapeHtml(p.name)}" style="width:100%;height:200px;object-fit:cover;display:block;" /></a>`
+                ? `<a href="${escapeHtml(safeUrl || '#')}" style="display:block;text-decoration:none;"><img src="${escapeHtml(safeImg)}" alt="${escapeHtml(displayName)}" style="width:100%;height:200px;object-fit:cover;display:block;" /></a>`
                 : ''
             }
             <div style="padding:12px;">
-              <p style="margin:0;font-size:13px;font-weight:600;color:#000000;">${escapeHtml(p.name)}</p>
-              <p style="margin:4px 0 0;font-size:12px;font-family:monospace;color:#525252;">${escapeHtml(p.price)}</p>
+              ${displayCategory ? `<p style="margin:0 0 4px;font-size:10px;letter-spacing:0.12em;text-transform:uppercase;color:#737373;">${escapeHtml(displayCategory)}</p>` : ''}
+              <p style="margin:0;font-size:13px;font-weight:600;color:#000000;">${escapeHtml(displayName)}</p>
+              ${displayPrice ? `<p style="margin:4px 0 0;font-size:12px;font-family:monospace;color:#525252;">${escapeHtml(displayPrice)}</p>` : ''}
             </div>
           </div>
         </td>`;
@@ -223,10 +347,23 @@ function buildCampaignHtml(params: {
     );
   }
 
+  const renderedBlocks = Array.isArray(params.blocks)
+    ? params.blocks.map((b) => renderEmailContentBlock(b, safeCtaUrl)).filter(Boolean).join('')
+    : '';
+
+  const contactBits = [params.contactEmail, params.contactPhone].filter(
+    (v): v is string => typeof v === 'string' && v.trim().length > 0
+  );
+
   return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /></head>
 <body style="margin:0;padding:0;background:#F5F5F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#111111;">
+  ${
+    params.previewText
+      ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${escapeHtml(params.previewText)}</div>`
+      : ''
+  }
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#F5F5F5;padding:24px 12px;">
     <tr>
       <td align="center">
@@ -237,31 +374,46 @@ function buildCampaignHtml(params: {
               <p style="margin:6px 0 0;font-size:11px;letter-spacing:0.14em;color:#A3A3A3;text-transform:uppercase;">${escapeHtml(params.campaignType)}</p>
             </td>
           </tr>
+          ${
+            safeBannerImg
+              ? `<tr><td style="padding:0;"><a href="${escapeHtml(safeCtaUrl || '#')}" style="display:block;text-decoration:none;"><img src="${escapeHtml(safeBannerImg)}" alt="${escapeHtml(params.headline)}" style="width:100%;max-height:320px;object-fit:cover;display:block;" /></a></td></tr>`
+              : ''
+          }
           <tr>
             <td style="padding:32px;">
               <h1 style="margin:0 0 14px;font-size:24px;line-height:1.25;color:#000000;">${escapeHtml(params.headline)}</h1>
               <p style="margin:0 0 18px;font-size:14px;line-height:1.65;color:#404040;white-space:pre-line;">${escapeHtml(params.body)}</p>
               ${
                 params.offerDetails
-                  ? `<div style="margin:0 0 22px;padding:14px 16px;background:#F8F8F8;border-left:3px solid #000000;font-size:13px;color:#111111;">${escapeHtml(params.offerDetails)}</div>`
+                  ? `<div style="margin:0 0 18px;padding:14px 16px;background:#F8F8F8;border-left:3px solid #000000;font-size:13px;color:#111111;">${escapeHtml(params.offerDetails)}</div>`
                   : ''
               }
+              ${
+                params.discountCode
+                  ? `<div style="margin:0 0 22px;padding:14px 16px;background:#FAFAFA;border:1px dashed #171717;text-align:center;">
+                      <p style="margin:0 0 4px;font-size:10px;letter-spacing:0.16em;text-transform:uppercase;color:#737373;">Privileged Offer Code</p>
+                      <p style="margin:0;font-size:18px;font-family:monospace;font-weight:700;letter-spacing:0.16em;color:#000000;">${escapeHtml(params.discountCode)}</p>
+                    </div>`
+                  : ''
+              }
+              ${renderedBlocks}
               ${
                 productRows.length > 0
                   ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:12px 0 22px;">${productRows.join('')}</table>`
                   : ''
               }
               ${
-                safeCtaUrl
-                  ? `<p style="margin:24px 0 8px;"><a href="${escapeHtml(safeCtaUrl)}" style="display:inline-block;padding:13px 26px;background:#000000;color:#FFFFFF;text-decoration:none;font-size:12px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;">${escapeHtml(params.ctaLabel || 'Explore Collection')}</a></p>`
+                safeCtaUrl && params.ctaLabel
+                  ? `<p style="margin:24px 0 8px;"><a href="${escapeHtml(safeCtaUrl)}" style="display:inline-block;padding:13px 26px;background:#000000;color:#FFFFFF;text-decoration:none;font-size:12px;font-weight:600;letter-spacing:0.14em;text-transform:uppercase;">${escapeHtml(params.ctaLabel)}</a></p>`
                   : ''
               }
             </td>
           </tr>
           <tr>
             <td style="background:#FAFAFA;border-top:1px solid #E5E5E5;padding:20px 32px;font-size:11px;line-height:1.6;color:#737373;">
-              <p style="margin:0 0 6px;color:#171717;font-weight:600;">CHOUDHARY &amp; SONS · Your Trusted Uniform Manufacturer</p>
-              ${params.officeAddress ? `<p style="margin:0 0 6px;">${escapeHtml(params.officeAddress)}</p>` : ''}
+              <p style="margin:0 0 6px;color:#171717;font-weight:600;">CHOUDHARY &amp; SONS · Elite Apparel &amp; Uniform Manufacturing</p>
+              ${params.officeAddress ? `<p style="margin:0 0 4px;">${escapeHtml(params.officeAddress)}</p>` : ''}
+              ${contactBits.length > 0 ? `<p style="margin:0 0 6px;">${escapeHtml(contactBits.join(' · '))}</p>` : ''}
               <p style="margin:0;">You are receiving this email because you explicitly opted in to CHOUDHARY &amp; SONS updates.</p>
               <p style="margin:8px 0 0;">
                 <a href="${escapeHtml(safeUnsubUrl)}" style="color:#000000;text-decoration:underline;">Unsubscribe immediately</a>
@@ -671,119 +823,320 @@ export function createApiApp(): Express {
     '/api/email/status',
     emailLimiter,
     requireVerifiedAdmin,
-    (_req: AdminRequest, res: Response) => {
+    (req: AdminRequest, res: Response) => {
       const cfg = getEmailProviderConfig();
+      const missingEnvVars: string[] = [];
+      if (!cfg.apiKey) {
+        missingEnvVars.push('BREVO_API_KEY (or RESEND_API_KEY)');
+      }
+      if (!cfg.fromEmail) {
+        missingEnvVars.push('EMAIL_FROM_ADDRESS');
+      }
+
+      const configured = Boolean(cfg.apiKey && cfg.fromEmail && cfg.provider !== 'None');
+      const freeTierSummary =
+        cfg.provider === 'Brevo'
+          ? 'Brevo Free Tier active (up to 300 emails/day).'
+          : cfg.provider === 'Resend'
+            ? 'Resend Free Tier active (up to 100 emails/day · 3,000/month).'
+            : 'No email provider configured. Add BREVO_API_KEY (recommended: 300/day free) or RESEND_API_KEY along with EMAIL_FROM_ADDRESS.';
+
+      res.setHeader('Cache-Control', 'no-store');
       res.json({
-        configured: Boolean(cfg.apiKey && cfg.fromEmail),
+        reachable: true,
+        configured,
         provider: cfg.provider,
         hasApiKey: Boolean(cfg.apiKey),
         fromEmailConfigured: Boolean(cfg.fromEmail),
+        fromAddress: cfg.fromEmail || '',
         fromName: cfg.fromName,
+        replyToConfigured: Boolean(cfg.replyTo),
+        replyToAddress: cfg.replyTo || '',
+        missingEnvVars,
+        freeTierSummary,
+        capabilities: {
+          scheduling: configured,
+          testMode: true,
+          openClickTracking: configured ? 'provider-dashboard' : 'unavailable',
+        },
+        requestId: req.requestId,
       });
     }
   );
+
+  app.all('/api/email/status', (req: AdminRequest, res: Response) => {
+    res.setHeader('Allow', 'GET');
+    res.status(405).json({
+      error: `Method ${req.method} not allowed on /api/email/status. Use GET.`,
+      code: 'METHOD_NOT_ALLOWED',
+      requestId: req.requestId,
+    });
+  });
 
   app.post(
     '/api/email/send',
     emailLimiter,
     requireVerifiedAdmin,
-    async (req: AdminRequest, res: Response) => {
+    asyncHandler(async (req: AdminRequest, res: Response) => {
+      const requestId = req.requestId || generateRequestId();
       const cfg = getEmailProviderConfig();
+      const missingEnvVars: string[] = [];
+      if (!cfg.apiKey) missingEnvVars.push('BREVO_API_KEY (or RESEND_API_KEY)');
+      if (!cfg.fromEmail) missingEnvVars.push('EMAIL_FROM_ADDRESS');
+
       if (!cfg.apiKey || !cfg.fromEmail || cfg.provider === 'None') {
         res.status(503).json({
+          ok: false,
           error:
-            'Email delivery provider is not configured yet. Add BREVO_API_KEY (recommended free tier: 300 emails/day) or RESEND_API_KEY along with EMAIL_FROM_ADDRESS in Vercel Environment Variables (or AI Studio Secrets).',
+            'Email delivery provider is not configured yet. Add BREVO_API_KEY (recommended free tier: 300 emails/day) or RESEND_API_KEY along with EMAIL_FROM_ADDRESS in your server environment variables or Vercel Project Settings -> Environment Variables.',
           code: 'EMAIL_CONFIG_MISSING',
+          provider: cfg.provider,
+          missingEnvVars,
+          sentCount: 0,
+          deliveredCount: 0,
+          failedCount: 0,
+          errors: ['Missing required email server configuration.'],
+          requestId,
         });
         return;
       }
 
-      const {
-        confirmSend,
-        testOnly,
-        campaignType,
-        subject,
-        headline,
-        body,
-        offerDetails,
-        ctaLabel,
-        ctaUrl,
-        officeAddress,
-        products,
-        recipients,
-        siteOrigin,
-      } = req.body as {
+      const bodyPayload = (req.body || {}) as {
         confirmSend?: boolean;
         testOnly?: boolean;
+        ownerEmail?: string;
+        testRecipientEmail?: string;
         campaignType?: string;
         subject?: string;
+        previewText?: string;
+        senderName?: string;
+        replyTo?: string;
         headline?: string;
+        heading?: string;
         body?: string;
+        bodyText?: string;
+        bannerImageUrl?: string;
         offerDetails?: string;
+        discountCode?: string;
         ctaLabel?: string;
         ctaUrl?: string;
         officeAddress?: string;
-        products?: Array<{ name: string; price: string; imageUrl?: string; url?: string }>;
-        recipients?: Array<{ uid: string; email: string; name?: string; unsubscribeToken?: string }>;
+        contactEmail?: string;
+        contactPhone?: string;
+        scheduledAt?: string;
+        blocks?: IncomingEmailBlock[];
+        products?: IncomingEmailProduct[];
+        recipients?: Array<{
+          uid?: string;
+          email?: string;
+          name?: string;
+          unsubscribeToken?: string;
+          collectionType?: 'customers' | 'newsletter_subscribers';
+        }>;
         siteOrigin?: string;
       };
 
-      if (!testOnly && confirmSend !== true) {
+      const testOnly = bodyPayload.testOnly === true;
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+      if (!testOnly && bodyPayload.confirmSend !== true) {
         res.status(400).json({
+          ok: false,
           error: 'Explicit owner confirmation (confirmSend: true) is required before sending.',
+          code: 'CONFIRMATION_REQUIRED',
+          sentCount: 0,
+          deliveredCount: 0,
+          failedCount: 0,
+          requestId,
         });
         return;
       }
 
-      if (!subject?.trim() || !headline?.trim() || !body?.trim()) {
-        res.status(400).json({ error: 'Subject, headline, and email content are required.' });
+      const resolvedSubject = (bodyPayload.subject || '').trim();
+      const resolvedHeadline = (bodyPayload.headline || bodyPayload.heading || '').trim();
+      const resolvedBody = (bodyPayload.body || bodyPayload.bodyText || '').trim();
+      const resolvedSenderName = (bodyPayload.senderName || cfg.fromName || 'CHOUDHARY & SONS').trim();
+      const rawReplyTo = (bodyPayload.replyTo || cfg.replyTo || '').trim();
+      const resolvedReplyTo = rawReplyTo && emailRegex.test(rawReplyTo) ? rawReplyTo : '';
+
+      if (!resolvedSubject || !resolvedHeadline || !resolvedBody) {
+        res.status(400).json({
+          ok: false,
+          error: 'Subject, headline, and email content are required.',
+          code: 'VALIDATION_ERROR',
+          sentCount: 0,
+          deliveredCount: 0,
+          failedCount: 0,
+          requestId,
+        });
         return;
       }
 
-      const cleanRecipients = Array.isArray(recipients)
-        ? recipients
-            .filter(
-              (r) => r && typeof r.email === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(r.email)
-            )
-            .slice(0, testOnly ? 1 : 250)
-        : [];
+      let scheduledIso = '';
+      if (!testOnly && bodyPayload.scheduledAt && bodyPayload.scheduledAt.trim()) {
+        const parsedDate = new Date(bodyPayload.scheduledAt.trim());
+        if (Number.isNaN(parsedDate.getTime())) {
+          res.status(400).json({
+            ok: false,
+            error: 'Invalid scheduled date/time format.',
+            code: 'INVALID_SCHEDULE_TIME',
+            sentCount: 0,
+            deliveredCount: 0,
+            failedCount: 0,
+            requestId,
+          });
+          return;
+        }
+        if (parsedDate.getTime() <= Date.now() + 60_000) {
+          res.status(400).json({
+            ok: false,
+            error: 'Scheduled send time must be at least 2 minutes in the future.',
+            code: 'SCHEDULE_IN_PAST',
+            sentCount: 0,
+            deliveredCount: 0,
+            failedCount: 0,
+            requestId,
+          });
+          return;
+        }
+        scheduledIso = parsedDate.toISOString();
+      }
+
+      type NormalizedRecipient = {
+        uid: string;
+        email: string;
+        name: string;
+        unsubscribeToken?: string;
+        collectionType?: 'customers' | 'newsletter_subscribers';
+      };
+
+      let cleanRecipients: NormalizedRecipient[] = [];
+
+      if (testOnly) {
+        const candidateTestEmail = (
+          bodyPayload.testRecipientEmail ||
+          bodyPayload.ownerEmail ||
+          req.adminUser?.email ||
+          ''
+        )
+          .trim()
+          .toLowerCase();
+
+        if (!candidateTestEmail || !emailRegex.test(candidateTestEmail)) {
+          res.status(400).json({
+            ok: false,
+            error: 'Please enter a valid test recipient email address.',
+            code: 'INVALID_TEST_RECIPIENT',
+            sentCount: 0,
+            deliveredCount: 0,
+            failedCount: 0,
+            requestId,
+          });
+          return;
+        }
+
+        cleanRecipients = [
+          {
+            uid: req.adminUser?.uid || 'admin-test',
+            email: candidateTestEmail,
+            name: resolvedSenderName,
+            collectionType: 'customers',
+          },
+        ];
+      } else if (Array.isArray(bodyPayload.recipients)) {
+        const seenEmails = new Set<string>();
+        for (const r of bodyPayload.recipients) {
+          if (!r || typeof r.email !== 'string') continue;
+          const cleanEmail = r.email.trim().toLowerCase();
+          if (!emailRegex.test(cleanEmail) || seenEmails.has(cleanEmail)) continue;
+          seenEmails.add(cleanEmail);
+          cleanRecipients.push({
+            uid: typeof r.uid === 'string' ? r.uid.trim() : '',
+            email: cleanEmail,
+            name: typeof r.name === 'string' && r.name.trim() ? r.name.trim() : cleanEmail,
+            unsubscribeToken:
+              typeof r.unsubscribeToken === 'string' ? r.unsubscribeToken.trim() : undefined,
+            collectionType: r.collectionType === 'newsletter_subscribers' ? 'newsletter_subscribers' : 'customers',
+          });
+          if (cleanRecipients.length >= 250) break;
+        }
+      }
 
       if (cleanRecipients.length === 0) {
-        res.status(400).json({ error: 'No valid subscribed recipients provided.' });
+        res.status(400).json({
+          ok: false,
+          error: 'No valid opted-in recipients provided.',
+          code: 'NO_VALID_RECIPIENTS',
+          sentCount: 0,
+          deliveredCount: 0,
+          failedCount: 0,
+          requestId,
+        });
         return;
       }
 
       const baseOrigin =
-        (siteOrigin && sanitizeHttpsUrl(siteOrigin)) ||
+        (bodyPayload.siteOrigin && sanitizeHttpsUrl(bodyPayload.siteOrigin)) ||
         `${req.headers['x-forwarded-proto'] || req.protocol || 'https'}://${req.headers['x-forwarded-host'] || req.get('host') || 'choudharyandsons.co.in'}`;
       const cleanBase = baseOrigin.replace(/\/+$/, '');
 
       let sentCount = 0;
       let failedCount = 0;
       const errors: string[] = [];
+      const providerMessageIds: string[] = [];
+
+      const subjectToSend = testOnly
+        ? resolvedSubject.startsWith('[TEST]')
+          ? resolvedSubject
+          : `[TEST] ${resolvedSubject}`
+        : resolvedSubject;
 
       for (const recipient of cleanRecipients) {
         const unsubUrl =
           recipient.uid && recipient.unsubscribeToken
-            ? `${cleanBase}/unsubscribe?uid=${encodeURIComponent(recipient.uid)}&token=${encodeURIComponent(recipient.unsubscribeToken)}`
+            ? recipient.collectionType === 'newsletter_subscribers'
+              ? `${cleanBase}/unsubscribe?sub=${encodeURIComponent(recipient.uid)}&token=${encodeURIComponent(recipient.unsubscribeToken)}`
+              : `${cleanBase}/unsubscribe?uid=${encodeURIComponent(recipient.uid)}&token=${encodeURIComponent(recipient.unsubscribeToken)}`
             : `${cleanBase}/email-preferences`;
         const prefUrl = `${cleanBase}/email-preferences`;
 
         const html = buildCampaignHtml({
-          campaignType: campaignType || 'CHOUDHARY & SONS Update',
-          headline: headline.trim(),
-          body: body.trim(),
-          offerDetails: offerDetails?.trim(),
-          ctaLabel: ctaLabel?.trim() || 'Explore Collection',
-          ctaUrl: ctaUrl?.trim() || `${cleanBase}/products`,
-          products: Array.isArray(products) ? products : [],
+          campaignType: bodyPayload.campaignType || 'CHOUDHARY & SONS Update',
+          previewText: bodyPayload.previewText?.trim(),
+          headline: resolvedHeadline,
+          body: resolvedBody,
+          bannerImageUrl: bodyPayload.bannerImageUrl?.trim(),
+          offerDetails: bodyPayload.offerDetails?.trim(),
+          discountCode: bodyPayload.discountCode?.trim(),
+          ctaLabel: bodyPayload.ctaLabel?.trim() || 'Explore Collection',
+          ctaUrl: bodyPayload.ctaUrl?.trim() || `${cleanBase}/products`,
+          blocks: Array.isArray(bodyPayload.blocks) ? bodyPayload.blocks : undefined,
+          products: Array.isArray(bodyPayload.products) ? bodyPayload.products : [],
           unsubscribeUrl: unsubUrl,
           preferencesUrl: prefUrl,
-          officeAddress: officeAddress?.trim(),
+          officeAddress: bodyPayload.officeAddress?.trim(),
+          contactEmail: bodyPayload.contactEmail?.trim(),
+          contactPhone: bodyPayload.contactPhone?.trim(),
         });
 
         try {
           if (cfg.provider === 'Brevo') {
+            const brevoBody: Record<string, unknown> = {
+              sender: { name: resolvedSenderName, email: cfg.fromEmail },
+              to: [{ email: recipient.email, name: recipient.name || recipient.email }],
+              subject: subjectToSend,
+              htmlContent: html,
+              headers: {
+                'List-Unsubscribe': `<${unsubUrl}>`,
+              },
+            };
+            if (resolvedReplyTo) {
+              brevoBody.replyTo = { email: resolvedReplyTo, name: resolvedSenderName };
+            }
+            if (scheduledIso) {
+              brevoBody.scheduledAt = scheduledIso;
+            }
+
             const r = await fetchWithServerTimeout(
               'https://api.brevo.com/v3/smtp/email',
               {
@@ -792,23 +1145,41 @@ export function createApiApp(): Express {
                   'Content-Type': 'application/json',
                   'api-key': cfg.apiKey,
                 },
-                body: JSON.stringify({
-                  sender: { name: cfg.fromName, email: cfg.fromEmail },
-                  to: [{ email: recipient.email, name: recipient.name || recipient.email }],
-                  subject: testOnly ? `[TEST] ${subject.trim()}` : subject.trim(),
-                  htmlContent: html,
-                  headers: {
-                    'List-Unsubscribe': `<${unsubUrl}>`,
-                  },
-                }),
+                body: JSON.stringify(brevoBody),
               },
               15_000
             );
+            const rawText = await r.text();
+            let parsedResp: { message?: string; code?: string; messageId?: string } = {};
+            try {
+              parsedResp = rawText ? JSON.parse(rawText) : {};
+            } catch {
+              // Plain-text provider response
+            }
             if (!r.ok) {
-              const errData = (await r.json().catch(() => ({}))) as { message?: string };
-              throw new Error(errData?.message || `Brevo HTTP ${r.status}`);
+              const reason = parsedResp.message || rawText.slice(0, 220) || `Brevo HTTP ${r.status}`;
+              throw new Error(`${reason}${parsedResp.code ? ` (${parsedResp.code})` : ''}`);
+            }
+            if (parsedResp.messageId) {
+              providerMessageIds.push(parsedResp.messageId);
             }
           } else if (cfg.provider === 'Resend') {
+            const resendBody: Record<string, unknown> = {
+              from: `${resolvedSenderName} <${cfg.fromEmail}>`,
+              to: [recipient.email],
+              subject: subjectToSend,
+              html,
+              headers: {
+                'List-Unsubscribe': `<${unsubUrl}>`,
+              },
+            };
+            if (resolvedReplyTo) {
+              resendBody.reply_to = resolvedReplyTo;
+            }
+            if (scheduledIso) {
+              resendBody.scheduled_at = scheduledIso;
+            }
+
             const r = await fetchWithServerTimeout(
               'https://api.resend.com/emails',
               {
@@ -817,21 +1188,23 @@ export function createApiApp(): Express {
                   'Content-Type': 'application/json',
                   Authorization: `Bearer ${cfg.apiKey}`,
                 },
-                body: JSON.stringify({
-                  from: `${cfg.fromName} <${cfg.fromEmail}>`,
-                  to: [recipient.email],
-                  subject: testOnly ? `[TEST] ${subject.trim()}` : subject.trim(),
-                  html,
-                  headers: {
-                    'List-Unsubscribe': `<${unsubUrl}>`,
-                  },
-                }),
+                body: JSON.stringify(resendBody),
               },
               15_000
             );
+            const rawText = await r.text();
+            let parsedResp: { message?: string; name?: string; id?: string } = {};
+            try {
+              parsedResp = rawText ? JSON.parse(rawText) : {};
+            } catch {
+              // Plain-text provider response
+            }
             if (!r.ok) {
-              const errData = (await r.json().catch(() => ({}))) as { message?: string };
-              throw new Error(errData?.message || `Resend HTTP ${r.status}`);
+              const reason = parsedResp.message || rawText.slice(0, 220) || `Resend HTTP ${r.status}`;
+              throw new Error(`${reason}${parsedResp.name ? ` (${parsedResp.name})` : ''}`);
+            }
+            if (parsedResp.id) {
+              providerMessageIds.push(parsedResp.id);
             }
           }
           sentCount += 1;
@@ -843,14 +1216,37 @@ export function createApiApp(): Express {
         }
       }
 
-      res.json({
+      const allFailed = sentCount === 0 && failedCount > 0;
+      const timestamp = new Date().toISOString();
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(allFailed ? 502 : 200).json({
+        ok: !allFailed,
         provider: cfg.provider,
+        testOnly,
+        recipientCount: cleanRecipients.length,
         sentCount,
+        deliveredCount: sentCount,
         failedCount,
-        errors: errors.slice(0, 5),
+        bouncedCount: 0,
+        scheduledAt: scheduledIso || null,
+        providerMessageIds: providerMessageIds.slice(0, 250),
+        errors: errors.slice(0, 15),
+        error: allFailed ? errors[0] || 'Email provider failed to accept delivery.' : undefined,
+        timestamp,
+        requestId,
       });
-    }
+    })
   );
+
+  app.all('/api/email/send', (req: AdminRequest, res: Response) => {
+    res.setHeader('Allow', 'POST');
+    res.status(405).json({
+      error: `Method ${req.method} not allowed on /api/email/send. Use POST.`,
+      code: 'METHOD_NOT_ALLOWED',
+      requestId: req.requestId,
+    });
+  });
 
   // Explicit JSON 404 handler for any unmatched /api/* route (distinguishes missing route from config/auth errors)
   app.all('/api', (req: Request, res: Response) => {

@@ -97,7 +97,7 @@ export const CustomerAuthPages: React.FC<CustomerAuthPagesProps> = ({
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
-  const [marketingConsent, setMarketingConsent] = useState(true);
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [resetMode, setResetMode] = useState(false);
 
   // Genuine Firebase Phone OTP state
@@ -267,6 +267,7 @@ export const CustomerAuthPages: React.FC<CustomerAuthPagesProps> = ({
           email: cred.user.email || email.trim(),
           phone: phone.trim(),
           marketingConsent,
+          signupSource: 'account-registration',
         });
         onAuthSuccess();
       } else {
@@ -641,7 +642,7 @@ export const CustomerAuthPages: React.FC<CustomerAuthPagesProps> = ({
                     className="mt-0.5 accent-black"
                   />
                   <span>
-                    Send me seasonal uniform catalogs, bulk institutional offers, and new launch announcements. You can unsubscribe anytime.
+                    Optional: Send me seasonal uniform catalogs, bulk institutional offers, and new launch announcements. Unsubscribe anytime with one click.
                   </span>
                 </label>
               )}

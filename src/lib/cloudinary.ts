@@ -283,7 +283,7 @@ function buildBackendApiError(
         missingEnvVars,
         recommendedAction:
           data?.recommendedAction ||
-          'Add CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in Google AI Studio Settings -> Secrets (or Vercel Environment Variables), then restart/redeploy.',
+          'Add CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in your server environment variables (e.g., Vercel Project Settings -> Environment Variables or .env), then restart or redeploy.',
       }
     );
   }

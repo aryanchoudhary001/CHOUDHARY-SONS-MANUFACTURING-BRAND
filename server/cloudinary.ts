@@ -322,7 +322,7 @@ export async function verifyCloudinaryConfiguration(
       status: 'missing_configuration',
       message: envMessage,
       recommendedAction:
-        'In Google AI Studio, open Settings -> Secrets and add CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET (and optionally CLOUDINARY_CLOUD_NAME / CLOUDINARY_UPLOAD_PRESET). On Vercel, add the same variables in Project Settings -> Environment Variables and redeploy.',
+        'Add CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET (and optionally CLOUDINARY_CLOUD_NAME / CLOUDINARY_UPLOAD_PRESET) in your server .env or Vercel Project Settings -> Environment Variables, then redeploy.',
       requestId,
       verifiedAt,
       configured: false,

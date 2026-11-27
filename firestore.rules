@@ -56,6 +56,10 @@ service cloud.firestore {
       return val is string && val.size() >= 5 && val.size() <= 160 && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
     }
 
+    function isOptionalEmail(data, field) {
+      return !(field in data) || data[field] == null || data[field] == '' || isValidEmail(data[field]);
+    }
+
     function isOptionalString(data, field, maxLen) {
       return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
     }
@@ -250,7 +254,8 @@ service cloud.firestore {
           'privacyPolicy', 'shippingPolicy', 'returnsPolicy',
           'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent',
           'themePreset', 'animationPreset', 'bannerCarousel',
-          'themeStudio', 'featuredProducts', 'homepageLayout', 'customUniformStudio', 'updatedAt'
+          'themeStudio', 'featuredProducts', 'homepageLayout', 'customUniformStudio',
+          'emailTemplates', 'newsletterConfig', 'updatedAt'
         ]) &&
         data.docId in ['branding', 'about', 'contact', 'policies', 'custom-uniforms', 'settings'] &&
         isOptionalString(data, 'logoUrl', 2048) &&
@@ -282,6 +287,8 @@ service cloud.firestore {
         (!('featuredProducts' in data) || data.featuredProducts == null || data.featuredProducts is map) &&
         (!('homepageLayout' in data) || data.homepageLayout == null || data.homepageLayout is map) &&
         (!('customUniformStudio' in data) || data.customUniformStudio == null || data.customUniformStudio is map) &&
+        isOptionalMapList(data, 'emailTemplates', 50) &&
+        (!('newsletterConfig' in data) || data.newsletterConfig == null || data.newsletterConfig is map) &&
         data.updatedAt is timestamp;
     }
 
@@ -290,7 +297,10 @@ service cloud.firestore {
         data.keys().hasOnly([
           'uid', 'name', 'email', 'phone', 'orderCount',
           'marketingConsent', 'consentTimestamp', 'unsubscribeStatus',
-          'unsubscribedAt', 'unsubscribeToken', 'unsubscribeProof', 'addresses', 'wishlist',
+          'unsubscribedAt', 'unsubscribeToken', 'unsubscribeProof',
+          'customerType', 'industry', 'signupSource', 'marketingPreferences',
+          'bounced', 'blocklisted', 'confirmationStatus', 'notes',
+          'addresses', 'wishlist',
           'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.uid) &&
@@ -304,8 +314,57 @@ service cloud.firestore {
         isOptionalString(data, 'unsubscribedAt', 64) &&
         isOptionalString(data, 'unsubscribeToken', 128) &&
         isOptionalString(data, 'unsubscribeProof', 128) &&
+        (!('customerType' in data) || data.customerType == null || data.customerType in ['Retail', 'Corporate', 'Institutional', 'Newsletter']) &&
+        isOptionalString(data, 'industry', 120) &&
+        isOptionalString(data, 'signupSource', 80) &&
+        (!('marketingPreferences' in data) || data.marketingPreferences == null || data.marketingPreferences is map) &&
+        isOptionalBool(data, 'bounced') &&
+        isOptionalBool(data, 'blocklisted') &&
+        (!('confirmationStatus' in data) || data.confirmationStatus == null || data.confirmationStatus in ['confirmed', 'pending', 'not-required']) &&
+        isOptionalString(data, 'notes', 1000) &&
         isOptionalMapList(data, 'addresses', 10) &&
         isOptionalStringList(data, 'wishlist', 100) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNewsletterSubscriber(data) {
+      return data.keys().hasAll([
+          'subscriberId', 'email', 'name', 'customerType', 'subscriptionStatus',
+          'consentStatus', 'consentSource', 'consentPurpose', 'preferences',
+          'confirmationStatus', 'unsubscribeStatus', 'unsubscribeToken',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'subscriberId', 'email', 'name', 'companyName', 'phone',
+          'customerType', 'industry', 'interestedCategories', 'subscriptionStatus',
+          'consentStatus', 'consentTimestamp', 'consentSource', 'consentPurpose',
+          'preferences', 'confirmationStatus', 'unsubscribeStatus',
+          'unsubscribedAt', 'unsubscribeToken', 'unsubscribeProof',
+          'bounced', 'blocklisted', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.subscriberId) &&
+        isValidEmail(data.email) &&
+        data.name is string && data.name.size() <= 120 &&
+        isOptionalString(data, 'companyName', 160) &&
+        isOptionalString(data, 'phone', 40) &&
+        data.customerType in ['Retail', 'Corporate', 'Institutional', 'Newsletter'] &&
+        isOptionalString(data, 'industry', 120) &&
+        isOptionalStringList(data, 'interestedCategories', 20) &&
+        data.subscriptionStatus in ['subscribed', 'pending', 'unsubscribed', 'bounced', 'blocklisted'] &&
+        data.consentStatus is bool &&
+        isOptionalString(data, 'consentTimestamp', 64) &&
+        data.consentSource is string && data.consentSource.size() >= 1 && data.consentSource.size() <= 80 &&
+        data.consentPurpose is string && data.consentPurpose.size() >= 1 && data.consentPurpose.size() <= 240 &&
+        data.preferences is map &&
+        data.confirmationStatus in ['confirmed', 'pending', 'not-required'] &&
+        data.unsubscribeStatus is bool &&
+        isOptionalString(data, 'unsubscribedAt', 64) &&
+        data.unsubscribeToken is string && data.unsubscribeToken.size() >= 24 && data.unsubscribeToken.size() <= 128 &&
+        isOptionalString(data, 'unsubscribeProof', 128) &&
+        isOptionalBool(data, 'bounced') &&
+        isOptionalBool(data, 'blocklisted') &&
+        isOptionalString(data, 'notes', 1000) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -420,42 +479,70 @@ service cloud.firestore {
           'recipientCount', 'deliveredCount', 'failedCount', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'campaignId', 'title', 'type', 'subject', 'previewText', 'heading',
-          'bodyText', 'ctaLabel', 'ctaUrl', 'featuredProductIds', 'status',
-          'recipientCount', 'deliveredCount', 'failedCount', 'providerUsed',
-          'lastError', 'sentAt', 'createdAt', 'updatedAt'
+          'campaignId', 'title', 'type', 'subject', 'previewText',
+          'senderName', 'replyTo', 'heading', 'bodyText',
+          'bannerImageUrl', 'bannerImagePublicId', 'offerDetails', 'discountCode',
+          'ctaLabel', 'ctaUrl', 'featuredProductIds', 'blocks',
+          'audienceType', 'segmentId', 'selectedRecipientEmails', 'status',
+          'recipientCount', 'deliveredCount', 'failedCount',
+          'bouncedCount', 'openedCount', 'clickedCount', 'unsubscribedCount',
+          'providerUsed', 'providerMessageIds', 'lastError',
+          'scheduledAt', 'sentAt', 'lastTestAt', 'lastTestRecipient',
+          'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.campaignId) &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
         data.type in [
-          'New Product Launch', 'Festival Offer', 'Seasonal Collection',
-          'Exclusive Discount', 'Bulk Institutional Offer', 'Catalogue Announcement', 'Brand Update'
+          'New Product Launch', 'New Collection Launch', 'Corporate Uniform Campaign',
+          'New Customer Welcome', 'Best Sellers', 'Seasonal Offer',
+          'Custom Uniform Enquiry', 'Product Announcement', 'Minimal Editorial',
+          'Festival Offer', 'Seasonal Collection', 'Exclusive Discount',
+          'Bulk Institutional Offer', 'Catalogue Announcement', 'Re-engagement', 'Brand Update'
         ] &&
         data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 200 &&
         data.previewText is string && data.previewText.size() <= 240 &&
+        isOptionalString(data, 'senderName', 120) &&
+        isOptionalEmail(data, 'replyTo') &&
         data.heading is string && data.heading.size() <= 200 &&
-        data.bodyText is string && data.bodyText.size() <= 8000 &&
+        data.bodyText is string && data.bodyText.size() <= 16000 &&
+        isOptionalString(data, 'bannerImageUrl', 2048) &&
+        isOptionalString(data, 'bannerImagePublicId', 255) &&
+        isOptionalString(data, 'offerDetails', 600) &&
+        isOptionalString(data, 'discountCode', 80) &&
         data.ctaLabel is string && data.ctaLabel.size() <= 80 &&
         data.ctaUrl is string && data.ctaUrl.size() <= 2048 &&
-        isValidStringList(data.featuredProductIds, 8) &&
-        data.status in ['Draft', 'Test Sent', 'Sent', 'Failed'] &&
+        isValidStringList(data.featuredProductIds, 12) &&
+        isOptionalMapList(data, 'blocks', 20) &&
+        (!('audienceType' in data) || data.audienceType == null || data.audienceType in ['all-eligible', 'segment', 'selected', 'opted-in-group']) &&
+        isOptionalString(data, 'segmentId', 80) &&
+        isOptionalStringList(data, 'selectedRecipientEmails', 250) &&
+        data.status in ['Draft', 'Scheduled', 'Sending', 'Test Sent', 'Sent', 'Failed'] &&
         data.recipientCount is number && data.recipientCount >= 0 && data.recipientCount <= 1000000 &&
         data.deliveredCount is number && data.deliveredCount >= 0 && data.deliveredCount <= 1000000 &&
         data.failedCount is number && data.failedCount >= 0 && data.failedCount <= 1000000 &&
+        isOptionalNumber(data, 'bouncedCount', 0, 1000000) &&
+        isOptionalNumber(data, 'openedCount', 0, 1000000) &&
+        isOptionalNumber(data, 'clickedCount', 0, 1000000) &&
+        isOptionalNumber(data, 'unsubscribedCount', 0, 1000000) &&
         isOptionalString(data, 'providerUsed', 40) &&
+        isOptionalStringList(data, 'providerMessageIds', 250) &&
         isOptionalString(data, 'lastError', 500) &&
+        isOptionalString(data, 'scheduledAt', 64) &&
         isOptionalString(data, 'sentAt', 64) &&
+        isOptionalString(data, 'lastTestAt', 64) &&
+        isOptionalString(data, 'lastTestRecipient', 160) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
     function isValidUnsubscribeEvent(data) {
       return data.keys().hasAll(['eventId', 'uid', 'source', 'createdAt']) &&
-        data.keys().hasOnly(['eventId', 'uid', 'email', 'source', 'tokenUsed', 'createdAt']) &&
+        data.keys().hasOnly(['eventId', 'uid', 'email', 'source', 'collectionType', 'tokenUsed', 'createdAt']) &&
         isValidId(data.eventId) &&
         isValidId(data.uid) &&
         isOptionalString(data, 'email', 160) &&
-        data.source in ['unsubscribe-link', 'account-preferences', 'admin'] &&
+        data.source in ['email-link', 'unsubscribe-link', 'newsletter-link', 'account-preferences', 'admin'] &&
+        (!('collectionType' in data) || data.collectionType == null || data.collectionType in ['customers', 'newsletter_subscribers']) &&
         isOptionalString(data, 'tokenUsed', 128) &&
         data.createdAt is timestamp;
     }
@@ -613,7 +700,8 @@ service cloud.firestore {
           'privacyPolicy', 'shippingPolicy', 'returnsPolicy',
           'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent',
           'themePreset', 'animationPreset', 'bannerCarousel',
-          'themeStudio', 'featuredProducts', 'homepageLayout', 'customUniformStudio', 'updatedAt'
+          'themeStudio', 'featuredProducts', 'homepageLayout', 'customUniformStudio',
+          'emailTemplates', 'newsletterConfig', 'updatedAt'
         ]);
       allow delete: if isValidId(docId) && isAdmin();
     }
@@ -650,7 +738,9 @@ service cloud.firestore {
             isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'phone', 'orderCount', 'marketingConsent',
-              'consentTimestamp', 'unsubscribeStatus', 'unsubscribedAt', 'unsubscribeProof', 'updatedAt'
+              'consentTimestamp', 'unsubscribeStatus', 'unsubscribedAt', 'unsubscribeProof',
+              'customerType', 'industry', 'signupSource', 'marketingPreferences',
+              'bounced', 'blocklisted', 'confirmationStatus', 'notes', 'updatedAt'
             ])
           ) ||
           (
@@ -658,6 +748,7 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly([
               'name', 'email', 'phone', 'marketingConsent', 'consentTimestamp',
               'unsubscribeStatus', 'unsubscribedAt', 'unsubscribeToken', 'unsubscribeProof',
+              'marketingPreferences', 'confirmationStatus', 'industry',
               'addresses', 'wishlist', 'updatedAt'
             ])
           ) ||
@@ -677,6 +768,63 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(customerId) && isAdmin();
+    }
+
+    // 6b. Newsletter Subscribers (Strict PII isolation; public explicit opt-in create & token-verified unsubscribe; Admin CRUD)
+    match /newsletter_subscribers/{subscriberId} {
+      allow get: if isValidId(subscriberId) && isAdmin();
+      allow list: if isTokenAdmin();
+      allow create: if isValidId(subscriberId) && isValidNewsletterSubscriber(incoming()) &&
+        incoming().subscriberId == subscriberId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            incoming().consentStatus == true &&
+            incoming().unsubscribeStatus == false &&
+            (!('bounced' in incoming()) || incoming().bounced == false) &&
+            (!('blocklisted' in incoming()) || incoming().blocklisted == false) &&
+            incoming().subscriptionStatus in ['subscribed', 'pending'] &&
+            'consentTimestamp' in incoming() &&
+            incoming().consentTimestamp is string &&
+            incoming().consentTimestamp.size() >= 10
+          )
+        );
+      allow update: if isValidId(subscriberId) && isValidNewsletterSubscriber(incoming()) &&
+        incoming().subscriberId == existing().subscriberId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'email', 'name', 'companyName', 'phone', 'customerType', 'industry',
+              'interestedCategories', 'subscriptionStatus', 'consentStatus',
+              'consentTimestamp', 'consentSource', 'consentPurpose', 'preferences',
+              'confirmationStatus', 'unsubscribeStatus', 'unsubscribedAt',
+              'unsubscribeToken', 'unsubscribeProof', 'bounced', 'blocklisted',
+              'notes', 'updatedAt'
+            ])
+          ) ||
+          (
+            'unsubscribeToken' in existing() &&
+            existing().unsubscribeToken is string &&
+            existing().unsubscribeToken.size() >= 24 &&
+            (!('unsubscribeProof' in existing()) || existing().unsubscribeProof != existing().unsubscribeToken) &&
+            incoming().unsubscribeToken == existing().unsubscribeToken &&
+            'unsubscribeProof' in incoming() &&
+            incoming().unsubscribeProof == existing().unsubscribeToken &&
+            incoming().consentStatus == false &&
+            incoming().unsubscribeStatus == true &&
+            incoming().subscriptionStatus == 'unsubscribed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'consentStatus', 'unsubscribeStatus', 'subscriptionStatus',
+              'unsubscribedAt', 'unsubscribeProof', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(subscriberId) && isAdmin();
     }
 
     // 7. Orders (Owner read/create only; Admin updates status/payment; customers cannot alter totals/payment)
@@ -752,9 +900,15 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
-          'title', 'type', 'subject', 'previewText', 'heading', 'bodyText',
-          'ctaLabel', 'ctaUrl', 'featuredProductIds', 'status', 'recipientCount',
-          'deliveredCount', 'failedCount', 'providerUsed', 'lastError', 'sentAt', 'updatedAt'
+          'title', 'type', 'subject', 'previewText', 'senderName', 'replyTo',
+          'heading', 'bodyText', 'bannerImageUrl', 'bannerImagePublicId',
+          'offerDetails', 'discountCode', 'ctaLabel', 'ctaUrl',
+          'featuredProductIds', 'blocks', 'audienceType', 'segmentId',
+          'selectedRecipientEmails', 'status', 'recipientCount',
+          'deliveredCount', 'failedCount', 'bouncedCount', 'openedCount',
+          'clickedCount', 'unsubscribedCount', 'providerUsed',
+          'providerMessageIds', 'lastError', 'scheduledAt', 'sentAt',
+          'lastTestAt', 'lastTestRecipient', 'updatedAt'
         ]);
       allow delete: if isValidId(campaignId) && isAdmin();
     }
@@ -773,8 +927,16 @@ service cloud.firestore {
             'tokenUsed' in incoming() &&
             incoming().tokenUsed is string &&
             incoming().tokenUsed.size() >= 24 &&
-            exists(/databases/$(database)/documents/customers/$(incoming().uid)) &&
-            get(/databases/$(database)/documents/customers/$(incoming().uid)).data.unsubscribeToken == incoming().tokenUsed
+            (
+              (
+                exists(/databases/$(database)/documents/customers/$(incoming().uid)) &&
+                get(/databases/$(database)/documents/customers/$(incoming().uid)).data.unsubscribeToken == incoming().tokenUsed
+              ) ||
+              (
+                exists(/databases/$(database)/documents/newsletter_subscribers/$(incoming().uid)) &&
+                get(/databases/$(database)/documents/newsletter_subscribers/$(incoming().uid)).data.unsubscribeToken == incoming().tokenUsed
+              )
+            )
           )
         );
       allow update: if false;

@@ -3,6 +3,7 @@ import { User } from 'firebase/auth';
 import { CheckCircle2, MailX, ShieldAlert } from 'lucide-react';
 import {
   unsubscribeCustomerByToken,
+  unsubscribeSubscriberByToken,
   updateCustomerMarketingPreference,
 } from '../lib/firestoreService';
 import { PageRoute } from '../types';
@@ -17,11 +18,14 @@ export const UnsubscribePage: React.FC<UnsubscribePageProps> = ({ firebaseUser, 
     const sp = new URLSearchParams(window.location.search);
     return {
       uid: sp.get('uid') || '',
+      sub: sp.get('sub') || '',
       token: sp.get('token') || '',
     };
   }, []);
 
-  const hasTokenLink = Boolean(params.uid && params.token);
+  const hasCustomerTokenLink = Boolean(params.uid && params.token);
+  const hasSubscriberTokenLink = Boolean(params.sub && params.token);
+  const hasTokenLink = hasCustomerTokenLink || hasSubscriberTokenLink;
   const [status, setStatus] = useState<'idle' | 'processing' | 'done' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -29,7 +33,9 @@ export const UnsubscribePage: React.FC<UnsubscribePageProps> = ({ firebaseUser, 
     setStatus('processing');
     setErrorMessage('');
     try {
-      if (hasTokenLink) {
+      if (hasSubscriberTokenLink) {
+        await unsubscribeSubscriberByToken(params.sub, params.token);
+      } else if (hasCustomerTokenLink) {
         await unsubscribeCustomerByToken(params.uid, params.token);
       } else if (firebaseUser) {
         await updateCustomerMarketingPreference(

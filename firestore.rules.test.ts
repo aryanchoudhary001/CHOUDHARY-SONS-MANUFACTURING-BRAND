@@ -132,4 +132,13 @@ export const SECURITY_TEST_SUITE: SecurityTestCase[] = [
     expected: 'PERMISSION_DENIED',
     rationale: 'saved_designs restricts get, list, create, update, and delete strictly to customerUid == request.auth.uid or admins.',
   },
+  {
+    id: 14,
+    name: 'Anonymous user cannot list newsletter_subscribers or inject unconsented/unsubscribed flag tampering',
+    actor: 'anonymous',
+    collection: '/newsletter_subscribers',
+    operation: 'list',
+    expected: 'PERMISSION_DENIED',
+    rationale: 'newsletter_subscribers PII reads require verified admin; public create requires explicit consentStatus == true and consentTimestamp; token unsubscribe requires matching unsubscribeProof.',
+  },
 ];

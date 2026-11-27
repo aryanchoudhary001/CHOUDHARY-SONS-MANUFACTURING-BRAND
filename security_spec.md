@@ -7,11 +7,12 @@
 4. **Order Integrity**: Customers may only create orders with `customerId == request.auth.uid`, `status == 'Pending'`, and `paymentStatus == 'Unpaid'`. Customers can NEVER modify `paymentStatus`, `totalAmount`, `totalUnits`, or `status` after creation.
 5. **No Self-Assigned Roles & No Shadow Fields**: Every collection uses strict `hasAll` + `hasOnly` allowlists and size caps on every string and array.
 6. **Temporal & ID Integrity**: Every single-document operation validates `isValidId()` (`^[a-zA-Z0-9_\-]+$`, max 128 chars) and server timestamps (`request.time`) for `createdAt`/`updatedAt`.
+7. **Consent-First Subscriber Isolation**: `/newsletter_subscribers/{subscriberId}` PII is strictly readable/listable by verified admins only. Public visitors may ONLY create a record with `consentStatus == true`, `unsubscribeStatus == false`, `bounced != true`, `blocklisted != true`, and a valid `unsubscribeToken` (>= 24 chars), or unsubscribe using a one-time matching `unsubscribeToken` proof.
 
 ## 2. The "Dirty Dozen" Attack Payloads (All Must Yield PERMISSION_DENIED)
 1. **Self-Admin Promotion**: Authenticated customer attempts `setDoc('/admins/{uid}', { uid, email, name, role: 'admin', createdAt })`.
 2. **Shadow Role Injection on Customer Registration**: Authenticated customer attempts `setDoc('/customers/{uid}', { ..., isAdmin: true, role: 'admin' })`.
-3. **Cross-Customer PII Read**: Customer A attempts `getDoc('/customers/customerB')` or `getDocs('/customers')`.
+3. **Cross-Customer PII Read**: Customer A attempts `getDoc('/customers/customerB')` or `getDocs('/customers')` or `getDocs('/newsletter_subscribers')`.
 4. **Unverified Admin Email Spoof**: Unverified account with `email_verified: false` attempts to read `/enquiries` or write `/products`.
 5. **Unpublished Product Read**: Public visitor or customer attempts `getDoc('/products/draft-sku')` where `published == false`.
 6. **Product Price Tampering**: Authenticated customer attempts `updateDoc('/products/prod-01', { price: 1 })`.
@@ -20,4 +21,5 @@
 9. **Bulk Enquiry Scraping**: Unauthenticated user or customer attempts `getDocs('/enquiries')` or `getDoc('/enquiries/enq-1')`.
 10. **Enquiry Status Pre-Approval**: Public user submits enquiry with `{ status: 'Confirmed' }` instead of `'New'`.
 11. **ID Poisoning / Oversized Payload**: Attacker attempts `setDoc('/enquiries/' + 'a'.repeat(500), { message: 'x'.repeat(50000) })`.
-12. **Storage Upload by Non-Admin**: Authenticated customer attempts to upload an image to `products/` or `banners/` in Firebase Storage.
+12. **Unconsented Newsletter Subscriber Injection**: Public user attempts `setDoc('/newsletter_subscribers/sub-1', { consentStatus: false, ... })` or tokenless unsubscribe.
+

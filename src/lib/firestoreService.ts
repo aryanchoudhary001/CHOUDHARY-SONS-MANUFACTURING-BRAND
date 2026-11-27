@@ -51,12 +51,19 @@ import {
   CustomDesignSnapshot,
   CustomerProfile,
   CustomUniformStudioConfig,
+  EmailAudienceType,
   EmailCampaign,
+  EmailContentBlock,
+  EmailSegmentId,
+  EmailTemplateItem,
   Enquiry,
   EnquiryStatus,
   FeaturedProductsConfig,
   HeroBanner,
   HomepageLayoutConfig,
+  MarketingPreferences,
+  NewsletterConfig,
+  NewsletterSubscriber,
   Order,
   OrderStatus,
   PaymentStatus,
@@ -67,6 +74,7 @@ import {
   SavedAddress,
   SavedUniformDesign,
   SilhouetteItem,
+  SubscriberStatus,
   ThemePresetId,
   ThemeStudioConfig,
   UnsubscribeEvent,
@@ -389,6 +397,10 @@ function mapDocToCustomer(id: string, data: Record<string, unknown>): CustomerPr
   const wishlist = Array.isArray(data.wishlist)
     ? (data.wishlist as string[]).filter((w) => typeof w === 'string')
     : [];
+  const prefsRaw =
+    data.marketingPreferences && typeof data.marketingPreferences === 'object'
+      ? (data.marketingPreferences as Partial<MarketingPreferences>)
+      : {};
   return {
     uid: (data.uid as string) || id,
     name,
@@ -403,8 +415,80 @@ function mapDocToCustomer(id: string, data: Record<string, unknown>): CustomerPr
     unsubscribedAt: typeof data.unsubscribedAt === 'string' ? data.unsubscribedAt : null,
     unsubscribeToken:
       typeof data.unsubscribeToken === 'string' ? data.unsubscribeToken : undefined,
+    customerType:
+      data.customerType === 'Corporate' ||
+      data.customerType === 'Institutional' ||
+      data.customerType === 'Newsletter'
+        ? data.customerType
+        : 'Retail',
+    industry: typeof data.industry === 'string' ? data.industry : '',
+    signupSource: typeof data.signupSource === 'string' ? data.signupSource : 'account-registration',
+    marketingPreferences: {
+      productLaunches: prefsRaw.productLaunches !== false,
+      corporateUpdates: prefsRaw.corporateUpdates !== false,
+      exclusiveOffers: prefsRaw.exclusiveOffers !== false,
+      newCollections: prefsRaw.newCollections !== false,
+    },
+    bounced: Boolean(data.bounced),
+    blocklisted: Boolean(data.blocklisted),
+    confirmationStatus:
+      data.confirmationStatus === 'pending' || data.confirmationStatus === 'confirmed'
+        ? data.confirmationStatus
+        : 'not-required',
+    notes: typeof data.notes === 'string' ? data.notes : '',
     addresses,
     wishlist,
+    createdAt: formatTimestamp(data.createdAt),
+    updatedAt: formatTimestamp(data.updatedAt),
+  };
+}
+
+function mapDocToNewsletterSubscriber(
+  id: string,
+  data: Record<string, unknown>
+): NewsletterSubscriber {
+  const prefsRaw =
+    data.preferences && typeof data.preferences === 'object'
+      ? (data.preferences as Partial<MarketingPreferences>)
+      : {};
+  return {
+    id,
+    subscriberId: (data.subscriberId as string) || id,
+    email: (data.email as string) || '',
+    name: (data.name as string) || '',
+    companyName: typeof data.companyName === 'string' ? data.companyName : undefined,
+    phone: typeof data.phone === 'string' ? data.phone : undefined,
+    customerType:
+      data.customerType === 'Retail' ||
+      data.customerType === 'Corporate' ||
+      data.customerType === 'Institutional'
+        ? data.customerType
+        : 'Newsletter',
+    industry: typeof data.industry === 'string' ? data.industry : '',
+    interestedCategories: Array.isArray(data.interestedCategories)
+      ? (data.interestedCategories as string[])
+      : [],
+    subscriptionStatus: (data.subscriptionStatus as SubscriberStatus) || 'pending',
+    consentStatus: Boolean(data.consentStatus),
+    consentTimestamp: typeof data.consentTimestamp === 'string' ? data.consentTimestamp : null,
+    consentSource: (data.consentSource as string) || 'footer-newsletter',
+    consentPurpose: (data.consentPurpose as string) || 'Product & uniform campaign updates',
+    preferences: {
+      productLaunches: prefsRaw.productLaunches !== false,
+      corporateUpdates: prefsRaw.corporateUpdates !== false,
+      exclusiveOffers: prefsRaw.exclusiveOffers !== false,
+      newCollections: prefsRaw.newCollections !== false,
+    },
+    confirmationStatus:
+      data.confirmationStatus === 'pending' || data.confirmationStatus === 'confirmed'
+        ? data.confirmationStatus
+        : 'not-required',
+    unsubscribeStatus: Boolean(data.unsubscribeStatus),
+    unsubscribedAt: typeof data.unsubscribedAt === 'string' ? data.unsubscribedAt : null,
+    unsubscribeToken: (data.unsubscribeToken as string) || '',
+    bounced: Boolean(data.bounced),
+    blocklisted: Boolean(data.blocklisted),
+    notes: typeof data.notes === 'string' ? data.notes : '',
     createdAt: formatTimestamp(data.createdAt),
     updatedAt: formatTimestamp(data.updatedAt),
   };
@@ -418,20 +502,44 @@ function mapDocToCampaign(id: string, data: Record<string, unknown>): EmailCampa
     type: (data.type as CampaignType) || 'Brand Update',
     subject: (data.subject as string) || '',
     previewText: (data.previewText as string) || '',
+    senderName: typeof data.senderName === 'string' ? data.senderName : undefined,
+    replyTo: typeof data.replyTo === 'string' ? data.replyTo : undefined,
     heading: (data.heading as string) || '',
     bodyText: (data.bodyText as string) || '',
+    bannerImageUrl: typeof data.bannerImageUrl === 'string' ? data.bannerImageUrl : undefined,
+    bannerImagePublicId:
+      typeof data.bannerImagePublicId === 'string' ? data.bannerImagePublicId : undefined,
+    offerDetails: typeof data.offerDetails === 'string' ? data.offerDetails : undefined,
+    discountCode: typeof data.discountCode === 'string' ? data.discountCode : undefined,
     ctaLabel: (data.ctaLabel as string) || 'Explore Collection',
     ctaUrl: (data.ctaUrl as string) || '',
     featuredProductIds: Array.isArray(data.featuredProductIds)
       ? (data.featuredProductIds as string[])
       : [],
+    blocks: Array.isArray(data.blocks) ? (data.blocks as EmailContentBlock[]) : [],
+    audienceType: (data.audienceType as EmailAudienceType) || 'all-eligible',
+    segmentId: (data.segmentId as EmailSegmentId) || 'all-eligible',
+    selectedRecipientEmails: Array.isArray(data.selectedRecipientEmails)
+      ? (data.selectedRecipientEmails as string[])
+      : [],
     status: (data.status as CampaignStatus) || 'Draft',
     recipientCount: typeof data.recipientCount === 'number' ? data.recipientCount : 0,
     deliveredCount: typeof data.deliveredCount === 'number' ? data.deliveredCount : 0,
     failedCount: typeof data.failedCount === 'number' ? data.failedCount : 0,
+    bouncedCount: typeof data.bouncedCount === 'number' ? data.bouncedCount : 0,
+    openedCount: typeof data.openedCount === 'number' ? data.openedCount : 0,
+    clickedCount: typeof data.clickedCount === 'number' ? data.clickedCount : 0,
+    unsubscribedCount: typeof data.unsubscribedCount === 'number' ? data.unsubscribedCount : 0,
     providerUsed: typeof data.providerUsed === 'string' ? data.providerUsed : undefined,
+    providerMessageIds: Array.isArray(data.providerMessageIds)
+      ? (data.providerMessageIds as string[])
+      : undefined,
     lastError: typeof data.lastError === 'string' ? data.lastError : undefined,
+    scheduledAt: typeof data.scheduledAt === 'string' ? data.scheduledAt : null,
     sentAt: typeof data.sentAt === 'string' ? data.sentAt : null,
+    lastTestAt: typeof data.lastTestAt === 'string' ? data.lastTestAt : null,
+    lastTestRecipient:
+      typeof data.lastTestRecipient === 'string' ? data.lastTestRecipient : undefined,
     createdAt: formatTimestamp(data.createdAt),
     updatedAt: formatTimestamp(data.updatedAt),
   };
@@ -645,6 +753,12 @@ export function subscribePublicSiteContent(onData: (settings: Partial<BrandSetti
             merged.homepageLayout = normalizeHomepageLayoutConfig(
               data.homepageLayout as Partial<HomepageLayoutConfig>
             );
+          }
+          if (Array.isArray(data.emailTemplates)) {
+            merged.emailTemplates = data.emailTemplates as EmailTemplateItem[];
+          }
+          if (data.newsletterConfig && typeof data.newsletterConfig === 'object') {
+            merged.newsletterConfig = data.newsletterConfig as NewsletterConfig;
           }
         } else if (d.id === 'about') {
           if (typeof data.aboutTitle === 'string') merged.aboutTitle = data.aboutTitle;
@@ -869,6 +983,23 @@ export function subscribeAllCustomersAdmin(onData: (customers: CustomerProfile[]
   );
 }
 
+export function subscribeNewsletterSubscribersAdmin(
+  onData: (subscribers: NewsletterSubscriber[]) => void
+) {
+  return onSnapshot(
+    collection(db, 'newsletter_subscribers'),
+    (snap) => {
+      const list: NewsletterSubscriber[] = snap.docs
+        .map((d) => mapDocToNewsletterSubscriber(d.id, d.data()))
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'newsletter_subscribers', false);
+    }
+  );
+}
+
 export function subscribeAllCampaignsAdmin(onData: (campaigns: EmailCampaign[]) => void) {
   return onSnapshot(
     collection(db, 'campaigns'),
@@ -897,6 +1028,10 @@ export function subscribeUnsubscribeEventsAdmin(onData: (events: UnsubscribeEven
             uid: (data.uid as string) || '',
             email: typeof data.email === 'string' ? data.email : undefined,
             source: (data.source as UnsubscribeEvent['source']) || 'unsubscribe-link',
+            collectionType:
+              data.collectionType === 'newsletter_subscribers'
+                ? ('newsletter_subscribers' as const)
+                : ('customers' as const),
             createdAt: formatTimestamp(data.createdAt),
           };
         })
@@ -1707,6 +1842,10 @@ export async function upsertCustomerProfileInFirestore(input: {
   email: string;
   phone?: string;
   marketingConsent?: boolean;
+  industry?: string;
+  customerType?: 'Retail' | 'Corporate' | 'Institutional' | 'Newsletter';
+  signupSource?: string;
+  marketingPreferences?: MarketingPreferences;
 }): Promise<void> {
   const uid = sanitizeId(input.uid);
   const ref = doc(db, 'customers', uid);
@@ -1726,6 +1865,18 @@ export async function upsertCustomerProfileInFirestore(input: {
         unsubscribeStatus: false,
         unsubscribedAt: null,
         unsubscribeToken: generateUnsubscribeToken(),
+        customerType: input.customerType || 'Retail',
+        industry: (input.industry || '').trim().slice(0, 120),
+        signupSource: (input.signupSource || 'account-registration').trim().slice(0, 80),
+        marketingPreferences: input.marketingPreferences || {
+          productLaunches: true,
+          corporateUpdates: true,
+          exclusiveOffers: true,
+          newCollections: true,
+        },
+        bounced: false,
+        blocklisted: false,
+        confirmationStatus: 'not-required',
         addresses: [],
         wishlist: [],
         createdAt: serverTimestamp(),
@@ -1742,7 +1893,6 @@ export async function upsertCustomerProfileInFirestore(input: {
       if (input.phone !== undefined) {
         updates.phone = input.phone.trim().slice(0, 40);
       }
-      // Ensure existing legacy customer accounts receive an unsubscribeToken if absent
       if (!data.unsubscribeToken) {
         updates.unsubscribeToken = generateUnsubscribeToken();
       }
@@ -1759,6 +1909,7 @@ export async function updateCustomerProfileInFirestore(
     name?: string;
     email?: string;
     phone?: string;
+    industry?: string;
     addresses?: SavedAddress[];
     wishlist?: string[];
   }
@@ -1772,8 +1923,55 @@ export async function updateCustomerProfileInFirestore(
     payload.email = updates.email.trim().slice(0, 160);
   }
   if (updates.phone !== undefined) payload.phone = updates.phone.trim().slice(0, 40);
+  if (updates.industry !== undefined) payload.industry = updates.industry.trim().slice(0, 120);
   if (updates.addresses !== undefined) payload.addresses = updates.addresses.slice(0, 10);
   if (updates.wishlist !== undefined) payload.wishlist = updates.wishlist.slice(0, 100);
+  try {
+    await updateDoc(doc(db, 'customers', safeUid), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `customers/${safeUid}`);
+  }
+}
+
+export async function adminUpdateCustomerRecordInFirestore(
+  uid: string,
+  updates: {
+    name?: string;
+    phone?: string;
+    customerType?: 'Retail' | 'Corporate' | 'Institutional' | 'Newsletter';
+    industry?: string;
+    marketingConsent?: boolean;
+    unsubscribeStatus?: boolean;
+    bounced?: boolean;
+    blocklisted?: boolean;
+    notes?: string;
+  }
+): Promise<void> {
+  const safeUid = sanitizeId(uid);
+  const nowIso = new Date().toISOString();
+  const payload: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (updates.name !== undefined) payload.name = updates.name.trim().slice(0, 120);
+  if (updates.phone !== undefined) payload.phone = updates.phone.trim().slice(0, 40);
+  if (updates.customerType !== undefined) payload.customerType = updates.customerType;
+  if (updates.industry !== undefined) payload.industry = updates.industry.trim().slice(0, 120);
+  if (updates.bounced !== undefined) payload.bounced = updates.bounced;
+  if (updates.blocklisted !== undefined) payload.blocklisted = updates.blocklisted;
+  if (updates.notes !== undefined) payload.notes = updates.notes.trim().slice(0, 1000);
+  if (updates.marketingConsent !== undefined) {
+    payload.marketingConsent = updates.marketingConsent;
+    payload.consentTimestamp = updates.marketingConsent ? nowIso : null;
+    payload.unsubscribeStatus = !updates.marketingConsent;
+    payload.unsubscribedAt = updates.marketingConsent ? null : nowIso;
+    payload.unsubscribeProof = null;
+  } else if (updates.unsubscribeStatus !== undefined) {
+    payload.unsubscribeStatus = updates.unsubscribeStatus;
+    if (updates.unsubscribeStatus) {
+      payload.marketingConsent = false;
+      payload.unsubscribedAt = nowIso;
+    }
+  }
   try {
     await updateDoc(doc(db, 'customers', safeUid), payload);
   } catch (error) {
@@ -1785,19 +1983,24 @@ export async function updateCustomerMarketingPreference(
   uid: string,
   email: string,
   optIn: boolean,
-  source: 'account-preferences' | 'admin' = 'account-preferences'
+  source: 'account-preferences' | 'admin' = 'account-preferences',
+  preferences?: MarketingPreferences
 ): Promise<void> {
   const safeUid = sanitizeId(uid);
   const nowIso = new Date().toISOString();
   try {
-    await updateDoc(doc(db, 'customers', safeUid), {
+    const payload: Record<string, unknown> = {
       marketingConsent: optIn,
       consentTimestamp: optIn ? nowIso : null,
       unsubscribeStatus: !optIn,
       unsubscribedAt: optIn ? null : nowIso,
       unsubscribeProof: null,
       updatedAt: serverTimestamp(),
-    });
+    };
+    if (preferences) {
+      payload.marketingPreferences = preferences;
+    }
+    await updateDoc(doc(db, 'customers', safeUid), payload);
     if (!optIn) {
       const eventId = sanitizeId(`UNSUB-${Date.now()}-${Math.floor(Math.random() * 1000)}`);
       await setDoc(doc(db, 'unsubscribe_events', eventId), {
@@ -1805,6 +2008,7 @@ export async function updateCustomerMarketingPreference(
         uid: safeUid,
         email: email.trim().slice(0, 160),
         source,
+        collectionType: 'customers',
         createdAt: serverTimestamp(),
       });
     }
@@ -1833,12 +2037,325 @@ export async function unsubscribeCustomerByToken(uid: string, token: string): Pr
       eventId,
       uid: safeUid,
       source: 'unsubscribe-link',
+      collectionType: 'customers',
       tokenUsed: cleanToken,
       createdAt: serverTimestamp(),
     });
   } catch {
     // Non-blocking audit log error after customer opt-out already succeeded
   }
+}
+
+export async function subscribeToNewsletterInFirestore(input: {
+  email: string;
+  name?: string;
+  companyName?: string;
+  phone?: string;
+  customerType?: 'Retail' | 'Corporate' | 'Institutional' | 'Newsletter';
+  industry?: string;
+  interestedCategories?: string[];
+  consentSource: string;
+  consentPurpose: string;
+  preferences: MarketingPreferences;
+  doubleOptIn?: boolean;
+}): Promise<{ subscriberId: string; status: SubscriberStatus }> {
+  const cleanEmail = input.email.trim().toLowerCase().slice(0, 160);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error('Please enter a valid email address.');
+  }
+
+  const subscriberId = sanitizeId(
+    `SUB-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+  );
+  const status: SubscriberStatus = input.doubleOptIn ? 'pending' : 'subscribed';
+  const confirmationStatus = input.doubleOptIn ? 'pending' : 'confirmed';
+  const nowIso = new Date().toISOString();
+
+  try {
+    await setDoc(doc(db, 'newsletter_subscribers', subscriberId), {
+      subscriberId,
+      email: cleanEmail,
+      name: (input.name || cleanEmail.split('@')[0]).trim().slice(0, 120),
+      companyName: (input.companyName || '').trim().slice(0, 160) || null,
+      phone: (input.phone || '').trim().slice(0, 40) || null,
+      customerType: input.customerType || 'Newsletter',
+      industry: (input.industry || '').trim().slice(0, 120) || null,
+      interestedCategories: (input.interestedCategories || []).slice(0, 20),
+      subscriptionStatus: status,
+      consentStatus: true,
+      consentTimestamp: nowIso,
+      consentSource: input.consentSource.trim().slice(0, 80) || 'storefront-newsletter',
+      consentPurpose:
+        input.consentPurpose.trim().slice(0, 240) ||
+        'Explicit opt-in for CHOUDHARY & SONS product launches, uniform updates & seasonal offers',
+      preferences: input.preferences,
+      confirmationStatus,
+      unsubscribeStatus: false,
+      unsubscribedAt: null,
+      unsubscribeToken: generateUnsubscribeToken(),
+      bounced: false,
+      blocklisted: false,
+      notes: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return { subscriberId, status };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `newsletter_subscribers/${subscriberId}`);
+    return { subscriberId, status };
+  }
+}
+
+export async function unsubscribeSubscriberByToken(
+  subscriberId: string,
+  token: string
+): Promise<void> {
+  const safeId = sanitizeId(subscriberId);
+  const cleanToken = token.trim();
+  if (!safeId || cleanToken.length < 24) {
+    throw new Error('Invalid or incomplete unsubscribe link.');
+  }
+  const nowIso = new Date().toISOString();
+  await updateDoc(doc(db, 'newsletter_subscribers', safeId), {
+    consentStatus: false,
+    unsubscribeStatus: true,
+    subscriptionStatus: 'unsubscribed',
+    unsubscribedAt: nowIso,
+    unsubscribeProof: cleanToken,
+    updatedAt: serverTimestamp(),
+  });
+  try {
+    const eventId = sanitizeId(`UNSUB-${Date.now()}-${Math.floor(Math.random() * 1000)}`);
+    await setDoc(doc(db, 'unsubscribe_events', eventId), {
+      eventId,
+      uid: safeId,
+      source: 'newsletter-link',
+      collectionType: 'newsletter_subscribers',
+      tokenUsed: cleanToken,
+      createdAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking audit log error after subscriber opt-out already succeeded
+  }
+}
+
+export async function saveNewsletterSubscriberByAdmin(
+  input: {
+    subscriberId?: string;
+    email: string;
+    name: string;
+    companyName?: string;
+    phone?: string;
+    customerType: 'Retail' | 'Corporate' | 'Institutional' | 'Newsletter';
+    industry?: string;
+    interestedCategories?: string[];
+    subscriptionStatus: SubscriberStatus;
+    consentStatus: boolean;
+    consentTimestamp?: string | null;
+    consentSource: string;
+    consentPurpose: string;
+    preferences: MarketingPreferences;
+    confirmationStatus: 'confirmed' | 'pending' | 'not-required';
+    unsubscribeStatus: boolean;
+    bounced?: boolean;
+    blocklisted?: boolean;
+    notes?: string;
+  },
+  isNew: boolean
+): Promise<string> {
+  const cleanEmail = input.email.trim().toLowerCase().slice(0, 160);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error('Valid email address is required.');
+  }
+
+  const id = sanitizeId(
+    input.subscriberId || `SUB-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
+  );
+  const nowIso = new Date().toISOString();
+
+  const resolvedStatus: SubscriberStatus = input.blocklisted
+    ? 'blocklisted'
+    : input.bounced
+      ? 'bounced'
+      : input.unsubscribeStatus
+        ? 'unsubscribed'
+        : input.consentStatus
+          ? input.subscriptionStatus === 'pending'
+            ? 'pending'
+            : 'subscribed'
+          : 'pending';
+
+  const payload = {
+    email: cleanEmail,
+    name: (input.name || cleanEmail.split('@')[0]).trim().slice(0, 120),
+    companyName: (input.companyName || '').trim().slice(0, 160) || null,
+    phone: (input.phone || '').trim().slice(0, 40) || null,
+    customerType: input.customerType || 'Newsletter',
+    industry: (input.industry || '').trim().slice(0, 120) || null,
+    interestedCategories: (input.interestedCategories || []).slice(0, 20),
+    subscriptionStatus: resolvedStatus,
+    consentStatus: Boolean(input.consentStatus) && !input.unsubscribeStatus && !input.blocklisted,
+    consentTimestamp:
+      input.consentStatus && !input.unsubscribeStatus ? input.consentTimestamp || nowIso : null,
+    consentSource: (input.consentSource || 'admin-manual').trim().slice(0, 80),
+    consentPurpose: (
+      input.consentPurpose || 'Documented opt-in recorded by administrator'
+    )
+      .trim()
+      .slice(0, 240),
+    preferences: input.preferences,
+    confirmationStatus: input.confirmationStatus || 'confirmed',
+    unsubscribeStatus: Boolean(input.unsubscribeStatus),
+    unsubscribedAt: input.unsubscribeStatus ? nowIso : null,
+    unsubscribeProof: null,
+    bounced: Boolean(input.bounced),
+    blocklisted: Boolean(input.blocklisted),
+    notes: (input.notes || '').trim().slice(0, 1000),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (isNew) {
+      await setDoc(doc(db, 'newsletter_subscribers', id), {
+        subscriberId: id,
+        unsubscribeToken: generateUnsubscribeToken(),
+        ...payload,
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(doc(db, 'newsletter_subscribers', id), payload);
+    }
+
+    if (payload.unsubscribeStatus) {
+      const eventId = sanitizeId(`UNSUB-${Date.now()}-${Math.floor(Math.random() * 1000)}`);
+      await setDoc(doc(db, 'unsubscribe_events', eventId), {
+        eventId,
+        uid: id,
+        email: cleanEmail,
+        source: 'admin',
+        collectionType: 'newsletter_subscribers',
+        createdAt: serverTimestamp(),
+      });
+    }
+
+    return id;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      isNew ? OperationType.CREATE : OperationType.UPDATE,
+      `newsletter_subscribers/${id}`
+    );
+    return id;
+  }
+}
+
+export async function deleteNewsletterSubscriberFromFirestore(
+  subscriberId: string
+): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'newsletter_subscribers', sanitizeId(subscriberId)));
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `newsletter_subscribers/${subscriberId}`
+    );
+  }
+}
+
+/**
+ * Compliance-strict CSV importer:
+ * Imported contacts NEVER automatically receive consentStatus=true or 'subscribed' unless
+ * the CSV row explicitly provides verifiable documented consent proof (consent=true + timestamp).
+ */
+export async function importContactsCsvToFirestore(
+  rows: Array<{
+    email: string;
+    name?: string;
+    companyName?: string;
+    phone?: string;
+    customerType?: 'Retail' | 'Corporate' | 'Institutional' | 'Newsletter';
+    industry?: string;
+    documentedConsent?: boolean;
+    consentTimestamp?: string;
+    consentSource?: string;
+  }>,
+  existingEmails: Set<string>
+): Promise<{ imported: number; skippedDuplicates: number; skippedInvalid: number }> {
+  let imported = 0;
+  let skippedDuplicates = 0;
+  let skippedInvalid = 0;
+
+  const validRows: typeof rows = [];
+  const seen = new Set<string>(existingEmails);
+
+  for (const row of rows) {
+    const cleanEmail = (row.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      skippedInvalid += 1;
+      continue;
+    }
+    if (seen.has(cleanEmail)) {
+      skippedDuplicates += 1;
+      continue;
+    }
+    seen.add(cleanEmail);
+    validRows.push({ ...row, email: cleanEmail });
+  }
+
+  for (let i = 0; i < validRows.length; i += 200) {
+    const chunk = validRows.slice(i, i + 200);
+    const batch = writeBatch(db);
+
+    for (const row of chunk) {
+      const id = sanitizeId(
+        `SUB-IMP-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`
+      );
+      const hasValidDocumentedConsent = Boolean(
+        row.documentedConsent === true &&
+          row.consentTimestamp &&
+          !Number.isNaN(Date.parse(row.consentTimestamp))
+      );
+
+      batch.set(doc(db, 'newsletter_subscribers', id), {
+        subscriberId: id,
+        email: row.email.slice(0, 160),
+        name: (row.name || row.email.split('@')[0]).trim().slice(0, 120),
+        companyName: (row.companyName || '').trim().slice(0, 160) || null,
+        phone: (row.phone || '').trim().slice(0, 40) || null,
+        customerType: row.customerType || 'Corporate',
+        industry: (row.industry || '').trim().slice(0, 120) || null,
+        interestedCategories: [],
+        subscriptionStatus: hasValidDocumentedConsent ? 'subscribed' : 'pending',
+        consentStatus: hasValidDocumentedConsent,
+        consentTimestamp: hasValidDocumentedConsent ? row.consentTimestamp : null,
+        consentSource: (row.consentSource || 'csv-import').trim().slice(0, 80),
+        consentPurpose: hasValidDocumentedConsent
+          ? 'Imported with documented opt-in timestamp'
+          : 'Imported contact awaiting documented opt-in confirmation',
+        preferences: {
+          productLaunches: true,
+          corporateUpdates: true,
+          exclusiveOffers: true,
+          newCollections: true,
+        },
+        confirmationStatus: hasValidDocumentedConsent ? 'confirmed' : 'pending',
+        unsubscribeStatus: false,
+        unsubscribedAt: null,
+        unsubscribeToken: generateUnsubscribeToken(),
+        bounced: false,
+        blocklisted: false,
+        notes: hasValidDocumentedConsent ? '' : 'Imported without verified marketing consent.',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      imported += 1;
+    }
+
+    await batch.commit();
+  }
+
+  return { imported, skippedDuplicates, skippedInvalid };
 }
 
 export async function saveCampaignToFirestore(
@@ -1848,39 +2365,84 @@ export async function saveCampaignToFirestore(
     type: CampaignType;
     subject: string;
     previewText: string;
+    senderName?: string;
+    replyTo?: string;
     heading: string;
     bodyText: string;
+    bannerImageUrl?: string;
+    bannerImagePublicId?: string;
+    offerDetails?: string;
+    discountCode?: string;
     ctaLabel: string;
     ctaUrl: string;
     featuredProductIds: string[];
+    blocks?: EmailContentBlock[];
+    audienceType?: EmailAudienceType;
+    segmentId?: EmailSegmentId;
+    selectedRecipientEmails?: string[];
     status: CampaignStatus;
     recipientCount: number;
     deliveredCount: number;
     failedCount: number;
+    bouncedCount?: number;
+    openedCount?: number;
+    clickedCount?: number;
+    unsubscribedCount?: number;
     providerUsed?: string;
+    providerMessageIds?: string[];
     lastError?: string;
+    scheduledAt?: string | null;
     sentAt?: string | null;
+    lastTestAt?: string | null;
+    lastTestRecipient?: string;
   },
   isNew: boolean
 ): Promise<string> {
   const id = sanitizeId(input.campaignId || `CMP-${Date.now()}`);
+  const cleanBlocks = Array.isArray(input.blocks)
+    ? stripUndefinedFields(input.blocks.slice(0, 20))
+    : [];
   const payload = {
     title: input.title.trim().slice(0, 160),
     type: input.type,
     subject: input.subject.trim().slice(0, 200),
-    previewText: input.previewText.trim().slice(0, 240),
+    previewText: (input.previewText || '').trim().slice(0, 240),
+    senderName: input.senderName ? input.senderName.trim().slice(0, 120) : null,
+    replyTo: input.replyTo ? input.replyTo.trim().slice(0, 160) : null,
     heading: input.heading.trim().slice(0, 200),
-    bodyText: input.bodyText.trim().slice(0, 8000),
-    ctaLabel: input.ctaLabel.trim().slice(0, 80),
-    ctaUrl: input.ctaUrl.trim().slice(0, 2048),
-    featuredProductIds: input.featuredProductIds.slice(0, 8),
+    bodyText: input.bodyText.trim().slice(0, 16000),
+    bannerImageUrl: input.bannerImageUrl ? input.bannerImageUrl.trim().slice(0, 2048) : null,
+    bannerImagePublicId: input.bannerImagePublicId
+      ? input.bannerImagePublicId.trim().slice(0, 255)
+      : null,
+    offerDetails: input.offerDetails ? input.offerDetails.trim().slice(0, 600) : null,
+    discountCode: input.discountCode ? input.discountCode.trim().slice(0, 80) : null,
+    ctaLabel: (input.ctaLabel || '').trim().slice(0, 80),
+    ctaUrl: (input.ctaUrl || '').trim().slice(0, 2048),
+    featuredProductIds: (input.featuredProductIds || []).slice(0, 12),
+    blocks: cleanBlocks,
+    audienceType: input.audienceType || 'all-eligible',
+    segmentId: input.segmentId || 'all-eligible',
+    selectedRecipientEmails: (input.selectedRecipientEmails || []).slice(0, 250),
     status: input.status,
     recipientCount: Math.max(0, Number(input.recipientCount) || 0),
     deliveredCount: Math.max(0, Number(input.deliveredCount) || 0),
     failedCount: Math.max(0, Number(input.failedCount) || 0),
+    bouncedCount: Math.max(0, Number(input.bouncedCount) || 0),
+    openedCount: Math.max(0, Number(input.openedCount) || 0),
+    clickedCount: Math.max(0, Number(input.clickedCount) || 0),
+    unsubscribedCount: Math.max(0, Number(input.unsubscribedCount) || 0),
     providerUsed: input.providerUsed ? input.providerUsed.slice(0, 40) : null,
+    providerMessageIds: Array.isArray(input.providerMessageIds)
+      ? input.providerMessageIds.slice(0, 250)
+      : null,
     lastError: input.lastError ? input.lastError.slice(0, 500) : null,
+    scheduledAt: input.scheduledAt || null,
     sentAt: input.sentAt || null,
+    lastTestAt: input.lastTestAt || null,
+    lastTestRecipient: input.lastTestRecipient
+      ? input.lastTestRecipient.trim().slice(0, 160)
+      : null,
     updatedAt: serverTimestamp(),
   };
   try {
@@ -1906,6 +2468,22 @@ export async function deleteCampaignFromFirestore(campaignId: string): Promise<v
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `campaigns/${campaignId}`);
   }
+}
+
+export async function saveEmailTemplatesConfigToFirestore(
+  templates: EmailTemplateItem[]
+): Promise<void> {
+  const cleanTemplates = stripUndefinedFields(templates.slice(0, 50));
+  await saveSiteContentDoc('branding', {
+    emailTemplates: cleanTemplates,
+  });
+}
+
+export async function saveNewsletterConfigToFirestore(config: NewsletterConfig): Promise<void> {
+  const cleanConfig = stripUndefinedFields(config);
+  await saveSiteContentDoc('branding', {
+    newsletterConfig: cleanConfig,
+  });
 }
 
 export async function saveQuotationToFirestore(
