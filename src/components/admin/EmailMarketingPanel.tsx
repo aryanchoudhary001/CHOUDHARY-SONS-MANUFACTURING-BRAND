@@ -38,6 +38,8 @@ import {
 import {
   deleteCampaignFromFirestore,
   isStrictEmailAddress,
+  normalizeAudienceType,
+  normalizeCampaignType,
   saveCampaignToFirestore,
   saveEmailTemplatesConfigToFirestore,
   saveNewsletterConfigToFirestore,
@@ -189,6 +191,31 @@ async function parseApiJsonResponse(
         .slice(0, 180)}`,
     };
   }
+}
+
+function formatCampaignSaveError(err: unknown, fallback: string): string {
+  if (!(err instanceof Error)) return fallback;
+  const raw = err.message.trim();
+  if (raw.startsWith('{') && raw.endsWith('}')) {
+    try {
+      const info = JSON.parse(raw) as {
+        error?: string;
+        operationType?: string;
+        path?: string | null;
+      };
+      if (info && typeof info.error === 'string') {
+        const op = info.operationType || 'write';
+        const path = info.path || 'campaigns';
+        const permHint = /permission|insufficient/i.test(info.error)
+          ? ' Ensure you are signed in with a verified administrator account and all campaign fields pass validation.'
+          : '';
+        return `${info.error} (operation: ${op}, path: ${path}).${permHint}`;
+      }
+    } catch {
+      // Fall back to raw error message below
+    }
+  }
+  return raw || fallback;
 }
 
 function toDatetimeLocalValue(iso?: string | null): string {
@@ -519,9 +546,10 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
 
   const loadCampaignIntoEditor = (c: EmailCampaign, asDuplicate = false) => {
     replyToTouchedRef.current = false;
-    setEditingId(asDuplicate ? null : c.campaignId);
+    const docId = c.id || c.campaignId;
+    setEditingId(asDuplicate ? null : docId);
     setTitle(asDuplicate ? `${c.title} (Copy)` : c.title);
-    setType(c.type);
+    setType(normalizeCampaignType(c.type));
     setSubject(c.subject);
     setPreviewText(c.previewText || '');
     setSenderName(c.senderName || emailStatus?.fromName || DEFAULT_SENDER_NAME);
@@ -541,7 +569,7 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
     setFeaturedProductIds(c.featuredProductIds || []);
     setBlocks(Array.isArray(c.blocks) ? c.blocks : []);
     setScheduledLocal(toDatetimeLocalValue(c.scheduledAt));
-    setAudienceType(c.audienceType || 'all-eligible');
+    setAudienceType(normalizeAudienceType(c.audienceType));
     setSegmentId(c.segmentId || 'all-eligible');
     setSelectedEmails(c.selectedRecipientEmails || []);
     setWorkspaceTab('builder');
@@ -657,7 +685,10 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
   }, [replyTo]);
 
   const editingCampaignRecord = useMemo(
-    () => (editingId ? campaigns.find((c) => c.campaignId === editingId) || null : null),
+    () =>
+      editingId
+        ? campaigns.find((c) => c.id === editingId || c.campaignId === editingId) || null
+        : null,
     [campaigns, editingId]
   );
 
@@ -708,7 +739,7 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
     return {
       campaignId: editingId || undefined,
       title: title.trim() || 'Untitled Campaign',
-      type,
+      type: normalizeCampaignType(type),
       subject: subject.trim(),
       previewText: previewText.trim(),
       senderName: senderName.trim() || DEFAULT_SENDER_NAME,
@@ -723,14 +754,20 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
       ctaUrl: ctaUrl.trim() || `${window.location.origin}/products`,
       featuredProductIds,
       blocks,
-      audienceType,
+      audienceType: normalizeAudienceType(audienceType),
       segmentId,
       selectedRecipientEmails: selectedEmails,
       recipientCount: targetRecipients.length,
       eligibleCount: contactEval.eligibleContacts.length,
       excludedCount: contactEval.excludedContacts.length,
-      deliveredCount: 0,
-      failedCount: 0,
+      deliveredCount: editingCampaignRecord?.deliveredCount ?? 0,
+      failedCount: editingCampaignRecord?.failedCount ?? 0,
+      bouncedCount: editingCampaignRecord?.bouncedCount ?? 0,
+      openedCount: editingCampaignRecord?.openedCount ?? 0,
+      clickedCount: editingCampaignRecord?.clickedCount ?? 0,
+      unsubscribedCount: editingCampaignRecord?.unsubscribedCount ?? 0,
+      lastTestAt: editingCampaignRecord?.lastTestAt ?? null,
+      lastTestRecipient: editingCampaignRecord?.lastTestRecipient,
       scheduledAt: scheduledLocal ? new Date(scheduledLocal).toISOString() : null,
       status: (scheduledLocal ? 'Scheduled' : 'Draft') as CampaignStatus,
       ...overrides,
@@ -757,7 +794,7 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
     } catch (e) {
       setFeedback({
         kind: 'error',
-        text: e instanceof Error ? e.message : 'Failed to save campaign draft.',
+        text: `Failed to save campaign draft: ${formatCampaignSaveError(e, 'Unknown Firestore error.')}`,
       });
     } finally {
       setSaving(false);
@@ -899,7 +936,7 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
     } catch (e) {
       setFeedback({
         kind: 'error',
-        text: e instanceof Error ? e.message : 'Test email failed.',
+        text: formatCampaignSaveError(e, 'Test email failed.'),
       });
     } finally {
       setSendingTest(false);
@@ -983,10 +1020,10 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
     } catch (saveErr) {
       setFeedback({
         kind: 'error',
-        text:
-          saveErr instanceof Error
-            ? `Campaign could not be saved before sending: ${saveErr.message}`
-            : 'Campaign could not be saved to Firestore before sending. Aborted without sending emails.',
+        text: `Campaign could not be saved before sending: ${formatCampaignSaveError(
+          saveErr,
+          'Permission or validation error while writing campaign to Firestore. Aborted without sending emails.'
+        )}`,
       });
       setSendingCampaign(false);
       actionLockRef.current = false;
@@ -1051,20 +1088,29 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
       const { parsed, parseError } = await parseApiJsonResponse(res);
       if (parseError || !parsed) {
         const msg = parseError || `Server returned HTTP ${res.status} without JSON.`;
-        await saveCampaignToFirestore(
-          buildDraftPayload({
-            campaignId: workingId,
-            idempotencyKey,
-            status: 'Failed',
-            recipientCount: recipientsPayload.length,
-            attemptedCount: recipientsPayload.length,
-            acceptedCount: 0,
-            deliveredCount: 0,
-            failedCount: recipientsPayload.length,
-            lastError: msg,
-          }),
-          false
-        );
+        try {
+          await saveCampaignToFirestore(
+            buildDraftPayload({
+              campaignId: workingId,
+              idempotencyKey,
+              status: 'Failed',
+              recipientCount: recipientsPayload.length,
+              attemptedCount: recipientsPayload.length,
+              acceptedCount: 0,
+              deliveredCount: 0,
+              failedCount: recipientsPayload.length,
+              lastError: msg,
+            }),
+            false
+          );
+        } catch (postSaveErr) {
+          throw new Error(
+            `${msg} (Also could not update campaign status in Firestore: ${formatCampaignSaveError(
+              postSaveErr,
+              'Firestore write error'
+            )})`
+          );
+        }
         throw new Error(msg);
       }
 
@@ -1090,30 +1136,44 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
               ? 'Scheduled'
               : 'Sent';
 
-      await saveCampaignToFirestore(
-        buildDraftPayload({
-          campaignId: workingId,
-          idempotencyKey,
-          status: finalStatus,
-          recipientCount: recipientsPayload.length,
-          eligibleCount: Number(parsed.eligibleCount ?? recipientsPayload.length),
-          excludedCount: Number(parsed.excludedCount ?? contactEval.excludedContacts.length),
-          attemptedCount: attempted,
-          acceptedCount: accepted,
-          deliveredCount: delivered,
-          failedCount: !res.ok && failed === 0 ? recipientsPayload.length : failed,
-          bouncedCount: Number(parsed.bouncedCount ?? 0),
-          providerUsed,
-          providerMessageIds: Array.isArray(parsed.providerMessageIds)
-            ? (parsed.providerMessageIds as string[])
-            : undefined,
-          providerStatusNote,
-          lastError: errDetail || (!res.ok ? `HTTP ${res.status}` : undefined),
-          scheduledAt: scheduledIso || null,
-          sentAt: accepted > 0 && !scheduledIso ? new Date().toISOString() : null,
-        }),
-        false
-      );
+      try {
+        await saveCampaignToFirestore(
+          buildDraftPayload({
+            campaignId: workingId,
+            idempotencyKey,
+            status: finalStatus,
+            recipientCount: recipientsPayload.length,
+            eligibleCount: Number(parsed.eligibleCount ?? recipientsPayload.length),
+            excludedCount: Number(parsed.excludedCount ?? contactEval.excludedContacts.length),
+            attemptedCount: attempted,
+            acceptedCount: accepted,
+            deliveredCount: delivered,
+            failedCount: !res.ok && failed === 0 ? recipientsPayload.length : failed,
+            bouncedCount: Number(parsed.bouncedCount ?? 0),
+            providerUsed,
+            providerMessageIds: Array.isArray(parsed.providerMessageIds)
+              ? (parsed.providerMessageIds as string[])
+              : undefined,
+            providerStatusNote,
+            lastError: errDetail || (!res.ok ? `HTTP ${res.status}` : undefined),
+            scheduledAt: scheduledIso || null,
+            sentAt: accepted > 0 && !scheduledIso ? new Date().toISOString() : null,
+          }),
+          false
+        );
+      } catch (postSaveErr) {
+        const saveMsg = formatCampaignSaveError(postSaveErr, 'Firestore update error');
+        if (finalStatus === 'Failed') {
+          throw new Error(
+            `${errDetail || `Campaign send failed with HTTP ${res.status}.`} (Also failed to record result in Firestore: ${saveMsg})`
+          );
+        }
+        setFeedback({
+          kind: 'error',
+          text: `Emails were queued with ${providerUsed} (${accepted}/${attempted} accepted), but updating campaign history failed: ${saveMsg}`,
+        });
+        return;
+      }
 
       if (finalStatus === 'Failed') {
         throw new Error(errDetail || `Campaign send failed with HTTP ${res.status}.`);
@@ -1140,7 +1200,7 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
     } catch (e) {
       setFeedback({
         kind: 'error',
-        text: e instanceof Error ? e.message : 'Campaign send failed.',
+        text: formatCampaignSaveError(e, 'Campaign send failed.'),
       });
     } finally {
       setSendingCampaign(false);
@@ -2639,13 +2699,10 @@ export const EmailMarketingPanel: React.FC<EmailMarketingPanelProps> = ({
                         type="button"
                         disabled={sendingCampaign}
                         onClick={() => {
-                          void deleteCampaignFromFirestore(c.campaignId).catch((delErr) => {
+                          void deleteCampaignFromFirestore(c.id || c.campaignId).catch((delErr) => {
                             setFeedback({
                               kind: 'error',
-                              text:
-                                delErr instanceof Error
-                                  ? delErr.message
-                                  : 'Failed to delete campaign.',
+                              text: formatCampaignSaveError(delErr, 'Failed to delete campaign.'),
                             });
                           });
                         }}

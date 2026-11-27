@@ -476,24 +476,27 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidCampaignAllowedKeys(data) {
+      return data.keys().hasOnly([
+        'campaignId', 'title', 'type', 'subject', 'previewText',
+        'senderName', 'replyTo', 'heading', 'bodyText',
+        'bannerImageUrl', 'bannerImagePublicId', 'offerDetails', 'discountCode',
+        'ctaLabel', 'ctaUrl', 'featuredProductIds', 'blocks',
+        'audienceType', 'segmentId', 'selectedRecipientEmails', 'status',
+        'recipientCount', 'eligibleCount', 'excludedCount', 'attemptedCount', 'acceptedCount',
+        'deliveredCount', 'failedCount',
+        'bouncedCount', 'openedCount', 'clickedCount', 'unsubscribedCount',
+        'idempotencyKey', 'providerUsed', 'providerMessageIds', 'providerStatusNote', 'lastError',
+        'scheduledAt', 'sentAt', 'lastTestAt', 'lastTestRecipient',
+        'createdAt', 'updatedAt'
+      ]);
+    }
+
     function isValidCampaign(data) {
       return data.keys().hasAll([
           'campaignId', 'title', 'type', 'subject', 'previewText', 'heading',
           'bodyText', 'ctaLabel', 'ctaUrl', 'featuredProductIds', 'status',
           'recipientCount', 'deliveredCount', 'failedCount', 'createdAt', 'updatedAt'
-        ]) &&
-        data.keys().hasOnly([
-          'campaignId', 'title', 'type', 'subject', 'previewText',
-          'senderName', 'replyTo', 'heading', 'bodyText',
-          'bannerImageUrl', 'bannerImagePublicId', 'offerDetails', 'discountCode',
-          'ctaLabel', 'ctaUrl', 'featuredProductIds', 'blocks',
-          'audienceType', 'segmentId', 'selectedRecipientEmails', 'status',
-          'recipientCount', 'eligibleCount', 'excludedCount', 'attemptedCount', 'acceptedCount',
-          'deliveredCount', 'failedCount',
-          'bouncedCount', 'openedCount', 'clickedCount', 'unsubscribedCount',
-          'idempotencyKey', 'providerUsed', 'providerMessageIds', 'providerStatusNote', 'lastError',
-          'scheduledAt', 'sentAt', 'lastTestAt', 'lastTestRecipient',
-          'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.campaignId) &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 160 &&
@@ -898,19 +901,29 @@ service cloud.firestore {
       allow delete: if isValidId(enquiryId) && isAdmin();
     }
 
-    // 9. Email Marketing Campaigns (Strictly Admin-only)
+    // 9. Email Marketing Campaigns (Strictly Admin-only; supports safe updates on legacy & current documents)
     match /campaigns/{campaignId} {
       allow get: if isValidId(campaignId) && isAdmin();
       allow list: if isAdmin();
       allow create: if isValidId(campaignId) && isAdmin() && isValidCampaign(incoming()) &&
+        isValidCampaignAllowedKeys(incoming()) &&
         incoming().campaignId == campaignId &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isValidId(campaignId) && isAdmin() && isValidCampaign(incoming()) &&
-        incoming().campaignId == existing().campaignId &&
-        incoming().createdAt == existing().createdAt &&
+        (
+          ('campaignId' in existing() && isValidId(existing().campaignId))
+            ? incoming().campaignId == existing().campaignId
+            : incoming().campaignId == campaignId
+        ) &&
+        (
+          ('createdAt' in existing() && existing().createdAt is timestamp)
+            ? incoming().createdAt == existing().createdAt
+            : incoming().createdAt == request.time
+        ) &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly([
+          'campaignId', 'createdAt',
           'title', 'type', 'subject', 'previewText', 'senderName', 'replyTo',
           'heading', 'bodyText', 'bannerImageUrl', 'bannerImagePublicId',
           'offerDetails', 'discountCode', 'ctaLabel', 'ctaUrl',

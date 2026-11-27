@@ -125,6 +125,52 @@ export function isStrictEmailAddress(raw: unknown): raw is string {
   );
 }
 
+export const VALID_CAMPAIGN_TYPES: readonly CampaignType[] = [
+  'New Product Launch',
+  'New Collection Launch',
+  'Corporate Uniform Campaign',
+  'New Customer Welcome',
+  'Best Sellers',
+  'Seasonal Offer',
+  'Custom Uniform Enquiry',
+  'Product Announcement',
+  'Minimal Editorial',
+  'Festival Offer',
+  'Seasonal Collection',
+  'Exclusive Discount',
+  'Bulk Institutional Offer',
+  'Catalogue Announcement',
+  'Re-engagement',
+  'Brand Update',
+] as const;
+
+export const VALID_EMAIL_AUDIENCE_TYPES: readonly EmailAudienceType[] = [
+  'all-eligible',
+  'segment',
+  'selected',
+  'opted-in-group',
+] as const;
+
+export function normalizeCampaignType(raw: unknown): CampaignType {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    const exact = VALID_CAMPAIGN_TYPES.find((t) => t === trimmed);
+    if (exact) return exact;
+    const ci = VALID_CAMPAIGN_TYPES.find((t) => t.toLowerCase() === trimmed.toLowerCase());
+    if (ci) return ci;
+  }
+  return 'Brand Update';
+}
+
+export function normalizeAudienceType(raw: unknown): EmailAudienceType {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    const match = VALID_EMAIL_AUDIENCE_TYPES.find((a) => a === trimmed);
+    if (match) return match;
+  }
+  return 'all-eligible';
+}
+
 function mapDocToProduct(id: string, data: Record<string, unknown>): Product {
   const images = Array.isArray(data.images) ? (data.images as string[]) : [];
   const imagePublicIds = Array.isArray(data.imagePublicIds)
@@ -506,9 +552,9 @@ function mapDocToNewsletterSubscriber(
 function mapDocToCampaign(id: string, data: Record<string, unknown>): EmailCampaign {
   return {
     id,
-    campaignId: (data.campaignId as string) || id,
+    campaignId: (typeof data.campaignId === 'string' && data.campaignId.trim()) || id,
     title: (data.title as string) || '',
-    type: (data.type as CampaignType) || 'Brand Update',
+    type: normalizeCampaignType(data.type),
     subject: (data.subject as string) || '',
     previewText: (data.previewText as string) || '',
     senderName: typeof data.senderName === 'string' ? data.senderName : undefined,
@@ -526,7 +572,7 @@ function mapDocToCampaign(id: string, data: Record<string, unknown>): EmailCampa
       ? (data.featuredProductIds as string[])
       : [],
     blocks: Array.isArray(data.blocks) ? (data.blocks as EmailContentBlock[]) : [],
-    audienceType: (data.audienceType as EmailAudienceType) || 'all-eligible',
+    audienceType: normalizeAudienceType(data.audienceType),
     segmentId: (data.segmentId as EmailSegmentId) || 'all-eligible',
     selectedRecipientEmails: Array.isArray(data.selectedRecipientEmails)
       ? (data.selectedRecipientEmails as string[])
@@ -536,7 +582,12 @@ function mapDocToCampaign(id: string, data: Record<string, unknown>): EmailCampa
     eligibleCount: typeof data.eligibleCount === 'number' ? data.eligibleCount : undefined,
     excludedCount: typeof data.excludedCount === 'number' ? data.excludedCount : undefined,
     attemptedCount: typeof data.attemptedCount === 'number' ? data.attemptedCount : undefined,
-    acceptedCount: typeof data.acceptedCount === 'number' ? data.acceptedCount : undefined,
+    acceptedCount:
+      typeof data.acceptedCount === 'number'
+        ? data.acceptedCount
+        : typeof data.sentCount === 'number'
+          ? data.sentCount
+          : undefined,
     deliveredCount: typeof data.deliveredCount === 'number' ? data.deliveredCount : 0,
     failedCount: typeof data.failedCount === 'number' ? data.failedCount : 0,
     bouncedCount: typeof data.bouncedCount === 'number' ? data.bouncedCount : 0,
@@ -2463,9 +2514,20 @@ export async function saveCampaignToFirestore(
         .slice(0, 500)
     : null;
 
+  const clampCount = (val: unknown): number => {
+    const num = Number(val);
+    if (!Number.isFinite(num)) return 0;
+    return Math.min(1_000_000, Math.max(0, Math.trunc(num)));
+  };
+
+  const clampOptionalCount = (val: unknown): number | null => {
+    if (val === undefined || val === null) return null;
+    return clampCount(val);
+  };
+
   const payload = {
     title: cleanTitle,
-    type: input.type,
+    type: normalizeCampaignType(input.type),
     subject: cleanSubject,
     previewText: (input.previewText || '').trim().slice(0, 240),
     senderName: input.senderName ? input.senderName.trim().slice(0, 120) : null,
@@ -2482,25 +2544,21 @@ export async function saveCampaignToFirestore(
     ctaUrl: (input.ctaUrl || '').trim().slice(0, 2048),
     featuredProductIds: cleanFeaturedIds,
     blocks: cleanBlocks,
-    audienceType: input.audienceType || 'all-eligible',
+    audienceType: normalizeAudienceType(input.audienceType),
     segmentId: (input.segmentId || 'all-eligible').slice(0, 80),
     selectedRecipientEmails: cleanSelectedEmails,
     status: input.status,
-    recipientCount: Math.max(0, Number(input.recipientCount) || 0),
-    eligibleCount:
-      input.eligibleCount !== undefined ? Math.max(0, Number(input.eligibleCount) || 0) : null,
-    excludedCount:
-      input.excludedCount !== undefined ? Math.max(0, Number(input.excludedCount) || 0) : null,
-    attemptedCount:
-      input.attemptedCount !== undefined ? Math.max(0, Number(input.attemptedCount) || 0) : null,
-    acceptedCount:
-      input.acceptedCount !== undefined ? Math.max(0, Number(input.acceptedCount) || 0) : null,
-    deliveredCount: Math.max(0, Number(input.deliveredCount) || 0),
-    failedCount: Math.max(0, Number(input.failedCount) || 0),
-    bouncedCount: Math.max(0, Number(input.bouncedCount) || 0),
-    openedCount: Math.max(0, Number(input.openedCount) || 0),
-    clickedCount: Math.max(0, Number(input.clickedCount) || 0),
-    unsubscribedCount: Math.max(0, Number(input.unsubscribedCount) || 0),
+    recipientCount: clampCount(input.recipientCount),
+    eligibleCount: clampOptionalCount(input.eligibleCount),
+    excludedCount: clampOptionalCount(input.excludedCount),
+    attemptedCount: clampOptionalCount(input.attemptedCount),
+    acceptedCount: clampOptionalCount(input.acceptedCount),
+    deliveredCount: clampCount(input.deliveredCount),
+    failedCount: clampCount(input.failedCount),
+    bouncedCount: clampCount(input.bouncedCount),
+    openedCount: clampCount(input.openedCount),
+    clickedCount: clampCount(input.clickedCount),
+    unsubscribedCount: clampCount(input.unsubscribedCount),
     idempotencyKey: input.idempotencyKey ? input.idempotencyKey.trim().slice(0, 128) : null,
     providerUsed: input.providerUsed ? input.providerUsed.slice(0, 40) : null,
     providerMessageIds: cleanProviderIds,
@@ -2508,9 +2566,9 @@ export async function saveCampaignToFirestore(
       ? input.providerStatusNote.trim().slice(0, 400)
       : null,
     lastError: input.lastError ? input.lastError.slice(0, 500) : null,
-    scheduledAt: input.scheduledAt || null,
-    sentAt: input.sentAt || null,
-    lastTestAt: input.lastTestAt || null,
+    scheduledAt: input.scheduledAt ? String(input.scheduledAt).slice(0, 64) : null,
+    sentAt: input.sentAt ? String(input.sentAt).slice(0, 64) : null,
+    lastTestAt: input.lastTestAt ? String(input.lastTestAt).slice(0, 64) : null,
     lastTestRecipient: input.lastTestRecipient
       ? input.lastTestRecipient.trim().slice(0, 160)
       : null,
@@ -2519,14 +2577,20 @@ export async function saveCampaignToFirestore(
 
   const docRef = doc(db, 'campaigns', id);
   let performCreate = isNew;
+  let existingData: Record<string, unknown> | null = null;
   if (!isNew) {
     try {
       const existingSnap = await getDoc(docRef);
       if (!existingSnap.exists()) {
         performCreate = true;
+      } else {
+        existingData = existingSnap.data();
       }
-    } catch {
-      // Keep caller's isNew expectation if pre-check fails
+    } catch (readErr) {
+      const msg = readErr instanceof Error ? readErr.message : String(readErr);
+      if (/permission-denied|Missing or insufficient permissions/i.test(msg)) {
+        handleFirestoreError(readErr, OperationType.GET, `campaigns/${id}`);
+      }
     }
   }
 
@@ -2538,7 +2602,19 @@ export async function saveCampaignToFirestore(
         createdAt: serverTimestamp(),
       });
     } else {
-      await updateDoc(docRef, payload);
+      const updatePayload: Record<string, unknown> = { ...payload };
+      if (existingData) {
+        const hasValidExistingCampaignId =
+          typeof existingData.campaignId === 'string' &&
+          /^[a-zA-Z0-9_-]{1,128}$/.test(existingData.campaignId);
+        if (!hasValidExistingCampaignId) {
+          updatePayload.campaignId = id;
+        }
+        if (!(existingData.createdAt instanceof Timestamp)) {
+          updatePayload.createdAt = serverTimestamp();
+        }
+      }
+      await updateDoc(docRef, updatePayload);
     }
     return id;
   } catch (error) {
