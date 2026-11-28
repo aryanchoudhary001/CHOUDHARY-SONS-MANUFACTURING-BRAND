@@ -1587,6 +1587,43 @@ export interface BlogPost {
   updatedAt?: string;
 }
 
+export type SeoPageKey =
+  | 'home'
+  | 'products'
+  | 'categories'
+  | 'custom-uniforms'
+  | 'industries'
+  | 'bulk-orders'
+  | 'about'
+  | 'contact'
+  | 'journal';
+
+export interface SeoPageEntry {
+  title: string;
+  description: string;
+}
+
+export interface SeoSettingsSnapshot {
+  siteTitle: string;
+  siteDescription: string;
+  defaultKeywords: string[];
+  faviconUrl: string;
+  faviconPublicId?: string;
+  appleTouchIconUrl?: string;
+  socialImageUrl: string;
+  socialImagePublicId?: string;
+  pages: Record<SeoPageKey, SeoPageEntry>;
+}
+
+export interface SeoSettingsConfig extends SeoSettingsSnapshot {
+  version: 1;
+  publishStatus?: 'published' | 'draft';
+  draftState?: SeoSettingsSnapshot | null;
+  publishedAt?: string | null;
+  draftUpdatedAt?: string | null;
+  updatedAt?: string;
+}
+
 export interface BrandSettings {
   logoDataUrl: string | null;
   logoPublicId?: string | null;
@@ -1615,6 +1652,7 @@ export interface BrandSettings {
   homepageLayout?: HomepageLayoutConfig;
   customUniformStudio?: CustomUniformStudioConfig;
   brandIdentity?: BrandIdentityConfig;
+  seoConfig?: SeoSettingsConfig;
   emailTemplates?: EmailTemplateItem[];
   newsletterConfig?: NewsletterConfig;
 }
@@ -1655,6 +1693,7 @@ export type AdminTab =
   | 'journal'
   | 'banners'
   | 'branding'
+  | 'seo'
   | 'theme-studio'
   | 'content'
   | 'settings';

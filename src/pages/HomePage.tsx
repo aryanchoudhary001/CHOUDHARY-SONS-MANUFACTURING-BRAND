@@ -1131,20 +1131,23 @@ export const HomePage: React.FC<HomePageProps> = ({
             className="py-14 sm:py-20 bg-[#FAFAFA] border-b border-[#EFEFEF]"
           >
             <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
-              <div className="max-w-2xl mb-10">
+              <div className="max-w-3xl mb-10">
                 {section.kicker && (
                   <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-neutral-500">
                     {section.kicker}
                   </p>
                 )}
                 <h2 className="mt-2 font-display text-2xl sm:text-3xl font-semibold tracking-[-0.025em] text-black text-balance">
-                  {section.title || 'Built for Teams That Cannot Compromise on Presentation'}
+                  {section.title || 'Uniform Manufacturer in India Built for Presentation'}
                 </h2>
                 {section.subtitle && (
                   <p className="mt-2.5 text-sm text-neutral-600 leading-relaxed">
                     {section.subtitle}
                   </p>
                 )}
+                <p className="mt-3 text-sm text-neutral-700 leading-relaxed">
+                  CHOUDHARY &amp; SONS is a uniform manufacturing and supply business serving corporate, industrial, healthcare, hospitality, educational and institutional requirements. As a dedicated corporate uniform manufacturer and industrial uniform supplier, we produce formal uniforms, technician uniforms, hospital and healthcare uniforms, hospitality uniforms, school uniforms, security uniforms, and customised uniforms tailored for bulk uniform orders across India.
+                </p>
               </div>
 
               <div

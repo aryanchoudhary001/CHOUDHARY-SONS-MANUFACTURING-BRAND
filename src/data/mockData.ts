@@ -1,3 +1,4 @@
+import { normalizeSeoSettingsConfig } from '../config/seoConfig';
 import {
   BrandSettings,
   Category,
@@ -27,6 +28,7 @@ export const INITIAL_BRAND_SETTINGS: BrandSettings = {
   defaultMoq: 25,
   themePreset: 'elite-black',
   animationPreset: 'luxury-motion',
+  seoConfig: normalizeSeoSettingsConfig(),
 };
 
 export const INITIAL_CATEGORIES: Category[] = [

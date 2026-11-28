@@ -1,12 +1,18 @@
 {
   "name": "CHOUDHARY & SONS",
   "short_name": "CHOUDHARY & SONS",
-  "description": "Your Trusted Uniform Manufacturer. Tailored corporate, industrial, technician, hospitality, healthcare, and bespoke institutional uniforms.",
+  "description": "CHOUDHARY & SONS is a trusted uniform manufacturer and supplier in India, offering formal uniforms, corporate wear, industrial uniforms, technician uniforms, hospitality uniforms, healthcare uniforms and customised uniforms.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#000000",
   "icons": [
+    {
+      "src": "/favicon-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "/icon-192x192.png",
       "sizes": "192x192",

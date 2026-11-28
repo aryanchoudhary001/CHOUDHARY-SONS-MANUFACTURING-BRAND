@@ -536,13 +536,13 @@ export const BrandIdentityStudioPanel: React.FC<BrandIdentityStudioPanelProps> =
 
           <div className="p-3.5 bg-[#FAFAFA] border border-[#EAEAEA] flex items-center gap-3">
             <img
-              src="/icon-192x192.png"
-              alt="PWA 192px Icon"
+              src="/favicon-192x192.png"
+              alt="Google Search & PWA 192px Icon"
               className="w-10 h-10 object-contain border border-black/10 rounded-md shrink-0"
             />
             <div className="text-[11px] text-neutral-600 leading-snug">
-              <p className="font-semibold text-black">PWA &amp; Organization Schema Active</p>
-              <p>Linked via site.webmanifest, apple-touch-icon, and Organization JSON-LD.</p>
+              <p className="font-semibold text-black">favicon-192x192.png &amp; Schema Active</p>
+              <p>Linked via favicon pack, site.webmanifest, apple-touch-icon, and Organization JSON-LD.</p>
             </div>
           </div>
         </div>

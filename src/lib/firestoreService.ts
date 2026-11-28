@@ -40,6 +40,7 @@ import {
 } from '../config/storefrontStudio';
 import { normalizeCustomUniformStudioConfig } from '../config/customUniformStudio';
 import { normalizeBrandIdentityConfig } from '../config/brandIdentity';
+import { normalizeSeoSettingsConfig } from '../config/seoConfig';
 import { normalizeProductImageStudio } from './productImageStudio';
 import {
   DEFAULT_BLOG_CATEGORIES,
@@ -86,6 +87,7 @@ import {
   QuotationStatus,
   SavedAddress,
   SavedUniformDesign,
+  SeoSettingsConfig,
   SilhouetteItem,
   SubscriberStatus,
   ThemePresetId,
@@ -915,6 +917,11 @@ export function subscribePublicSiteContent(onData: (settings: Partial<BrandSetti
           if (data.brandIdentity && typeof data.brandIdentity === 'object') {
             merged.brandIdentity = normalizeBrandIdentityConfig(
               data.brandIdentity as Partial<BrandIdentityConfig>
+            );
+          }
+          if (data.seoConfig && typeof data.seoConfig === 'object') {
+            merged.seoConfig = normalizeSeoSettingsConfig(
+              data.seoConfig as Partial<SeoSettingsConfig>
             );
           }
         } else if (d.id === 'about') {
@@ -1834,6 +1841,21 @@ export async function saveBrandIdentityConfigToFirestore(
     }
   }
   await saveSiteContentDoc('branding', payload);
+}
+
+export async function saveSeoConfigToFirestore(
+  config: Partial<SeoSettingsConfig>
+): Promise<SeoSettingsConfig> {
+  const normalized = stripUndefinedFields(
+    normalizeSeoSettingsConfig({
+      ...config,
+      updatedAt: new Date().toISOString(),
+    })
+  );
+  await saveSiteContentDoc('branding', {
+    seoConfig: normalized,
+  });
+  return normalized;
 }
 
 export async function saveHomepageLayoutDraftToFirestore(

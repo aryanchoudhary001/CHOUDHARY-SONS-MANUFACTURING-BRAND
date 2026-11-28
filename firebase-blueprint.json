@@ -232,6 +232,10 @@
           "type": "object",
           "description": "Official CS monogram assets, placement toggles, loading screen configuration, and inspirational quotation collection."
         },
+        "seoConfig": {
+          "type": "object",
+          "description": "Global and per-page SEO metadata, keywords, social share image, and favicon overrides managed by Admin."
+        },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["docId", "updatedAt"]

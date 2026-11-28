@@ -852,37 +852,45 @@ export function createApiApp(): Express {
   const emailLimiter = createRateLimiter('email', 20, 60_000);
 
   // --- SEO ENDPOINTS ---
+  const resolveSeoBaseUrl = (req: Request): string => {
+    const forwardedHost = String(req.headers['x-forwarded-host'] || req.get('host') || '');
+    const lowerHost = forwardedHost.toLowerCase();
+    if (lowerHost.includes('localhost') || lowerHost.includes('127.0.0.1')) {
+      const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+      return `${proto}://${forwardedHost}`;
+    }
+    return 'https://choudharyandsons.co.in';
+  };
+
   app.get('/robots.txt', (req: Request, res: Response) => {
-    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
-    const host = req.headers['x-forwarded-host'] || req.get('host') || 'choudharyandsons.co.in';
-    const baseUrl = `${proto}://${host}`;
+    const baseUrl = resolveSeoBaseUrl(req);
     res.type('text/plain').send(
-      `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /admin/login\nDisallow: /account\nDisallow: /api/\n\nSitemap: ${baseUrl}/sitemap.xml\n`
+      `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /admin/login\nDisallow: /account\nDisallow: /login\nDisallow: /register\nDisallow: /email-preferences\nDisallow: /unsubscribe\nDisallow: /api/\n\nSitemap: ${baseUrl}/sitemap.xml\n`
     );
   });
 
   app.get(
     '/sitemap.xml',
     asyncHandler(async (req: Request, res: Response) => {
-      const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
-      const host = req.headers['x-forwarded-host'] || req.get('host') || 'choudharyandsons.co.in';
-      const baseUrl = `${proto}://${host}`;
+      const baseUrl = resolveSeoBaseUrl(req);
       const publicPaths: { path: string; changefreq: string; priority: string }[] = [
         { path: '/', changefreq: 'weekly', priority: '1.0' },
         { path: '/products', changefreq: 'weekly', priority: '0.9' },
-        { path: '/categories', changefreq: 'weekly', priority: '0.8' },
-        { path: '/custom-uniforms', changefreq: 'monthly', priority: '0.8' },
+        { path: '/categories', changefreq: 'weekly', priority: '0.85' },
+        { path: '/custom-uniforms', changefreq: 'monthly', priority: '0.85' },
         { path: '/industries', changefreq: 'monthly', priority: '0.8' },
         { path: '/journal', changefreq: 'daily', priority: '0.85' },
-        { path: '/bulk-orders', changefreq: 'monthly', priority: '0.8' },
-        { path: '/about', changefreq: 'monthly', priority: '0.7' },
-        { path: '/contact', changefreq: 'monthly', priority: '0.7' },
+        { path: '/bulk-orders', changefreq: 'monthly', priority: '0.85' },
+        { path: '/about', changefreq: 'monthly', priority: '0.75' },
+        { path: '/contact', changefreq: 'monthly', priority: '0.75' },
       ];
       const today = new Date().toISOString().slice(0, 10);
       const nowMs = Date.now();
 
-      const dynamicBlogUrls: { loc: string; lastmod: string; changefreq: string; priority: string }[] =
-        [];
+      type SitemapEntry = { loc: string; lastmod: string; changefreq: string; priority: string };
+      const dynamicBlogUrls: SitemapEntry[] = [];
+      const dynamicCategoryUrls: SitemapEntry[] = [];
+      const dynamicProductUrls: SitemapEntry[] = [];
 
       try {
         const { projectId, databaseId } = resolveFirebaseConfig();
@@ -890,83 +898,150 @@ export function createApiApp(): Express {
           projectId
         )}/databases/${encodeURIComponent(databaseId)}/documents:runQuery`;
 
-        const resp = await fetchWithServerTimeout(
-          endpoint,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              structuredQuery: {
-                from: [{ collectionId: 'blog_posts' }],
-                where: {
-                  fieldFilter: {
-                    field: { fieldPath: 'status' },
-                    op: 'EQUAL',
-                    value: { stringValue: 'published' },
-                  },
-                },
-                limit: 200,
-              },
-            }),
-          },
-          3_000
-        );
+        type FirestoreQueryRow = {
+          document?: {
+            updateTime?: string;
+            fields?: Record<
+              string,
+              { stringValue?: string; booleanValue?: boolean }
+            >;
+          };
+        };
 
-        if (resp.ok) {
-          const rows = (await resp.json()) as Array<{
-            document?: {
-              updateTime?: string;
-              fields?: Record<string, { stringValue?: string }>;
-            };
-          }>;
-          const seenSlugs = new Set<string>();
-          for (const row of rows) {
-            const fields = row.document?.fields;
-            if (!fields) continue;
-            const statusVal = fields.status?.stringValue || '';
-            const slugVal = (fields.slug?.stringValue || '').trim();
-            if (statusVal !== 'published' || !/^[a-z0-9-]+$/.test(slugVal) || seenSlugs.has(slugVal)) {
-              continue;
-            }
-            const publishedAtStr = fields.publishedAt?.stringValue || '';
-            if (publishedAtStr) {
-              const parsedMs = Date.parse(publishedAtStr);
-              if (Number.isFinite(parsedMs) && parsedMs > nowMs) {
-                continue;
-              }
-            }
-            seenSlugs.add(slugVal);
-            const lastmod =
-              (fields.publishedAt?.stringValue || row.document?.updateTime || '').slice(0, 10) ||
-              today;
-            dynamicBlogUrls.push({
-              loc: `${baseUrl}/journal/${encodeURIComponent(slugVal)}`,
-              lastmod,
-              changefreq: 'weekly',
-              priority: '0.75',
-            });
+        const runSitemapQuery = async (structuredQuery: Record<string, unknown>) => {
+          const resp = await fetchWithServerTimeout(
+            endpoint,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ structuredQuery }),
+            },
+            3_000
+          );
+          if (!resp.ok) return [] as FirestoreQueryRow[];
+          return (await resp.json()) as FirestoreQueryRow[];
+        };
+
+        const [blogRows, categoryRows, productRows] = await Promise.all([
+          runSitemapQuery({
+            from: [{ collectionId: 'blog_posts' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'status' },
+                op: 'EQUAL',
+                value: { stringValue: 'published' },
+              },
+            },
+            limit: 200,
+          }),
+          runSitemapQuery({
+            from: [{ collectionId: 'categories' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'visible' },
+                op: 'EQUAL',
+                value: { booleanValue: true },
+              },
+            },
+            limit: 100,
+          }),
+          runSitemapQuery({
+            from: [{ collectionId: 'products' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'published' },
+                op: 'EQUAL',
+                value: { booleanValue: true },
+              },
+            },
+            limit: 300,
+          }),
+        ]);
+
+        const seenBlogSlugs = new Set<string>();
+        for (const row of blogRows) {
+          const fields = row.document?.fields;
+          if (!fields) continue;
+          const statusVal = fields.status?.stringValue || '';
+          const slugVal = (fields.slug?.stringValue || '').trim();
+          if (statusVal !== 'published' || !/^[a-z0-9-]+$/.test(slugVal) || seenBlogSlugs.has(slugVal)) {
+            continue;
           }
+          const publishedAtStr = fields.publishedAt?.stringValue || '';
+          if (publishedAtStr) {
+            const parsedMs = Date.parse(publishedAtStr);
+            if (Number.isFinite(parsedMs) && parsedMs > nowMs) continue;
+          }
+          seenBlogSlugs.add(slugVal);
+          const lastmod =
+            (fields.publishedAt?.stringValue || row.document?.updateTime || '').slice(0, 10) ||
+            today;
+          dynamicBlogUrls.push({
+            loc: `${baseUrl}/journal/${encodeURIComponent(slugVal)}`,
+            lastmod,
+            changefreq: 'weekly',
+            priority: '0.75',
+          });
+        }
+
+        const seenCategorySlugs = new Set<string>();
+        for (const row of categoryRows) {
+          const fields = row.document?.fields;
+          if (!fields) continue;
+          if (fields.active?.booleanValue === false) continue;
+          const slugVal = (fields.slug?.stringValue || '').trim();
+          if (!/^[a-z0-9-]+$/.test(slugVal) || seenCategorySlugs.has(slugVal)) continue;
+          seenCategorySlugs.add(slugVal);
+          dynamicCategoryUrls.push({
+            loc: `${baseUrl}/categories/${encodeURIComponent(slugVal)}`,
+            lastmod: (row.document?.updateTime || '').slice(0, 10) || today,
+            changefreq: 'weekly',
+            priority: '0.8',
+          });
+        }
+
+        const seenProductSlugs = new Set<string>();
+        for (const row of productRows) {
+          const fields = row.document?.fields;
+          if (!fields) continue;
+          const slugVal = (fields.slug?.stringValue || fields.id?.stringValue || '').trim();
+          if (!/^[a-zA-Z0-9_-]+$/.test(slugVal) || seenProductSlugs.has(slugVal)) continue;
+          seenProductSlugs.add(slugVal);
+          dynamicProductUrls.push({
+            loc: `${baseUrl}/products/${encodeURIComponent(slugVal)}`,
+            lastmod: (row.document?.updateTime || '').slice(0, 10) || today,
+            changefreq: 'weekly',
+            priority: '0.8',
+          });
         }
       } catch {
-        // Non-blocking fallback: still emit static & /journal routes cleanly if Firestore query times out
+        // Non-blocking fallback: still emit static routes cleanly if Firestore query times out
       }
 
-      const staticEntries = publicPaths.map(
-        (entry) =>
-          `  <url>\n    <loc>${escapeHtml(`${baseUrl}${entry.path}`)}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${entry.changefreq}</changefreq>\n    <priority>${entry.priority}</priority>\n  </url>`
+      const toXmlUrl = (entry: SitemapEntry) =>
+        `  <url>\n    <loc>${escapeHtml(entry.loc)}</loc>\n    <lastmod>${escapeHtml(entry.lastmod)}</lastmod>\n    <changefreq>${entry.changefreq}</changefreq>\n    <priority>${entry.priority}</priority>\n  </url>`;
+
+      const staticEntries = publicPaths.map((entry) =>
+        toXmlUrl({
+          loc: `${baseUrl}${entry.path}`,
+          lastmod: today,
+          changefreq: entry.changefreq,
+          priority: entry.priority,
+        })
       );
 
-      const blogEntries = dynamicBlogUrls.map(
-        (entry) =>
-          `  <url>\n    <loc>${escapeHtml(entry.loc)}</loc>\n    <lastmod>${escapeHtml(entry.lastmod)}</lastmod>\n    <changefreq>${entry.changefreq}</changefreq>\n    <priority>${entry.priority}</priority>\n  </url>`
-      );
+      const allDynamicEntries = [
+        ...dynamicCategoryUrls.map(toXmlUrl),
+        ...dynamicProductUrls.map(toXmlUrl),
+        ...dynamicBlogUrls.map(toXmlUrl),
+      ];
 
       res
         .type('application/xml')
         .send(
           `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[
             ...staticEntries,
-            ...blogEntries,
+            ...allDynamicEntries,
           ].join('\n')}\n</urlset>\n`
         );
     })

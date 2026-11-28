@@ -17,6 +17,7 @@ import {
   Eye,
   FileCheck,
   FileText,
+  Globe,
   GripVertical,
   Image as ImageIcon,
   Layers,
@@ -59,6 +60,7 @@ import { CustomUniformStudioPanel } from '../components/admin/CustomUniformStudi
 import { EmailMarketingPanel } from '../components/admin/EmailMarketingPanel';
 import { FeaturedProductsStudioPanel } from '../components/admin/FeaturedProductsStudioPanel';
 import { HomepageLayoutStudioPanel } from '../components/admin/HomepageLayoutStudioPanel';
+import { SeoBrandControlPanel } from '../components/admin/SeoBrandControlPanel';
 import {
   ProductImageStudioModal,
   type StudioTabId,
@@ -215,6 +217,7 @@ const SIDEBAR_ITEMS: SidebarItemDef[] = [
   { id: 'custom-uniforms', label: 'Custom Uniform Studio', group: 'Storefront Studio', keywords: 'customise builder industries fabrics colors branding guide', icon: Sparkles },
   { id: 'banners', label: 'Homepage Banners', group: 'Storefront Studio', keywords: 'hero slider campaign images', icon: ImageIcon },
   { id: 'branding', label: 'Brand Identity & Loader', group: 'Storefront Studio', keywords: 'logo monogram loader quotes favicon branding footer', icon: Palette },
+  { id: 'seo', label: 'SEO & Google Identity', group: 'Storefront Studio', keywords: 'seo google search meta description favicon sitemap keywords', icon: Globe },
   { id: 'journal', label: 'Blog & Journal', group: 'Storefront Studio', keywords: 'articles blog journal seo insights categories', icon: BookOpen },
   { id: 'content', label: 'Website Content', group: 'Storefront Studio', keywords: 'about contact policies', icon: FileText },
   { id: 'settings', label: 'Settings', group: 'System', keywords: 'admins firebase cloudinary security', icon: Settings },
@@ -3370,6 +3373,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {activeTab === 'branding' && (
             <BrandIdentityStudioPanel
               brandSettings={brandSettings}
+              onNotify={notify}
+              onDirtyChange={setStudioDirty}
+            />
+          )}
+
+          {/* 8Y. SEO, GOOGLE SEARCH IDENTITY & FAVICON STUDIO */}
+          {activeTab === 'seo' && (
+            <SeoBrandControlPanel
+              brandSettings={brandSettings}
+              blogPostCount={blogPosts.length}
+              onNavigateTab={requestTabChange}
               onNotify={notify}
               onDirtyChange={setStudioDirty}
             />

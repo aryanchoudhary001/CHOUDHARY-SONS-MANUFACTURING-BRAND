@@ -38,6 +38,11 @@ import {
   INITIAL_PRODUCTS,
 } from './data/mockData';
 import { resolveEffectiveSilhouettes } from './lib/catalogLibraries';
+import {
+  CANONICAL_SITE_ORIGIN,
+  DEFAULT_BRAND_ORG_NAME,
+  normalizeSeoSettingsConfig,
+} from './config/seoConfig';
 import { applySeoMeta, toAbsoluteAssetUrl } from './lib/seo';
 import { auth, testConnection, verifyAdminAccess } from './lib/firebase';
 import {
@@ -122,6 +127,12 @@ function routeFromPathname(pathname: string): PageRoute {
   if (clean.startsWith('/journal/') && clean.slice('/journal/'.length).trim().length > 0) {
     return 'journal-article';
   }
+  if (clean.startsWith('/products/') && clean.slice('/products/'.length).trim().length > 0) {
+    return 'product-detail';
+  }
+  if (clean.startsWith('/categories/') && clean.slice('/categories/'.length).trim().length > 0) {
+    return 'products';
+  }
   switch (clean) {
     case '/admin/login':
       return 'admin-login';
@@ -167,7 +178,35 @@ function blogSlugFromPathname(pathname: string): string {
   }
 }
 
-function pathnameFromRoute(route: PageRoute, blogSlug?: string): string {
+function productSlugFromPathname(pathname: string): string {
+  const clean = pathname.replace(/\/+$/, '');
+  if (!clean.startsWith('/products/')) return '';
+  const raw = clean.slice('/products/'.length).split('/')[0] || '';
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function categorySlugFromPathname(pathname: string): 'all' | CategorySlug {
+  const clean = pathname.replace(/\/+$/, '');
+  if (!clean.startsWith('/categories/')) return 'all';
+  const raw = clean.slice('/categories/'.length).split('/')[0] || '';
+  if (!raw) return 'all';
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function pathnameFromRoute(
+  route: PageRoute,
+  blogSlug?: string,
+  productSlug?: string,
+  categorySlug?: 'all' | CategorySlug
+): string {
   switch (route) {
     case 'admin-login':
       return '/admin/login';
@@ -184,7 +223,9 @@ function pathnameFromRoute(route: PageRoute, blogSlug?: string): string {
     case 'unsubscribe':
       return '/unsubscribe';
     case 'products':
-      return '/products';
+      return categorySlug && categorySlug !== 'all'
+        ? `/categories/${encodeURIComponent(categorySlug)}`
+        : '/products';
     case 'categories':
       return '/categories';
     case 'custom-uniforms':
@@ -202,7 +243,7 @@ function pathnameFromRoute(route: PageRoute, blogSlug?: string): string {
     case 'contact':
       return '/contact';
     case 'product-detail':
-      return '/products';
+      return productSlug ? `/products/${encodeURIComponent(productSlug)}` : '/products';
     case 'home':
     default:
       return '/';
@@ -216,8 +257,21 @@ export default function App() {
   const [activeBlogSlug, setActiveBlogSlug] = useState<string>(() =>
     blogSlugFromPathname(window.location.pathname)
   );
-  const [selectedCategory, setSelectedCategory] = useState<'all' | CategorySlug>('all');
-  const [activeProduct, setActiveProduct] = useState<Product | null>(null);
+  const [activeProductSlug, setActiveProductSlug] = useState<string>(() =>
+    productSlugFromPathname(window.location.pathname)
+  );
+  const [selectedCategory, setSelectedCategory] = useState<'all' | CategorySlug>(() =>
+    categorySlugFromPathname(window.location.pathname)
+  );
+  const [activeProduct, setActiveProduct] = useState<Product | null>(() => {
+    const initialSlug = productSlugFromPathname(window.location.pathname);
+    if (!initialSlug) return null;
+    return (
+      INITIAL_PRODUCTS.find(
+        (p) => p.slug === initialSlug || p.id === initialSlug || p.productId === initialSlug
+      ) || null
+    );
+  });
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [bulkPrefillProduct, setBulkPrefillProduct] = useState<Product | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
@@ -295,16 +349,47 @@ export default function App() {
         null
       : null;
 
-  // Dynamic SEO page titles, Open Graph, Twitter cards & JSON-LD structured data per route
+  // Hydrate deep-linked /products/:slug route from live Firestore catalog
   useEffect(() => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const defaultOgImage = OFFICIAL_MONOGRAM_BADGE_URL;
-    const baseOrgName = 'CHOUDHARY & SONS';
+    if (route !== 'product-detail' || !activeProductSlug) return;
+    const matched =
+      publicProducts.find(
+        (p) =>
+          p.slug === activeProductSlug ||
+          p.id === activeProductSlug ||
+          p.productId === activeProductSlug
+      ) ||
+      INITIAL_PRODUCTS.find(
+        (p) =>
+          p.slug === activeProductSlug ||
+          p.id === activeProductSlug ||
+          p.productId === activeProductSlug
+      ) ||
+      null;
+    if (matched) {
+      setActiveProduct(matched);
+    }
+  }, [route, activeProductSlug, publicProducts]);
 
-    let title = 'CHOUDHARY & SONS | Your Trusted Uniform Manufacturer';
-    let description =
-      'CHOUDHARY & SONS — Your Trusted Uniform Manufacturer. Precision-tailored corporate, formal, industrial, hospitality, technician, and institutional uniforms engineered in India.';
-    let canonicalPath = pathnameFromRoute(route, activeBlogSlug);
+  // Dynamic SEO page titles, meta descriptions, keywords, Open Graph, Twitter cards & JSON-LD structured data per route
+  useEffect(() => {
+    const origin = CANONICAL_SITE_ORIGIN;
+    const seoConfig = normalizeSeoSettingsConfig(brandSettings.seoConfig);
+    const defaultOgImage = seoConfig.socialImageUrl || OFFICIAL_MONOGRAM_BADGE_URL;
+    const baseOrgName = DEFAULT_BRAND_ORG_NAME;
+    const activeCatObj =
+      selectedCategory !== 'all'
+        ? publicCategories.find((c) => c.slug === selectedCategory) || null
+        : null;
+
+    let title = seoConfig.pages.home.title || seoConfig.siteTitle;
+    let description = seoConfig.pages.home.description || seoConfig.siteDescription;
+    let canonicalPath = pathnameFromRoute(
+      route,
+      activeBlogSlug,
+      activeProduct?.slug || activeProductSlug,
+      selectedCategory
+    );
     let ogType: 'website' | 'article' | 'product' = 'website';
     let imageUrl = defaultOgImage;
     let robots = 'index, follow';
@@ -314,8 +399,14 @@ export default function App() {
     let jsonLd: Record<string, unknown> | Array<Record<string, unknown>> | undefined;
 
     if (route === 'product-detail' && activeProduct) {
-      title = `${activeProduct.name} | ${baseOrgName}`;
-      description = `${activeProduct.name} (${activeProduct.fabric}, ${activeProduct.gsm}) — ${activeProduct.description.slice(0, 145)}`;
+      const prodSlug = activeProduct.slug || activeProduct.id;
+      canonicalPath = `/products/${encodeURIComponent(prodSlug)}`;
+      const prodUrl = `${origin}${canonicalPath}`;
+      title = `${activeProduct.name} | ${activeProduct.categoryName} | ${baseOrgName}`;
+      description = `${activeProduct.name} (${activeProduct.fabric}, ${activeProduct.gsm}) — ${activeProduct.description}`.slice(
+        0,
+        160
+      );
       ogType = 'product';
       imageUrl = activeProduct.imageUrl || activeProduct.images?.[0] || defaultOgImage;
       jsonLd = [
@@ -324,11 +415,14 @@ export default function App() {
           '@type': 'Product',
           name: activeProduct.name,
           sku: activeProduct.sku,
+          category: activeProduct.categoryName,
           description: activeProduct.description,
+          url: prodUrl,
           image: toAbsoluteAssetUrl(imageUrl),
           brand: { '@type': 'Brand', name: baseOrgName },
           offers: {
             '@type': 'Offer',
+            url: prodUrl,
             priceCurrency: 'INR',
             price: activeProduct.salePrice || activeProduct.price,
             availability:
@@ -343,7 +437,7 @@ export default function App() {
           itemListElement: [
             { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
             { '@type': 'ListItem', position: 2, name: 'Products', item: `${origin}/products` },
-            { '@type': 'ListItem', position: 3, name: activeProduct.name },
+            { '@type': 'ListItem', position: 3, name: activeProduct.name, item: prodUrl },
           ],
         },
       ];
@@ -352,7 +446,7 @@ export default function App() {
       description =
         activeBlogPost.seoDescription ||
         activeBlogPost.excerpt ||
-        activeBlogPost.introduction.slice(0, 155);
+        activeBlogPost.introduction.slice(0, 158);
       canonicalPath =
         activeBlogPost.canonicalUrl ||
         `/journal/${encodeURIComponent(activeBlogPost.slug)}`;
@@ -386,7 +480,7 @@ export default function App() {
             name: baseOrgName,
             logo: {
               '@type': 'ImageObject',
-              url: toAbsoluteAssetUrl(OFFICIAL_MONOGRAM_BADGE_URL),
+              url: `${origin}/favicon-192x192.png`,
             },
           },
         },
@@ -401,9 +495,8 @@ export default function App() {
         },
       ];
     } else if (route === 'journal' || route === 'journal-article') {
-      title = 'Journal | Uniform Insights & Manufacturing News | CHOUDHARY & SONS';
-      description =
-        'Technical guides on corporate suiting fabrics, GSM performance, FR workwear safety, hospitality uniform programs, and institutional B2B sourcing.';
+      title = seoConfig.pages.journal.title;
+      description = seoConfig.pages.journal.description;
       canonicalPath = '/journal';
       jsonLd = {
         '@context': 'https://schema.org',
@@ -413,20 +506,126 @@ export default function App() {
           { '@type': 'ListItem', position: 2, name: 'Journal', item: `${origin}/journal` },
         ],
       };
+    } else if (route === 'products' && activeCatObj) {
+      canonicalPath = `/categories/${encodeURIComponent(activeCatObj.slug)}`;
+      const catUrl = `${origin}${canonicalPath}`;
+      title = `${activeCatObj.name} | Manufacturer & Bulk Supplier | ${baseOrgName}`;
+      description = `${activeCatObj.shortDesc} Engineered in ${activeCatObj.fabricFocus}. ${activeCatObj.moqNote} from ${baseOrgName}.`.slice(
+        0,
+        160
+      );
+      imageUrl = activeCatObj.imageUrl || defaultOgImage;
+      jsonLd = [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: activeCatObj.name,
+          description,
+          url: catUrl,
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+            { '@type': 'ListItem', position: 2, name: 'Categories', item: `${origin}/categories` },
+            { '@type': 'ListItem', position: 3, name: activeCatObj.name, item: catUrl },
+          ],
+        },
+      ];
     } else if (route === 'products') {
-      title = 'Uniform Catalogue & Collections | CHOUDHARY & SONS';
+      title = seoConfig.pages.products.title;
+      description = seoConfig.pages.products.description;
+      canonicalPath = '/products';
+      jsonLd = [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: 'CHOUDHARY & SONS Uniform Catalogue',
+          description,
+          url: `${origin}/products`,
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+            { '@type': 'ListItem', position: 2, name: 'Shop All Uniforms', item: `${origin}/products` },
+          ],
+        },
+      ];
     } else if (route === 'categories') {
-      title = 'Uniform Categories | CHOUDHARY & SONS';
+      title = seoConfig.pages.categories.title;
+      description = seoConfig.pages.categories.description;
+      canonicalPath = '/categories';
+      jsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+          { '@type': 'ListItem', position: 2, name: 'Uniform Categories', item: `${origin}/categories` },
+        ],
+      };
     } else if (route === 'custom-uniforms') {
-      title = 'Create Your Signature Uniform | CHOUDHARY & SONS';
+      title = seoConfig.pages['custom-uniforms'].title;
+      description = seoConfig.pages['custom-uniforms'].description;
+      canonicalPath = '/custom-uniforms';
+      jsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+          { '@type': 'ListItem', position: 2, name: 'Customise Uniforms', item: `${origin}/custom-uniforms` },
+        ],
+      };
     } else if (route === 'industries') {
-      title = 'Industries We Serve | CHOUDHARY & SONS';
+      title = seoConfig.pages.industries.title;
+      description = seoConfig.pages.industries.description;
+      canonicalPath = '/industries';
+      jsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+          { '@type': 'ListItem', position: 2, name: 'Industries', item: `${origin}/industries` },
+        ],
+      };
     } else if (route === 'bulk-orders') {
-      title = 'B2B Bulk Uniform Orders & Quotations | CHOUDHARY & SONS';
+      title = seoConfig.pages['bulk-orders'].title;
+      description = seoConfig.pages['bulk-orders'].description;
+      canonicalPath = '/bulk-orders';
+      jsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+          { '@type': 'ListItem', position: 2, name: 'Bulk Orders & Quotations', item: `${origin}/bulk-orders` },
+        ],
+      };
     } else if (route === 'about') {
-      title = 'About CHOUDHARY & SONS | Your Trusted Uniform Manufacturer';
+      title = seoConfig.pages.about.title;
+      description = seoConfig.pages.about.description;
+      canonicalPath = '/about';
+      jsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+          { '@type': 'ListItem', position: 2, name: 'About Us', item: `${origin}/about` },
+        ],
+      };
     } else if (route === 'contact') {
-      title = 'Contact CHOUDHARY & SONS | Factory & Institutional Enquiries';
+      title = seoConfig.pages.contact.title;
+      description = seoConfig.pages.contact.description;
+      canonicalPath = '/contact';
+      jsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+          { '@type': 'ListItem', position: 2, name: 'Contact Us', item: `${origin}/contact` },
+        ],
+      };
     } else if (
       route === 'login' ||
       route === 'register' ||
@@ -446,27 +645,44 @@ export default function App() {
       } else {
         title = 'Owner Admin Dashboard | CHOUDHARY & SONS';
       }
+    } else {
+      canonicalPath = '/';
     }
 
     applySeoMeta({
       title,
       description,
       canonicalPath,
+      keywords: seoConfig.defaultKeywords,
       ogType,
       imageUrl,
+      faviconUrl: seoConfig.faviconUrl,
+      appleTouchIconUrl: seoConfig.appleTouchIconUrl,
       robots,
       publishedTime,
       modifiedTime,
       authorName,
       jsonLd,
     });
-  }, [route, activeProduct, activeBlogPost, activeBlogSlug]);
+  }, [
+    route,
+    activeProduct,
+    activeProductSlug,
+    selectedCategory,
+    publicCategories,
+    activeBlogPost,
+    activeBlogSlug,
+    brandSettings.seoConfig,
+  ]);
 
   // Sync browser back/forward navigation with app routes
   useEffect(() => {
     const handlePopState = () => {
-      setRoute(routeFromPathname(window.location.pathname));
+      const nextRoute = routeFromPathname(window.location.pathname);
+      setRoute(nextRoute);
       setActiveBlogSlug(blogSlugFromPathname(window.location.pathname));
+      setActiveProductSlug(productSlugFromPathname(window.location.pathname));
+      setSelectedCategory(categorySlugFromPathname(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -822,15 +1038,22 @@ export default function App() {
     window.setTimeout(() => setRouteTransitioning(false), 360);
   };
 
-  const navigate = (nextRoute: PageRoute) => {
+  const navigate = (nextRoute: PageRoute, categoryOverride?: 'all' | CategorySlug) => {
     if (nextRoute !== 'bulk-orders') {
       setBulkPrefillProduct(null);
     }
     const targetRoute: PageRoute =
       nextRoute === 'admin' && authReady && !isAdminVerified ? 'admin-login' : nextRoute;
+    const effectiveCategory =
+      categoryOverride !== undefined ? categoryOverride : selectedCategory;
     triggerRouteTransitionIfEnabled(targetRoute);
     setRoute(targetRoute);
-    const nextPath = pathnameFromRoute(targetRoute, activeBlogSlug);
+    const nextPath = pathnameFromRoute(
+      targetRoute,
+      activeBlogSlug,
+      activeProduct?.slug || activeProductSlug,
+      effectiveCategory
+    );
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
     }
@@ -855,13 +1078,19 @@ export default function App() {
 
   const handleSelectCategory = (slug: CategorySlug) => {
     setSelectedCategory(slug);
-    navigate('products');
+    navigate('products', slug);
   };
 
   const handleSelectProduct = (product: Product) => {
+    const slug = product.slug || product.id;
     triggerRouteTransitionIfEnabled('product-detail');
     setActiveProduct(product);
+    setActiveProductSlug(slug);
     setRoute('product-detail');
+    const nextPath = `/products/${encodeURIComponent(slug)}`;
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1162,7 +1391,7 @@ export default function App() {
               onNavigate={(r) => {
                 if (r === 'products') setSelectedCategory('all');
                 if (r === 'admin') setAdminInitialTab('overview');
-                navigate(r);
+                navigate(r, r === 'products' ? 'all' : undefined);
               }}
               onSelectProduct={handleSelectProduct}
               onSelectCategory={(slug) => handleSelectCategory(slug as CategorySlug)}
@@ -1192,7 +1421,7 @@ export default function App() {
                 onNavigate={(r) => {
                   if (r === 'products') setSelectedCategory('all');
                   if (r === 'admin') setAdminInitialTab('overview');
-                  navigate(r);
+                  navigate(r, r === 'products' ? 'all' : undefined);
                 }}
                 onSelectCategory={handleSelectCategory}
               />
@@ -1269,7 +1498,7 @@ export default function App() {
               onNavigate={navigate}
               onShopAll={(targetRoute = 'products') => {
                 if (targetRoute === 'products') setSelectedCategory('all');
-                navigate(targetRoute);
+                navigate(targetRoute, targetRoute === 'products' ? 'all' : undefined);
               }}
               onSelectCategory={(slug) => handleSelectCategory(slug as CategorySlug)}
               onSelectProduct={handleSelectProduct}
@@ -1300,7 +1529,14 @@ export default function App() {
                 initialCategory={selectedCategory}
                 wishlistIds={activeWishlistIds}
                 onToggleWishlist={handleToggleWishlist}
-                onChangeCategory={setSelectedCategory}
+                onChangeCategory={(slug) => {
+                  setSelectedCategory(slug);
+                  const nextPath =
+                    slug === 'all' ? '/products' : `/categories/${encodeURIComponent(slug)}`;
+                  if (window.location.pathname !== nextPath) {
+                    window.history.pushState({}, '', nextPath);
+                  }
+                }}
                 onSelectProduct={handleSelectProduct}
                 onQuickView={setQuickViewProduct}
                 onAddToCart={handleAddToCart}

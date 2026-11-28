@@ -264,7 +264,7 @@ service cloud.firestore {
           'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent',
           'themePreset', 'animationPreset', 'bannerCarousel',
           'themeStudio', 'featuredProducts', 'homepageLayout', 'customUniformStudio',
-          'emailTemplates', 'newsletterConfig', 'brandIdentity', 'updatedAt'
+          'emailTemplates', 'newsletterConfig', 'brandIdentity', 'seoConfig', 'updatedAt'
         ]) &&
         data.docId in ['branding', 'about', 'contact', 'policies', 'custom-uniforms', 'settings'] &&
         isOptionalString(data, 'logoUrl', 2048) &&
@@ -299,6 +299,7 @@ service cloud.firestore {
         isOptionalMapList(data, 'emailTemplates', 50) &&
         (!('newsletterConfig' in data) || data.newsletterConfig == null || data.newsletterConfig is map) &&
         (!('brandIdentity' in data) || data.brandIdentity == null || data.brandIdentity is map) &&
+        (!('seoConfig' in data) || data.seoConfig == null || data.seoConfig is map) &&
         data.updatedAt is timestamp;
     }
 
@@ -785,7 +786,7 @@ service cloud.firestore {
           'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent',
           'themePreset', 'animationPreset', 'bannerCarousel',
           'themeStudio', 'featuredProducts', 'homepageLayout', 'customUniformStudio',
-          'emailTemplates', 'newsletterConfig', 'brandIdentity', 'updatedAt'
+          'emailTemplates', 'newsletterConfig', 'brandIdentity', 'seoConfig', 'updatedAt'
         ]);
       allow delete: if isValidId(docId) && isAdmin();
     }
