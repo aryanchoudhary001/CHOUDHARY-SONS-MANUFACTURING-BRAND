@@ -5,6 +5,8 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  Crop,
+  Eye,
   FileText,
   GripVertical,
   ImagePlus,
@@ -83,6 +85,10 @@ interface ProductMediaIntelligencePanelProps {
   onUpdateColours: (updater: (prev: ProductColor[]) => ProductColor[]) => void;
   onMarkGalleryDirty: () => void;
   onNotify: (msg: string) => void;
+  onOpenImageStudio?: (
+    photoIdx?: number,
+    initialTab?: 'editor' | 'inspect' | 'preview' | 'display'
+  ) => void;
 }
 
 const MAX_FIRESTORE_COLOURS = 12;
@@ -120,6 +126,7 @@ export const ProductMediaIntelligencePanel: React.FC<ProductMediaIntelligencePan
   onUpdateColours,
   onMarkGalleryDirty,
   onNotify,
+  onOpenImageStudio,
 }) => {
   // --- Gallery state (preserved) ---
   const [selectedPhotoIdx, setSelectedPhotoIdx] = useState(0);
@@ -1099,7 +1106,7 @@ export const ProductMediaIntelligencePanel: React.FC<ProductMediaIntelligencePan
               Upload original photographs, extract embedded photos from a PDF catalogue, or unpack a verified ZIP archive. Stored via your signed Cloudinary pipeline (<span className="font-mono">choudhary-sons/products/</span>).
             </p>
           </div>
-          <div className="flex items-center gap-2 text-[11px] font-mono tabular-nums text-neutral-700">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums text-neutral-700">
             {galleryDirty && (
               <>
                 <span className="text-amber-800 font-semibold">Unsaved gallery changes</span>
@@ -1113,6 +1120,16 @@ export const ProductMediaIntelligencePanel: React.FC<ProductMediaIntelligencePan
             <span className={remainingSlots === 0 ? 'text-red-700 font-semibold' : 'text-neutral-600'}>
               {remainingSlots} slot{remainingSlots === 1 ? '' : 's'} available
             </span>
+            {onOpenImageStudio && (
+              <button
+                type="button"
+                onClick={() => onOpenImageStudio(safePreviewIdx, 'editor')}
+                className="ml-1 inline-flex items-center gap-1.5 px-2.5 py-1 bg-black text-white font-sans text-[11px] font-semibold hover:bg-neutral-800 cursor-pointer whitespace-nowrap"
+              >
+                <Crop className="w-3 h-3" />
+                <span>Open Image Studio</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1698,6 +1715,26 @@ export const ProductMediaIntelligencePanel: React.FC<ProductMediaIntelligencePan
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
+                        {onOpenImageStudio && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onOpenImageStudio(safePreviewIdx, 'editor')}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-black text-white text-[11px] font-medium hover:bg-neutral-800 transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              <Crop className="w-3 h-3" />
+                              <span>Edit Crop &amp; Focal</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onOpenImageStudio(safePreviewIdx, 'inspect')}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#D4D4D4] text-black text-[11px] font-medium hover:border-black transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>Inspect Image</span>
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
                           disabled={isUploadingAny || extractionBusy}
@@ -1937,6 +1974,27 @@ export const ProductMediaIntelligencePanel: React.FC<ProductMediaIntelligencePan
                               <ChevronRight className="w-3 h-3" />
                             </button>
                           </div>
+
+                          {onOpenImageStudio && (
+                            <div className="grid grid-cols-2 gap-1 pt-0.5">
+                              <button
+                                type="button"
+                                onClick={() => onOpenImageStudio(idx, 'editor')}
+                                className="py-1 border border-[#DCDCDC] bg-[#FAFAFA] hover:bg-black hover:text-white hover:border-black text-[10px] font-mono inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                              >
+                                <Crop className="w-2.5 h-2.5" />
+                                <span>Studio</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onOpenImageStudio(idx, 'inspect')}
+                                className="py-1 border border-[#DCDCDC] bg-[#FAFAFA] hover:bg-black hover:text-white hover:border-black text-[10px] font-mono inline-flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                              >
+                                <Eye className="w-2.5 h-2.5" />
+                                <span>Inspect</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     );

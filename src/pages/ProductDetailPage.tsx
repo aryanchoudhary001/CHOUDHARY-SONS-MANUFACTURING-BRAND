@@ -16,6 +16,10 @@ import { GarmentVisual } from '../components/GarmentVisual';
 import { ProductCard } from '../components/ProductCard';
 import { formatINR } from '../data/mockData';
 import { normalizeProductImageAngle } from '../lib/cloudinary';
+import {
+  normalizeProductImageStudio,
+  resolveProductImagePresentation,
+} from '../lib/productImageStudio';
 import { PageRoute, Product, ProductColor } from '../types';
 
 interface ProductDetailPageProps {
@@ -71,6 +75,20 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
       : product.imageUrl
         ? [product.imageUrl]
         : [];
+
+  const studioConfig = product.imageStudio
+    ? normalizeProductImageStudio(product, product.imageStudio)
+    : null;
+  const displaySettings = studioConfig?.display;
+  const thumbnailDisplayMode = displaySettings?.galleryThumbnailMode || 'strip';
+  const stageAspectClass =
+    displaySettings?.aspectRatio === '4/5'
+      ? 'aspect-[4/5]'
+      : displaySettings?.aspectRatio === '1/1'
+        ? 'aspect-square'
+        : displaySettings?.aspectRatio === '4/3'
+          ? 'aspect-[4/3]'
+          : 'aspect-[3/4]';
 
   const getPhotoAngleLabel = (idx: number): string => {
     const raw = product.imageAngles?.[idx];
@@ -194,26 +212,52 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   onTouchStart={handleTouchStart}
                   onTouchMove={handleTouchMove}
                   onTouchEnd={handleTouchEnd}
-                  className="cs-gallery-stage relative aspect-[3/4] max-h-[720px] w-full bg-[#F8F8F8] border border-[#ECECEC] overflow-hidden select-none focus:outline-none focus:ring-1 focus:ring-black"
+                  className={`cs-gallery-stage relative ${stageAspectClass} max-h-[720px] w-full bg-[#F8F8F8] border border-[#ECECEC] overflow-hidden select-none focus:outline-none focus:ring-1 focus:ring-black`}
+                  style={
+                    displaySettings?.backgroundColor
+                      ? { backgroundColor: displaySettings.backgroundColor }
+                      : undefined
+                  }
                 >
                   <div
                     className="cs-gallery-track flex h-full w-full transition-transform duration-300 ease-out"
                     style={{ transform: `translateX(-${activeImageIndex * 100}%)` }}
                   >
-                    {uploadedImages.map((url, idx) => (
-                      <div
-                        key={`${url}-${idx}`}
-                        className="w-full h-full shrink-0 flex items-center justify-center bg-[#F8F8F8]"
-                      >
-                        <img
-                          src={url}
-                          alt={`${product.name} — ${getPhotoAngleLabel(idx)}`}
-                          referrerPolicy="no-referrer"
-                          draggable={false}
-                          className="w-full h-full object-cover object-center"
-                        />
-                      </div>
-                    ))}
+                    {uploadedImages.map((url, idx) => {
+                      const pres = resolveProductImagePresentation(product, idx);
+                      const combinedTransform = [
+                        pres.scale !== 1 ? `scale(${pres.scale})` : '',
+                        pres.fallbackTransformCss || '',
+                      ]
+                        .filter(Boolean)
+                        .join(' ');
+                      const slideImgStyle: React.CSSProperties = {
+                        '--cs-obj-pos-desktop': pres.desktopObjectPosition,
+                        '--cs-obj-pos-mobile': pres.mobileObjectPosition,
+                        transformOrigin: pres.transformOrigin,
+                        ...(combinedTransform ? { transform: combinedTransform } : {}),
+                        ...(pres.filterCss ? { filter: pres.filterCss } : {}),
+                      } as React.CSSProperties;
+
+                      return (
+                        <div
+                          key={`${url}-${idx}`}
+                          className="w-full h-full shrink-0 flex items-center justify-center bg-[#F8F8F8] overflow-hidden"
+                          style={{ backgroundColor: pres.backgroundColor || '#F8F8F8' }}
+                        >
+                          <img
+                            src={pres.url || url}
+                            alt={`${product.name} — ${getPhotoAngleLabel(idx)}`}
+                            referrerPolicy="no-referrer"
+                            draggable={false}
+                            style={slideImgStyle}
+                            className={`w-full h-full cs-responsive-object-pos ${
+                              pres.objectFit === 'contain' ? 'object-contain' : 'object-cover'
+                            }`}
+                          />
+                        </div>
+                      );
+                    })}
                   </div>
 
                   {/* Selected Angle Label & Position Counter */}
@@ -266,8 +310,90 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                   )}
                 </div>
 
-                {/* Horizontal Clickable Thumbnail Strip (exact saved Admin order) */}
-                {uploadedImages.length > 1 && (
+                {/* Gallery Thumbnails (Strip / Grid / Compact mode controlled by Image Studio) */}
+                {uploadedImages.length > 1 && thumbnailDisplayMode === 'grid' && (
+                  <div className="grid grid-cols-4 sm:grid-cols-5 gap-2.5">
+                    {uploadedImages.map((url, idx) => {
+                      const angleLabel = getPhotoAngleLabel(idx);
+                      const isSelected = activeImageIndex === idx;
+                      const pres = resolveProductImagePresentation(product, idx);
+                      return (
+                        <button
+                          key={`${url}-${idx}`}
+                          type="button"
+                          data-thumb-idx={idx}
+                          onClick={() => setActiveImageIndex(idx)}
+                          className={`text-left overflow-hidden transition-all cursor-pointer ${
+                            isSelected
+                              ? 'border-2 border-black bg-white'
+                              : 'border border-[#E5E5E5] bg-[#FAFAFA] hover:border-neutral-400'
+                          }`}
+                        >
+                          <div
+                            className="aspect-[3/4] overflow-hidden bg-[#F4F4F4]"
+                            style={{ backgroundColor: pres.backgroundColor || '#F4F4F4' }}
+                          >
+                            <img
+                              src={pres.url || url}
+                              alt={`${product.name} — ${angleLabel}`}
+                              referrerPolicy="no-referrer"
+                              style={{
+                                objectPosition: pres.desktopObjectPosition,
+                                ...(pres.filterCss ? { filter: pres.filterCss } : {}),
+                                ...(pres.fallbackTransformCss ? { transform: pres.fallbackTransformCss } : {}),
+                              }}
+                              className={`w-full h-full ${
+                                pres.objectFit === 'contain' ? 'object-contain' : 'object-cover'
+                              }`}
+                            />
+                          </div>
+                          <p className="px-2 py-1.5 text-[10px] font-mono text-neutral-800 truncate">
+                            {angleLabel}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {uploadedImages.length > 1 && thumbnailDisplayMode === 'compact' && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {uploadedImages.map((url, idx) => {
+                      const angleLabel = getPhotoAngleLabel(idx);
+                      const isSelected = activeImageIndex === idx;
+                      const pres = resolveProductImagePresentation(product, idx);
+                      return (
+                        <button
+                          key={`${url}-${idx}`}
+                          type="button"
+                          data-thumb-idx={idx}
+                          onClick={() => setActiveImageIndex(idx)}
+                          title={angleLabel}
+                          className={`w-14 h-16 overflow-hidden transition-all cursor-pointer ${
+                            isSelected
+                              ? 'border-2 border-black bg-white'
+                              : 'border border-[#E5E5E5] bg-[#FAFAFA] hover:border-neutral-400'
+                          }`}
+                        >
+                          <img
+                            src={pres.url || url}
+                            alt={`${product.name} — ${angleLabel}`}
+                            referrerPolicy="no-referrer"
+                            style={{
+                              objectPosition: pres.desktopObjectPosition,
+                              ...(pres.filterCss ? { filter: pres.filterCss } : {}),
+                            }}
+                            className={`w-full h-full ${
+                              pres.objectFit === 'contain' ? 'object-contain' : 'object-cover'
+                            }`}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {uploadedImages.length > 1 && thumbnailDisplayMode === 'strip' && (
                   <div className="relative flex items-center gap-2">
                     <button
                       type="button"
@@ -285,6 +411,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                       {uploadedImages.map((url, idx) => {
                         const angleLabel = getPhotoAngleLabel(idx);
                         const isSelected = activeImageIndex === idx;
+                        const pres = resolveProductImagePresentation(product, idx);
                         return (
                           <button
                             key={`${url}-${idx}`}
@@ -297,12 +424,22 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
                                 : 'border border-[#E5E5E5] bg-[#FAFAFA] hover:border-neutral-400'
                             }`}
                           >
-                            <div className="aspect-[3/4] overflow-hidden bg-[#F4F4F4]">
+                            <div
+                              className="aspect-[3/4] overflow-hidden bg-[#F4F4F4]"
+                              style={{ backgroundColor: pres.backgroundColor || '#F4F4F4' }}
+                            >
                               <img
-                                src={url}
+                                src={pres.url || url}
                                 alt={`${product.name} — ${angleLabel}`}
                                 referrerPolicy="no-referrer"
-                                className="w-full h-full object-cover object-center"
+                                style={{
+                                  objectPosition: pres.desktopObjectPosition,
+                                  ...(pres.filterCss ? { filter: pres.filterCss } : {}),
+                                  ...(pres.fallbackTransformCss ? { transform: pres.fallbackTransformCss } : {}),
+                                }}
+                                className={`w-full h-full ${
+                                  pres.objectFit === 'contain' ? 'object-contain' : 'object-cover'
+                                }`}
                               />
                             </div>
                             <p className="px-2 py-1.5 text-[10px] font-mono text-neutral-800 truncate">
@@ -683,12 +820,23 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
               </button>
             </div>
             <div className="relative w-full flex items-center justify-center bg-black">
-              <img
-                src={uploadedImages[activeImageIndex]}
-                alt={`${product.name} — ${getPhotoAngleLabel(activeImageIndex)}`}
-                referrerPolicy="no-referrer"
-                className="max-h-[78vh] max-w-full object-contain"
-              />
+              {(() => {
+                const activePres = resolveProductImagePresentation(product, activeImageIndex);
+                return (
+                  <img
+                    src={activePres.url || uploadedImages[activeImageIndex]}
+                    alt={`${product.name} — ${getPhotoAngleLabel(activeImageIndex)}`}
+                    referrerPolicy="no-referrer"
+                    style={{
+                      ...(activePres.filterCss ? { filter: activePres.filterCss } : {}),
+                      ...(activePres.fallbackTransformCss
+                        ? { transform: activePres.fallbackTransformCss }
+                        : {}),
+                    }}
+                    className="max-h-[78vh] max-w-full object-contain"
+                  />
+                );
+              })()}
               {uploadedImages.length > 1 && (
                 <>
                   <button

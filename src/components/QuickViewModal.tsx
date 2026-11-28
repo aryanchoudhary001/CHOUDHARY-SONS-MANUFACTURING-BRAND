@@ -3,6 +3,7 @@ import { X, ArrowRight, Check, Minus, Plus } from 'lucide-react';
 import { GarmentVisual } from './GarmentVisual';
 import { formatINR } from '../data/mockData';
 import { Product, ProductColor } from '../types';
+import { resolveProductImagePresentation } from '../lib/productImageStudio';
 
 interface QuickViewModalProps {
   product: Product | null;
@@ -71,15 +72,31 @@ export const QuickViewModal: React.FC<QuickViewModalProps> = ({
         </button>
 
         {/* Left Garment Preview */}
-        <div className="md:col-span-6 bg-[#F8F8F8] aspect-[3/4] md:aspect-auto md:min-h-[520px]">
-          <GarmentVisual
-            silhouette={product.silhouette}
-            colorHex={selectedColor.hex}
-            accentHex={selectedColor.accentHex}
-            imageUrl={product.images?.[0] || product.imageUrl}
-            alt={`${product.name} in ${selectedColor.name}`}
-          />
-        </div>
+        {(() => {
+          const pres = resolveProductImagePresentation(product, 0);
+          return (
+            <div
+              className="md:col-span-6 bg-[#F8F8F8] aspect-[3/4] md:aspect-auto md:min-h-[520px]"
+              style={{ backgroundColor: pres.backgroundColor }}
+            >
+              <GarmentVisual
+                silhouette={product.silhouette}
+                colorHex={selectedColor.hex}
+                accentHex={selectedColor.accentHex}
+                imageUrl={pres.url || product.images?.[0] || product.imageUrl}
+                alt={`${product.name} in ${selectedColor.name}`}
+                objectFit={pres.objectFit}
+                objectPosition={pres.desktopObjectPosition}
+                mobileObjectPosition={pres.mobileObjectPosition}
+                backgroundColor={pres.backgroundColor}
+                imageScale={pres.scale}
+                transformOrigin={pres.transformOrigin}
+                imageFilterCss={pres.filterCss}
+                imageTransformCss={pres.fallbackTransformCss}
+              />
+            </div>
+          );
+        })()}
 
         {/* Right Purchase Controls */}
         <div className="md:col-span-6 p-6 sm:p-8 flex flex-col justify-between">

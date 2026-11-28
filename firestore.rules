@@ -126,7 +126,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'productId', 'name', 'slug', 'sku', 'description', 'categoryId',
           'categorySlug', 'categoryName', 'price', 'salePrice', 'moq', 'images',
-          'imagePublicIds', 'imageAngles', 'sizes',
+          'imagePublicIds', 'imageAngles', 'imageStudio', 'sizes',
           'colours', 'fabric', 'gsm', 'fit', 'features', 'careInstructions',
           'silhouette', 'stock', 'featured', 'published', 'tag', 'createdAt', 'updatedAt'
         ]) &&
@@ -144,6 +144,11 @@ service cloud.firestore {
         isValidStringList(data.images, 10) &&
         isOptionalStringList(data, 'imagePublicIds', 10) &&
         isOptionalStringList(data, 'imageAngles', 10) &&
+        (!('imageStudio' in data) || data.imageStudio == null || (
+          data.imageStudio is map &&
+          (!('items' in data.imageStudio) || (data.imageStudio.items is list && data.imageStudio.items.size() <= 10)) &&
+          (!('display' in data.imageStudio) || data.imageStudio.display is map)
+        )) &&
         isValidStringList(data.sizes, 15) &&
         isValidColoursList(data.colours) &&
         data.fabric is string && data.fabric.size() <= 200 &&
@@ -693,7 +698,7 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'name', 'slug', 'sku', 'description', 'categoryId', 'categorySlug',
           'categoryName', 'price', 'salePrice', 'moq', 'images', 'imagePublicIds',
-          'imageAngles', 'sizes',
+          'imageAngles', 'imageStudio', 'sizes',
           'colours', 'fabric', 'gsm', 'fit', 'features', 'careInstructions',
           'silhouette', 'stock', 'featured', 'published', 'tag', 'updatedAt'
         ]);

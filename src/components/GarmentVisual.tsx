@@ -14,6 +14,14 @@ interface GarmentVisualProps {
   className?: string;
   darkBackdrop?: boolean;
   priority?: boolean;
+  objectFit?: 'cover' | 'contain';
+  objectPosition?: string;
+  mobileObjectPosition?: string;
+  backgroundColor?: string;
+  imageScale?: number;
+  transformOrigin?: string;
+  imageFilterCss?: string;
+  imageTransformCss?: string;
 }
 
 function isLightColor(hex: string): boolean {
@@ -37,6 +45,14 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
   className = '',
   darkBackdrop = false,
   priority = false,
+  objectFit = 'cover',
+  objectPosition,
+  mobileObjectPosition,
+  backgroundColor,
+  imageScale = 1,
+  transformOrigin,
+  imageFilterCss,
+  imageTransformCss,
 }) => {
   const { getBySlug } = useSilhouetteLibrary();
   const librarySilhouette = getBySlug(silhouette);
@@ -51,8 +67,28 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
   }, [effectiveImageUrl]);
 
   if (effectiveImageUrl && !imgError) {
+    const combinedTransform = [
+      imageScale && imageScale !== 1 ? `scale(${imageScale})` : '',
+      imageTransformCss || '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const imgStyle: React.CSSProperties = {
+      ...(objectPosition ? { '--cs-obj-pos-desktop': objectPosition } : {}),
+      ...(mobileObjectPosition ? { '--cs-obj-pos-mobile': mobileObjectPosition } : {}),
+      ...(imageFilterCss ? { filter: imageFilterCss } : {}),
+      ...(combinedTransform ? { transform: combinedTransform } : {}),
+      ...(transformOrigin || objectPosition
+        ? { transformOrigin: transformOrigin || objectPosition }
+        : {}),
+    } as React.CSSProperties;
+
     return (
-      <div className={`relative w-full h-full overflow-hidden bg-[#F4F4F4] ${className}`}>
+      <div
+        className={`relative w-full h-full overflow-hidden bg-[#F4F4F4] ${className}`}
+        style={backgroundColor ? { backgroundColor } : undefined}
+      >
         {!imgLoaded && (
           <div
             aria-hidden="true"
@@ -67,9 +103,10 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
           referrerPolicy="no-referrer"
           onLoad={() => setImgLoaded(true)}
           onError={() => setImgError(true)}
-          className={`w-full h-full object-cover object-center transition-[transform,opacity] duration-500 ease-out ${
-            imgLoaded ? 'opacity-100' : 'opacity-0'
-          }`}
+          style={imgStyle}
+          className={`w-full h-full cs-responsive-object-pos transition-[transform,opacity] duration-500 ease-out ${
+            objectFit === 'contain' ? 'object-contain' : 'object-cover'
+          } ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
         />
       </div>
     );

@@ -11,6 +11,7 @@ import { ProductCard } from './ProductCard';
 import { GarmentVisual } from './GarmentVisual';
 import { formatINR } from '../data/mockData';
 import { normalizeFeaturedProductsConfig } from '../config/storefrontStudio';
+import { resolveProductImagePresentation } from '../lib/productImageStudio';
 
 type CollectionTab = 'trending' | 'featured' | 'new-arrivals' | 'best-sellers' | 'all';
 
@@ -475,14 +476,27 @@ export const FeaturedProductsSection: React.FC<FeaturedProductsSectionProps> = (
                     onClick={() => onSelectProduct(heroItem)}
                     className="relative aspect-[4/3] w-full bg-[#F2F2F2] overflow-hidden cursor-pointer group block"
                   >
-                    <div className="w-full h-full transition-transform duration-700 group-hover:scale-[1.03]">
-                      <GarmentVisual
-                        silhouette={heroItem.silhouette}
-                        colorHex={heroItem.colors[0]?.hex}
-                        imageUrl={heroItem.images?.[0] || heroItem.imageUrl}
-                        alt={heroItem.name}
-                      />
-                    </div>
+                    {(() => {
+                      const heroPres = resolveProductImagePresentation(heroItem, 0);
+                      return (
+                        <div className="w-full h-full transition-transform duration-700 group-hover:scale-[1.03]">
+                          <GarmentVisual
+                            silhouette={heroItem.silhouette}
+                            colorHex={heroItem.colors[0]?.hex}
+                            imageUrl={heroPres.url || heroItem.images?.[0] || heroItem.imageUrl}
+                            alt={heroItem.name}
+                            objectFit={heroPres.objectFit}
+                            objectPosition={heroPres.desktopObjectPosition}
+                            mobileObjectPosition={heroPres.mobileObjectPosition}
+                            backgroundColor={heroPres.backgroundColor}
+                            imageScale={heroPres.scale}
+                            transformOrigin={heroPres.transformOrigin}
+                            imageFilterCss={heroPres.filterCss}
+                            imageTransformCss={heroPres.fallbackTransformCss}
+                          />
+                        </div>
+                      );
+                    })()}
                     {normalized.cardOptions.showBadges && (heroItem.tag || heroItem.featured) && (
                       <span className="absolute top-4 left-4 px-2.5 py-1 bg-black text-white text-[10px] font-mono uppercase tracking-[0.16em]">
                         {heroItem.tag || 'Spotlight'}

@@ -40,6 +40,7 @@ import {
 } from '../config/storefrontStudio';
 import { normalizeCustomUniformStudioConfig } from '../config/customUniformStudio';
 import { normalizeBrandIdentityConfig } from '../config/brandIdentity';
+import { normalizeProductImageStudio } from './productImageStudio';
 import {
   DEFAULT_BLOG_CATEGORIES,
   INITIAL_BLOG_POSTS,
@@ -215,6 +216,13 @@ function mapDocToProduct(id: string, data: Record<string, unknown>): Product {
     images,
     imagePublicIds,
     imageAngles,
+    imageStudio:
+      data.imageStudio && typeof data.imageStudio === 'object'
+        ? normalizeProductImageStudio(
+            { images, imagePublicIds, imageAngles },
+            data.imageStudio as Product['imageStudio']
+          )
+        : undefined,
     imageUrl: images[0],
     sizes: Array.isArray(data.sizes) ? (data.sizes as string[]) : ['S', 'M', 'L', 'XL'],
     colours,
@@ -1248,6 +1256,7 @@ export async function saveProductToFirestore(
     images: string[];
     imagePublicIds?: string[];
     imageAngles?: string[];
+    imageStudio?: Product['imageStudio'] | null;
     sizes: string[];
     colours: { name: string; hex: string; accentHex?: string }[];
     fabric: string;
@@ -1266,6 +1275,25 @@ export async function saveProductToFirestore(
   const id = sanitizeId(input.productId || `prod-${Date.now()}`);
   const docRef = doc(db, 'products', id);
 
+  const safeImages = input.images.filter(Boolean).slice(0, 10);
+  const safePublicIds = (input.imagePublicIds || []).slice(0, 10).map((v) => String(v || '').slice(0, 255));
+  const safeAngles = (input.imageAngles || []).slice(0, 10).map((v) => String(v || 'Front View').slice(0, 40));
+
+  const normalizedStudio = input.imageStudio
+    ? JSON.parse(
+        JSON.stringify(
+          normalizeProductImageStudio(
+            {
+              images: safeImages,
+              imagePublicIds: safePublicIds,
+              imageAngles: safeAngles,
+            },
+            input.imageStudio
+          )
+        )
+      )
+    : null;
+
   const safePayload = {
     name: input.name.trim().slice(0, 160),
     slug: slugify(input.slug || input.name),
@@ -1280,9 +1308,10 @@ export async function saveProductToFirestore(
         ? Number(input.salePrice)
         : null,
     moq: Math.max(1, Number(input.moq) || 25),
-    images: input.images.filter(Boolean).slice(0, 10),
-    imagePublicIds: (input.imagePublicIds || []).slice(0, 10).map((v) => String(v || '').slice(0, 255)),
-    imageAngles: (input.imageAngles || []).slice(0, 10).map((v) => String(v || 'Front View').slice(0, 40)),
+    images: safeImages,
+    imagePublicIds: safePublicIds,
+    imageAngles: safeAngles,
+    imageStudio: normalizedStudio,
     sizes: (input.sizes.length ? input.sizes : ['M', 'L', 'XL']).slice(0, 15),
     colours: (input.colours.length
       ? input.colours

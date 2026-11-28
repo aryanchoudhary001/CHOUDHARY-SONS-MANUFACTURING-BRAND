@@ -10,6 +10,7 @@ import {
 import { GarmentVisual } from './GarmentVisual';
 import { formatINR } from '../data/mockData';
 import { useOptionalThemeAnimation } from '../context/ThemeAnimationContext';
+import { resolveProductImagePresentation } from '../lib/productImageStudio';
 
 interface ProductCardProps {
   product: Product;
@@ -25,6 +26,7 @@ interface ProductCardProps {
   cardOptions?: Partial<FeaturedProductCardOptions>;
   themeCardOverride?: Partial<ThemeProductCardConfig>;
   minimal?: boolean;
+  forceViewport?: 'desktop' | 'mobile';
 }
 
 function getAspectClass(ratio: ProductAspectRatioOption | undefined): string {
@@ -55,6 +57,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   cardOptions,
   themeCardOverride,
   minimal = false,
+  forceViewport,
 }) => {
   const [hovered, setHovered] = useState(false);
   const [justAdded, setJustAdded] = useState(false);
@@ -72,6 +75,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     ...(themeCardOverride || {}),
   };
 
+  const studioDisplay = product.imageStudio?.display;
+  const primaryPres = resolveProductImagePresentation(product, 0);
+
   const showPrice = cardOptions?.showPrice !== undefined ? cardOptions.showPrice : true;
   const showSalePrice = cardOptions?.showSalePrice !== undefined ? cardOptions.showSalePrice : true;
   const showBadges = cardOptions?.showBadges !== undefined ? cardOptions.showBadges : true;
@@ -80,8 +86,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const showQuickView = cardOptions?.showQuickView !== undefined ? cardOptions.showQuickView : !minimal;
   const showWishlist = cardOptions?.showWishlist !== undefined ? cardOptions.showWishlist : true;
 
+  const studioRatio =
+    studioDisplay?.aspectRatio && studioDisplay.aspectRatio !== 'auto'
+      ? (studioDisplay.aspectRatio as ProductAspectRatioOption)
+      : undefined;
+
   const aspectRatio: ProductAspectRatioOption =
-    cardOptions?.imageAspectRatio || themeCard.imageRatio || '3/4';
+    studioRatio || cardOptions?.imageAspectRatio || themeCard.imageRatio || '3/4';
 
   const cardPadding =
     themeCard.cardPadding === 'comfortable'
@@ -99,7 +110,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           ? 'transition-colors duration-200 hover:border-black'
           : '';
 
-  const imageHoverEffect = themeCard.imageHoverEffect || 'zoom';
+  const imageHoverEffect = studioDisplay
+    ? studioDisplay.hoverBehavior === 'none'
+      ? 'none'
+      : 'zoom'
+    : themeCard.imageHoverEffect || 'zoom';
 
   const titleSizeClass =
     themeCard.titleSize === 'sm'
@@ -159,9 +174,22 @@ export const ProductCard: React.FC<ProductCardProps> = ({
     }, 1300);
   };
 
-  const primaryImage = product.images?.[0] || product.imageUrl;
+  const primaryImage = primaryPres.url || product.images?.[0] || product.imageUrl;
+  const totalImages = product.images?.length || 0;
+  const preferredHoverIdx =
+    studioDisplay && typeof studioDisplay.hoverImageIndex === 'number'
+      ? studioDisplay.hoverImageIndex
+      : 1;
+  const resolvedHoverIdx =
+    totalImages > 1
+      ? preferredHoverIdx > 0 && preferredHoverIdx < totalImages
+        ? preferredHoverIdx
+        : 1
+      : -1;
+  const secondaryPres =
+    resolvedHoverIdx > 0 ? resolveProductImagePresentation(product, resolvedHoverIdx) : null;
   const secondaryImage =
-    product.images && product.images.length > 1 ? product.images[1] : undefined;
+    resolvedHoverIdx > 0 ? secondaryPres?.url || product.images?.[resolvedHoverIdx] : undefined;
 
   const isOutOfStock = product.stock <= 0;
   const hasDiscount =
@@ -171,11 +199,18 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       ? Math.round(((product.compareAtPrice - product.price) / product.compareAtPrice) * 100)
       : 0;
 
-  const allowSecondarySwap = Boolean(secondaryImage) && imageHoverEffect !== 'none';
+  const allowSecondarySwap = studioDisplay
+    ? studioDisplay.hoverBehavior === 'secondary-image' && Boolean(secondaryImage)
+    : Boolean(secondaryImage) && imageHoverEffect !== 'none';
+  const allowHoverZoom = studioDisplay
+    ? studioDisplay.hoverBehavior === 'zoom' ||
+      (studioDisplay.hoverBehavior === 'secondary-image' && !secondaryImage)
+    : imageHoverEffect === 'zoom';
+
   const primaryImageHoverClass =
     allowSecondarySwap && hovered
       ? 'opacity-0'
-      : imageHoverEffect === 'zoom'
+      : allowHoverZoom
         ? 'opacity-100 group-hover:scale-[1.03]'
         : 'opacity-100';
 
@@ -196,6 +231,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
   return (
     <article
+      data-preview-viewport={forceViewport}
       className={`cs-product-card group flex flex-col ${cardPadding} ${hoverAnimClass}`}
       style={outerStyle}
       onMouseEnter={() => setHovered(true)}
@@ -206,11 +242,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         className={`relative ${getAspectClass(aspectRatio)} w-full bg-[#F5F5F5] overflow-hidden ${
           themeCard.showBorder === false ? '' : 'border border-[#EFEFEF]'
         }`}
-        style={
-          themeCard.showBorder !== false && themeCard.border && !cardPadding
+        style={{
+          ...(studioDisplay ? { backgroundColor: primaryPres.backgroundColor } : {}),
+          ...(themeCard.showBorder !== false && themeCard.border && !cardPadding
             ? { borderColor: themeCard.border }
-            : undefined
-        }
+            : {}),
+        }}
       >
         <button
           type="button"
@@ -227,11 +264,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               colorHex={product.colors[0]?.hex}
               imageUrl={primaryImage}
               alt={product.name}
+              objectFit={primaryPres.objectFit}
+              objectPosition={primaryPres.desktopObjectPosition}
+              mobileObjectPosition={primaryPres.mobileObjectPosition}
+              backgroundColor={primaryPres.backgroundColor}
+              imageScale={primaryPres.scale}
+              transformOrigin={primaryPres.transformOrigin}
+              imageFilterCss={primaryPres.filterCss}
+              imageTransformCss={primaryPres.fallbackTransformCss}
             />
           </div>
 
           {/* Secondary Hover Angle (only when real gallery has 2+ photos) */}
-          {allowSecondarySwap && secondaryImage && (
+          {allowSecondarySwap && secondaryImage && secondaryPres && (
             <div
               className={`absolute inset-0 w-full h-full transition-opacity duration-500 ease-out ${
                 hovered ? 'opacity-100' : 'opacity-0 pointer-events-none'
@@ -242,6 +287,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                 colorHex={product.colors[0]?.hex}
                 imageUrl={secondaryImage}
                 alt={`${product.name} alternate view`}
+                objectFit={secondaryPres.objectFit}
+                objectPosition={secondaryPres.desktopObjectPosition}
+                mobileObjectPosition={secondaryPres.mobileObjectPosition}
+                backgroundColor={secondaryPres.backgroundColor}
+                imageScale={secondaryPres.scale}
+                transformOrigin={secondaryPres.transformOrigin}
+                imageFilterCss={secondaryPres.filterCss}
+                imageTransformCss={secondaryPres.fallbackTransformCss}
               />
             </div>
           )}

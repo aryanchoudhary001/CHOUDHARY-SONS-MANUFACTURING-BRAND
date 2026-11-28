@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Crop,
   Database,
   Edit3,
   Eye,
@@ -58,6 +59,10 @@ import { CustomUniformStudioPanel } from '../components/admin/CustomUniformStudi
 import { EmailMarketingPanel } from '../components/admin/EmailMarketingPanel';
 import { FeaturedProductsStudioPanel } from '../components/admin/FeaturedProductsStudioPanel';
 import { HomepageLayoutStudioPanel } from '../components/admin/HomepageLayoutStudioPanel';
+import {
+  ProductImageStudioModal,
+  type StudioTabId,
+} from '../components/admin/ProductImageStudioModal';
 import { ProductMediaIntelligencePanel } from '../components/admin/ProductMediaIntelligencePanel';
 import { QuotationsPanel } from '../components/admin/QuotationsPanel';
 import { SearchableLibrarySelect, SearchableOption } from '../components/admin/SearchableLibrarySelect';
@@ -65,6 +70,7 @@ import { SilhouetteLibraryModal } from '../components/admin/SilhouetteLibraryMod
 import { StorefrontDesignStudioPanel } from '../components/admin/StorefrontDesignStudioPanel';
 import { ThemeAnimationStudioPanel } from '../components/admin/ThemeAnimationStudioPanel';
 import { normalizeHomepageLayoutConfig } from '../config/storefrontStudio';
+import { normalizeProductImageStudio } from '../lib/productImageStudio';
 import { formatINR } from '../data/mockData';
 import { evaluateMarketingContacts } from '../lib/emailTemplates';
 import {
@@ -262,6 +268,7 @@ interface ProductFormState {
   salePrice: string;
   moq: string;
   photos: ProductPhotoDraft[];
+  imageStudio?: Product['imageStudio'];
   sizes: string[];
   colours: ProductColor[];
   fabric: string;
@@ -371,6 +378,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   // Product editor modal state
   const [productModal, setProductModal] = useState<ProductFormState | null>(null);
+  const [imageStudioModal, setImageStudioModal] = useState<{
+    source: 'product-modal' | 'direct-product';
+    product: Product;
+    initialPhotoIndex: number;
+    initialTab: StudioTabId;
+  } | null>(null);
   const [galleryDirty, setGalleryDirty] = useState(false);
   const [productUploadStatus, setProductUploadStatus] = useState<{
     type: 'idle' | 'uploading' | 'success' | 'error';
@@ -532,6 +545,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           images: prod.images || [],
           imagePublicIds: prod.imagePublicIds || [],
           imageAngles: prod.imageAngles || [],
+          imageStudio: prod.imageStudio ?? null,
           sizes: prod.sizes || ['S', 'M', 'L', 'XL'],
           colours: prod.colors || [{ name: 'Jet Black', hex: '#141414' }],
           fabric: prod.fabric,
@@ -621,6 +635,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       salePrice: '',
       moq: String(brandSettings.defaultMoq || 25),
       photos: [],
+      imageStudio: normalizeProductImageStudio({ images: [] }),
       sizes: ['S', 'M', 'L', 'XL', '2XL'],
       colours: [
         { name: 'Jet Black', hex: '#141414', accentHex: '#2C2C2C' },
@@ -666,6 +681,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       salePrice: sale ? String(sale) : '',
       moq: String(prod.moq || 25),
       photos,
+      imageStudio: normalizeProductImageStudio(prod, prod.imageStudio),
       sizes: prod.sizes || ['S', 'M', 'L', 'XL'],
       colours: prod.colours || prod.colors || [{ name: 'Jet Black', hex: '#141414' }],
       fabric: prod.fabric,
@@ -681,7 +697,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     });
   };
 
-  const persistProductModal = async (publishOverride?: boolean) => {
+  const persistProductModal = async (
+    publishOverride?: boolean,
+    studioOverride?: Product['imageStudio'],
+    photosOverride?: ProductPhotoDraft[]
+  ) => {
     if (!productModal || !productModal.name.trim()) {
       setProductUploadStatus({
         type: 'error',
@@ -710,8 +730,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         ? productModal.originalCategoryName || 'Archived Category'
         : matchedCat?.name || fallbackCat?.name || 'Formal Uniforms';
 
-      const validPhotos = productModal.photos.filter(
+      const sourcePhotos = photosOverride || productModal.photos;
+      const validPhotos = sourcePhotos.filter(
         (p) => typeof p.url === 'string' && /^https?:\/\//i.test(p.url.trim())
+      );
+      const nextImages = validPhotos.map((p) => p.url.trim());
+      const nextPublicIds = validPhotos.map((p) => p.publicId);
+      const nextAngles = validPhotos.map((p) => p.angle);
+      const nextStudio = normalizeProductImageStudio(
+        {
+          images: nextImages,
+          imagePublicIds: nextPublicIds,
+          imageAngles: nextAngles,
+        },
+        studioOverride || productModal.imageStudio
       );
 
       await saveProductToFirestore(
@@ -727,9 +759,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           price: Number(productModal.price) || 0,
           salePrice: productModal.salePrice ? Number(productModal.salePrice) : null,
           moq: Number(productModal.moq) || 25,
-          images: validPhotos.map((p) => p.url.trim()),
-          imagePublicIds: validPhotos.map((p) => p.publicId),
-          imageAngles: validPhotos.map((p) => p.angle),
+          images: nextImages,
+          imagePublicIds: nextPublicIds,
+          imageAngles: nextAngles,
+          imageStudio: nextStudio,
           sizes: productModal.sizes,
           colours: productModal.colours,
           fabric: productModal.fabric,
@@ -2213,6 +2246,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             </button>
                           </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setImageStudioModal({
+                                  source: 'direct-product',
+                                  product: prod,
+                                  initialPhotoIndex: 0,
+                                  initialTab: 'editor',
+                                })
+                              }
+                              aria-label={`Open Image Studio for ${prod.name}`}
+                              title="Product Image Studio (Crop, Focal & Display)"
+                              className="p-1.5 text-neutral-600 hover:text-black cursor-pointer mr-0.5"
+                            >
+                              <Crop className="w-4 h-4" />
+                            </button>
                             <button
                               type="button"
                               onClick={() => setPreviewProduct(prod)}
@@ -4258,9 +4307,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   busyAction={busyAction}
                   onBusyChange={setBusyAction}
                   onUpdatePhotos={(updater) =>
-                    setProductModal((prev) =>
-                      prev ? { ...prev, photos: updater(prev.photos) } : prev
-                    )
+                    setProductModal((prev) => {
+                      if (!prev) return prev;
+                      const nextPhotos = updater(prev.photos);
+                      const nextStudio = normalizeProductImageStudio(
+                        {
+                          images: nextPhotos.map((p) => p.url),
+                          imagePublicIds: nextPhotos.map((p) => p.publicId),
+                          imageAngles: nextPhotos.map((p) => p.angle),
+                        },
+                        prev.imageStudio
+                      );
+                      return { ...prev, photos: nextPhotos, imageStudio: nextStudio };
+                    })
                   }
                   onUpdateColours={(updater) =>
                     setProductModal((prev) =>
@@ -4269,6 +4328,57 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   }
                   onMarkGalleryDirty={() => setGalleryDirty(true)}
                   onNotify={notify}
+                  onOpenImageStudio={(photoIdx = 0, initialTab = 'editor') => {
+                    const matchedCat = categories.find((c) => c.id === productModal.categoryId);
+                    const draftProduct: Product = {
+                      id: productModal.productId || 'draft-product',
+                      productId: productModal.productId || 'draft-product',
+                      name: productModal.name || 'Untitled Garment',
+                      slug: productModal.slug || slugify(productModal.name || 'draft-product'),
+                      sku: productModal.sku || 'CS-DRAFT',
+                      description: productModal.description,
+                      categoryId: productModal.categoryId,
+                      categorySlug: matchedCat?.slug || productModal.originalCategorySlug || 'uniforms',
+                      categoryName: matchedCat?.name || productModal.originalCategoryName || 'Uniforms',
+                      price: Number(productModal.price) || 0,
+                      salePrice: productModal.salePrice ? Number(productModal.salePrice) : null,
+                      moq: Number(productModal.moq) || 25,
+                      images: productModal.photos.map((p) => p.url),
+                      imagePublicIds: productModal.photos.map((p) => p.publicId),
+                      imageAngles: productModal.photos.map((p) => p.angle),
+                      imageUrl: productModal.photos[0]?.url,
+                      imageStudio: productModal.imageStudio,
+                      sizes: productModal.sizes,
+                      colours: productModal.colours,
+                      colors: productModal.colours,
+                      fabric: productModal.fabric,
+                      gsm: productModal.gsm,
+                      fit: productModal.fit,
+                      features: productModal.featuresText
+                        .split('\n')
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                      careInstructions: productModal.careText
+                        .split('\n')
+                        .map((s) => s.trim())
+                        .filter(Boolean),
+                      silhouette: productModal.silhouette,
+                      stock: Number(productModal.stock) || 0,
+                      stockCount: Number(productModal.stock) || 0,
+                      featured: productModal.featured,
+                      published: productModal.published,
+                      inStock: (Number(productModal.stock) || 0) > 0,
+                      tag: productModal.tag || undefined,
+                      createdAt: '',
+                      updatedAt: '',
+                    };
+                    setImageStudioModal({
+                      source: 'product-modal',
+                      product: draftProduct,
+                      initialPhotoIndex: photoIdx,
+                      initialTab,
+                    });
+                  }}
                 />
 
                 {/* Sizes */}
@@ -4762,6 +4872,129 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           onExitAdmin();
         }}
       />
+
+      {/* PRODUCT IMAGE STUDIO MODAL */}
+      {imageStudioModal && (
+        <ProductImageStudioModal
+          open={Boolean(imageStudioModal)}
+          product={imageStudioModal.product}
+          initialPhotoIndex={imageStudioModal.initialPhotoIndex}
+          initialTab={imageStudioModal.initialTab}
+          showPublishButton={
+            imageStudioModal.source === 'direct-product' ||
+            Boolean(productModal && productModal.name.trim())
+          }
+          onClose={() => setImageStudioModal(null)}
+          onNotify={notify}
+          onSaveDraft={async (nextStudio, synced) => {
+            if (imageStudioModal.source === 'product-modal') {
+              const nextPhotos: ProductPhotoDraft[] = synced.images.map((url, idx) => ({
+                url,
+                publicId: synced.imagePublicIds[idx] || '',
+                angle: synced.imageAngles[idx] || 'Front View',
+              }));
+              setProductModal((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      photos: nextPhotos,
+                      imageStudio: nextStudio,
+                    }
+                  : prev
+              );
+              setGalleryDirty(true);
+            } else {
+              const prod = imageStudioModal.product;
+              await saveProductToFirestore(
+                {
+                  productId: prod.productId || prod.id,
+                  name: prod.name,
+                  slug: prod.slug,
+                  sku: prod.sku,
+                  description: prod.description,
+                  categoryId: prod.categoryId,
+                  categorySlug: prod.categorySlug,
+                  categoryName: prod.categoryName,
+                  price: prod.compareAtPrice ?? prod.price,
+                  salePrice: prod.salePrice ?? null,
+                  moq: prod.moq,
+                  images: synced.images,
+                  imagePublicIds: synced.imagePublicIds,
+                  imageAngles: synced.imageAngles,
+                  imageStudio: nextStudio,
+                  sizes: prod.sizes,
+                  colours: prod.colours || prod.colors,
+                  fabric: prod.fabric,
+                  gsm: prod.gsm,
+                  fit: prod.fit,
+                  features: prod.features,
+                  careInstructions: prod.careInstructions,
+                  silhouette: prod.silhouette,
+                  stock: prod.stock,
+                  featured: prod.featured,
+                  published: prod.published,
+                  tag: prod.tag,
+                },
+                false
+              );
+            }
+          }}
+          onPublish={async (nextStudio, synced) => {
+            if (imageStudioModal.source === 'product-modal') {
+              const nextPhotos: ProductPhotoDraft[] = synced.images.map((url, idx) => ({
+                url,
+                publicId: synced.imagePublicIds[idx] || '',
+                angle: synced.imageAngles[idx] || 'Front View',
+              }));
+              setProductModal((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      photos: nextPhotos,
+                      imageStudio: nextStudio,
+                      published: true,
+                    }
+                  : prev
+              );
+              await persistProductModal(true, nextStudio, nextPhotos);
+            } else {
+              const prod = imageStudioModal.product;
+              await saveProductToFirestore(
+                {
+                  productId: prod.productId || prod.id,
+                  name: prod.name,
+                  slug: prod.slug,
+                  sku: prod.sku,
+                  description: prod.description,
+                  categoryId: prod.categoryId,
+                  categorySlug: prod.categorySlug,
+                  categoryName: prod.categoryName,
+                  price: prod.compareAtPrice ?? prod.price,
+                  salePrice: prod.salePrice ?? null,
+                  moq: prod.moq,
+                  images: synced.images,
+                  imagePublicIds: synced.imagePublicIds,
+                  imageAngles: synced.imageAngles,
+                  imageStudio: nextStudio,
+                  sizes: prod.sizes,
+                  colours: prod.colours || prod.colors,
+                  fabric: prod.fabric,
+                  gsm: prod.gsm,
+                  fit: prod.fit,
+                  features: prod.features,
+                  careInstructions: prod.careInstructions,
+                  silhouette: prod.silhouette,
+                  stock: prod.stock,
+                  featured: prod.featured,
+                  published: true,
+                  tag: prod.tag,
+                },
+                false
+              );
+            }
+          }}
+        />
+      )}
     </div>
   );
 };

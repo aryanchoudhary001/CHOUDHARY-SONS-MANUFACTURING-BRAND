@@ -1401,3 +1401,18 @@
     transform: none !important;
   }
 }
+
+.cs-responsive-object-pos {
+  object-position: var(--cs-obj-pos-desktop, 50% 50%);
+}
+
+@media (max-width: 639px) {
+  .cs-responsive-object-pos {
+    object-position: var(--cs-obj-pos-mobile, var(--cs-obj-pos-desktop, 50% 50%));
+  }
+}
+
+[data-preview-viewport="mobile"] .cs-responsive-object-pos {
+  object-position: var(--cs-obj-pos-mobile, var(--cs-obj-pos-desktop, 50% 50%));
+}
+

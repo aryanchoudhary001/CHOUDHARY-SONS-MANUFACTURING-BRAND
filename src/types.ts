@@ -38,6 +38,88 @@ export interface ProductColor {
   accentHex?: string;
 }
 
+export type ImageCropRatioPreset =
+  | 'original'
+  | '1:1'
+  | '4:5'
+  | '3:4'
+  | '16:9'
+  | 'custom';
+
+export interface ImageCropArea {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface ImageFocalPoint {
+  x: number;
+  y: number;
+}
+
+export interface ProductImageEditConfig {
+  cropRatio: ImageCropRatioPreset;
+  cropArea: ImageCropArea;
+  zoom: number;
+  rotation: 0 | 90 | 180 | 270;
+  flipHorizontal: boolean;
+  flipVertical: boolean;
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  focalPoint: ImageFocalPoint;
+  mobileFocalPoint?: ImageFocalPoint;
+  useSeparateMobilePosition?: boolean;
+}
+
+export interface ProductImageStudioItem {
+  id: string;
+  originalUrl: string;
+  originalPublicId?: string;
+  editedUrl: string;
+  angle: string;
+  width?: number;
+  height?: number;
+  sizeBytes?: number;
+  isPrimary?: boolean;
+  edit: ProductImageEditConfig;
+  updatedAt?: string;
+}
+
+export type ProductDisplayFit = 'cover' | 'contain';
+
+export type ProductDisplayAlignment =
+  | 'center'
+  | 'top'
+  | 'bottom'
+  | 'left'
+  | 'right'
+  | 'top-left'
+  | 'top-right'
+  | 'bottom-left'
+  | 'bottom-right'
+  | 'custom';
+
+export interface ProductImageDisplaySettings {
+  fit: ProductDisplayFit;
+  alignment: ProductDisplayAlignment;
+  backgroundColor: string;
+  aspectRatio: '3/4' | '4/5' | '1/1' | '4/3' | 'auto';
+  desktopPosition: ImageFocalPoint;
+  mobilePosition: ImageFocalPoint;
+  hoverBehavior: 'secondary-image' | 'zoom' | 'none';
+  hoverImageIndex: number;
+  galleryThumbnailMode: 'strip' | 'grid' | 'compact';
+}
+
+export interface ProductImageStudioConfig {
+  version: 1;
+  items: ProductImageStudioItem[];
+  display: ProductImageDisplaySettings;
+  updatedAt?: string;
+}
+
 export interface Product {
   id: string;
   productId: string;
@@ -56,6 +138,7 @@ export interface Product {
   imagePublicIds?: string[];
   imageAngles?: string[];
   imageUrl?: string;
+  imageStudio?: ProductImageStudioConfig;
   sizes: string[];
   colours: ProductColor[];
   colors: ProductColor[];
