@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut, User } from 'firebase/auth';
-import { BrandLoader, StorefrontSplashLoader } from './components/BrandLoader';
+import {
+  BrandLoader,
+  PageTransitionLoader,
+  StorefrontSplashLoader,
+} from './components/BrandLoader';
 import { CartDrawer } from './components/CartDrawer';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
@@ -22,12 +26,19 @@ import {
 } from './context/ThemeAnimationContext';
 import { SilhouetteLibraryProvider } from './context/SilhouetteLibraryContext';
 import {
+  normalizeBrandIdentityConfig,
+  OFFICIAL_MONOGRAM_BADGE_URL,
+  OFFICIAL_MONOGRAM_DARK_URL,
+} from './config/brandIdentity';
+import { DEFAULT_BLOG_CATEGORIES, INITIAL_BLOG_POSTS } from './data/journalData';
+import {
   INITIAL_BANNERS,
   INITIAL_BRAND_SETTINGS,
   INITIAL_CATEGORIES,
   INITIAL_PRODUCTS,
 } from './data/mockData';
 import { resolveEffectiveSilhouettes } from './lib/catalogLibraries';
+import { applySeoMeta, toAbsoluteAssetUrl } from './lib/seo';
 import { auth, testConnection, verifyAdminAccess } from './lib/firebase';
 import {
   createOrderInFirestore,
@@ -35,6 +46,8 @@ import {
   subscribeAdminRegistry,
   subscribeAdminSettingsDoc,
   subscribeAllBannersAdmin,
+  subscribeAllBlogCategoriesAdmin,
+  subscribeAllBlogPostsAdmin,
   subscribeAllCampaignsAdmin,
   subscribeAllCategoriesAdmin,
   subscribeAllCustomersAdmin,
@@ -50,6 +63,8 @@ import {
   subscribeCustomerSavedDesigns,
   subscribeNewsletterSubscribersAdmin,
   subscribePublicBanners,
+  subscribePublicBlogCategories,
+  subscribePublicBlogPosts,
   subscribePublicCategories,
   subscribePublicProducts,
   subscribePublicSilhouettes,
@@ -72,12 +87,16 @@ import {
 } from './pages/CustomUniformsPage';
 import { HomePage } from './pages/HomePage';
 import { IndustriesPage } from './pages/IndustriesPage';
+import { JournalArticlePage } from './pages/JournalArticlePage';
+import { JournalPage } from './pages/JournalPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { UnsubscribePage } from './pages/UnsubscribePage';
 import {
   AdminTab,
   AdminUserRecord,
+  BlogCategory,
+  BlogPost,
   BrandSettings,
   CartItem,
   Category,
@@ -99,6 +118,10 @@ import {
 
 function routeFromPathname(pathname: string): PageRoute {
   const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/journal') return 'journal';
+  if (clean.startsWith('/journal/') && clean.slice('/journal/'.length).trim().length > 0) {
+    return 'journal-article';
+  }
   switch (clean) {
     case '/admin/login':
       return 'admin-login';
@@ -133,7 +156,18 @@ function routeFromPathname(pathname: string): PageRoute {
   }
 }
 
-function pathnameFromRoute(route: PageRoute): string {
+function blogSlugFromPathname(pathname: string): string {
+  const clean = pathname.replace(/\/+$/, '');
+  if (!clean.startsWith('/journal/')) return '';
+  const raw = clean.slice('/journal/'.length).split('/')[0] || '';
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function pathnameFromRoute(route: PageRoute, blogSlug?: string): string {
   switch (route) {
     case 'admin-login':
       return '/admin/login';
@@ -159,6 +193,10 @@ function pathnameFromRoute(route: PageRoute): string {
       return '/industries';
     case 'bulk-orders':
       return '/bulk-orders';
+    case 'journal':
+      return '/journal';
+    case 'journal-article':
+      return blogSlug ? `/journal/${encodeURIComponent(blogSlug)}` : '/journal';
     case 'about':
       return '/about';
     case 'contact':
@@ -174,6 +212,9 @@ function pathnameFromRoute(route: PageRoute): string {
 export default function App() {
   const [route, setRoute] = useState<PageRoute>(() =>
     routeFromPathname(window.location.pathname)
+  );
+  const [activeBlogSlug, setActiveBlogSlug] = useState<string>(() =>
+    blogSlugFromPathname(window.location.pathname)
   );
   const [selectedCategory, setSelectedCategory] = useState<'all' | CategorySlug>('all');
   const [activeProduct, setActiveProduct] = useState<Product | null>(null);
@@ -193,18 +234,25 @@ export default function App() {
   const [publicSilhouettes, setPublicSilhouettes] = useState<SilhouetteItem[]>([]);
   const [hasLivePublicSilhouettes, setHasLivePublicSilhouettes] = useState(false);
   const [publicBanners, setPublicBanners] = useState<HeroBanner[]>(INITIAL_BANNERS);
+  const [publicBlogPosts, setPublicBlogPosts] = useState<BlogPost[]>(INITIAL_BLOG_POSTS);
+  const [publicBlogCategories, setPublicBlogCategories] = useState<BlogCategory[]>(
+    DEFAULT_BLOG_CATEGORIES
+  );
   const [brandSettings, setBrandSettings] = useState<BrandSettings>(INITIAL_BRAND_SETTINGS);
   const [hasSiteContentSnapshot, setHasSiteContentSnapshot] = useState(false);
   const [publicProductsReady, setPublicProductsReady] = useState(false);
   const [publicCategoriesReady, setPublicCategoriesReady] = useState(false);
   const [publicBannersReady, setPublicBannersReady] = useState(false);
   const [heroMediaReady, setHeroMediaReady] = useState(false);
+  const [fontsReady, setFontsReady] = useState(false);
+  const [monogramReady, setMonogramReady] = useState(false);
   const [minSplashElapsed, setMinSplashElapsed] = useState(false);
   const [splashFailsafeElapsed, setSplashFailsafeElapsed] = useState(false);
   const [splashPhase, setSplashPhase] = useState<'visible' | 'exiting' | 'done'>(() => {
     const initialRoute = routeFromPathname(window.location.pathname);
     return initialRoute === 'admin' || initialRoute === 'admin-login' ? 'done' : 'visible';
   });
+  const [routeTransitioning, setRouteTransitioning] = useState(false);
   const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('overview');
 
   // Admin-only live Firestore state (100% real Firestore documents, zero hardcoded stats)
@@ -213,6 +261,8 @@ export default function App() {
   const [adminSilhouettes, setAdminSilhouettes] = useState<SilhouetteItem[]>([]);
   const [hasLiveAdminSilhouettes, setHasLiveAdminSilhouettes] = useState(false);
   const [adminBanners, setAdminBanners] = useState<HeroBanner[]>([]);
+  const [adminBlogPosts, setAdminBlogPosts] = useState<BlogPost[]>([]);
+  const [adminBlogCategories, setAdminBlogCategories] = useState<BlogCategory[]>([]);
   const [adminOrders, setAdminOrders] = useState<Order[]>([]);
   const [adminEnquiries, setAdminEnquiries] = useState<Enquiry[]>([]);
   const [adminCustomers, setAdminCustomers] = useState<CustomerProfile[]>([]);
@@ -237,16 +287,132 @@ export default function App() {
 
   const [cart, setCart] = useState<CartItem[]>([]);
 
-  // Dynamic SEO page titles & meta descriptions per route
+  const brandIdentityConfig = normalizeBrandIdentityConfig(brandSettings.brandIdentity);
+  const activeBlogPost =
+    route === 'journal-article'
+      ? publicBlogPosts.find((p) => p.slug === activeBlogSlug) ||
+        INITIAL_BLOG_POSTS.find((p) => p.slug === activeBlogSlug) ||
+        null
+      : null;
+
+  // Dynamic SEO page titles, Open Graph, Twitter cards & JSON-LD structured data per route
   useEffect(() => {
-    const metaDesc = document.querySelector('meta[name="description"]');
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const defaultOgImage = OFFICIAL_MONOGRAM_BADGE_URL;
+    const baseOrgName = 'CHOUDHARY & SONS';
+
     let title = 'CHOUDHARY & SONS | Your Trusted Uniform Manufacturer';
-    let desc =
-      'CHOUDHARY & SONS — Your Trusted Uniform Manufacturer. Tailored formal, corporate, industrial, technician, hospitality, healthcare, and bespoke institutional uniforms.';
+    let description =
+      'CHOUDHARY & SONS — Your Trusted Uniform Manufacturer. Precision-tailored corporate, formal, industrial, hospitality, technician, and institutional uniforms engineered in India.';
+    let canonicalPath = pathnameFromRoute(route, activeBlogSlug);
+    let ogType: 'website' | 'article' | 'product' = 'website';
+    let imageUrl = defaultOgImage;
+    let robots = 'index, follow';
+    let publishedTime: string | undefined;
+    let modifiedTime: string | undefined;
+    let authorName: string | undefined;
+    let jsonLd: Record<string, unknown> | Array<Record<string, unknown>> | undefined;
 
     if (route === 'product-detail' && activeProduct) {
-      title = `${activeProduct.name} | CHOUDHARY & SONS`;
-      desc = `${activeProduct.name} (${activeProduct.fabric}, ${activeProduct.gsm}) — ${activeProduct.description.slice(0, 140)}`;
+      title = `${activeProduct.name} | ${baseOrgName}`;
+      description = `${activeProduct.name} (${activeProduct.fabric}, ${activeProduct.gsm}) — ${activeProduct.description.slice(0, 145)}`;
+      ogType = 'product';
+      imageUrl = activeProduct.imageUrl || activeProduct.images?.[0] || defaultOgImage;
+      jsonLd = [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'Product',
+          name: activeProduct.name,
+          sku: activeProduct.sku,
+          description: activeProduct.description,
+          image: toAbsoluteAssetUrl(imageUrl),
+          brand: { '@type': 'Brand', name: baseOrgName },
+          offers: {
+            '@type': 'Offer',
+            priceCurrency: 'INR',
+            price: activeProduct.salePrice || activeProduct.price,
+            availability:
+              activeProduct.stock > 0
+                ? 'https://schema.org/InStock'
+                : 'https://schema.org/MadeToOrder',
+          },
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+            { '@type': 'ListItem', position: 2, name: 'Products', item: `${origin}/products` },
+            { '@type': 'ListItem', position: 3, name: activeProduct.name },
+          ],
+        },
+      ];
+    } else if (route === 'journal-article' && activeBlogPost) {
+      title = activeBlogPost.seoTitle || `${activeBlogPost.title} | ${baseOrgName} Journal`;
+      description =
+        activeBlogPost.seoDescription ||
+        activeBlogPost.excerpt ||
+        activeBlogPost.introduction.slice(0, 155);
+      canonicalPath =
+        activeBlogPost.canonicalUrl ||
+        `/journal/${encodeURIComponent(activeBlogPost.slug)}`;
+      ogType = 'article';
+      imageUrl =
+        activeBlogPost.socialImageUrl || activeBlogPost.coverImageUrl || defaultOgImage;
+      publishedTime = activeBlogPost.publishedAt || undefined;
+      modifiedTime = activeBlogPost.updatedAt || activeBlogPost.publishedAt || undefined;
+      authorName = activeBlogPost.authorName || `${baseOrgName} Editorial Studio`;
+
+      const canonicalFull = canonicalPath.startsWith('http')
+        ? canonicalPath
+        : `${origin}${canonicalPath}`;
+
+      jsonLd = [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'Article',
+          headline: activeBlogPost.title,
+          description,
+          image: toAbsoluteAssetUrl(imageUrl),
+          datePublished: activeBlogPost.publishedAt || activeBlogPost.createdAt,
+          dateModified: activeBlogPost.updatedAt || activeBlogPost.publishedAt,
+          mainEntityOfPage: canonicalFull,
+          author: {
+            '@type': 'Organization',
+            name: authorName,
+          },
+          publisher: {
+            '@type': 'Organization',
+            name: baseOrgName,
+            logo: {
+              '@type': 'ImageObject',
+              url: toAbsoluteAssetUrl(OFFICIAL_MONOGRAM_BADGE_URL),
+            },
+          },
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+            { '@type': 'ListItem', position: 2, name: 'Journal', item: `${origin}/journal` },
+            { '@type': 'ListItem', position: 3, name: activeBlogPost.title, item: canonicalFull },
+          ],
+        },
+      ];
+    } else if (route === 'journal' || route === 'journal-article') {
+      title = 'Journal | Uniform Insights & Manufacturing News | CHOUDHARY & SONS';
+      description =
+        'Technical guides on corporate suiting fabrics, GSM performance, FR workwear safety, hospitality uniform programs, and institutional B2B sourcing.';
+      canonicalPath = '/journal';
+      jsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
+          { '@type': 'ListItem', position: 2, name: 'Journal', item: `${origin}/journal` },
+        ],
+      };
     } else if (route === 'products') {
       title = 'Uniform Catalogue & Collections | CHOUDHARY & SONS';
     } else if (route === 'categories') {
@@ -261,28 +427,46 @@ export default function App() {
       title = 'About CHOUDHARY & SONS | Your Trusted Uniform Manufacturer';
     } else if (route === 'contact') {
       title = 'Contact CHOUDHARY & SONS | Factory & Institutional Enquiries';
-    } else if (route === 'login') {
-      title = 'Customer Sign In | CHOUDHARY & SONS';
-    } else if (route === 'register') {
-      title = 'Create Customer Account | CHOUDHARY & SONS';
-    } else if (route === 'account' || route === 'email-preferences') {
-      title = 'My Account & Email Preferences | CHOUDHARY & SONS';
-    } else if (route === 'unsubscribe') {
-      title = 'Unsubscribe from Marketing Emails | CHOUDHARY & SONS';
-    } else if (route === 'admin' || route === 'admin-login') {
-      title = 'Owner Admin Dashboard | CHOUDHARY & SONS';
+    } else if (
+      route === 'login' ||
+      route === 'register' ||
+      route === 'account' ||
+      route === 'email-preferences' ||
+      route === 'unsubscribe' ||
+      route === 'admin' ||
+      route === 'admin-login'
+    ) {
+      robots = 'noindex, nofollow';
+      if (route === 'login') title = 'Customer Sign In | CHOUDHARY & SONS';
+      else if (route === 'register') title = 'Create Customer Account | CHOUDHARY & SONS';
+      else if (route === 'account' || route === 'email-preferences') {
+        title = 'My Account & Email Preferences | CHOUDHARY & SONS';
+      } else if (route === 'unsubscribe') {
+        title = 'Unsubscribe from Marketing Emails | CHOUDHARY & SONS';
+      } else {
+        title = 'Owner Admin Dashboard | CHOUDHARY & SONS';
+      }
     }
 
-    document.title = title;
-    if (metaDesc) {
-      metaDesc.setAttribute('content', desc);
-    }
-  }, [route, activeProduct]);
+    applySeoMeta({
+      title,
+      description,
+      canonicalPath,
+      ogType,
+      imageUrl,
+      robots,
+      publishedTime,
+      modifiedTime,
+      authorName,
+      jsonLd,
+    });
+  }, [route, activeProduct, activeBlogPost, activeBlogSlug]);
 
   // Sync browser back/forward navigation with app routes
   useEffect(() => {
     const handlePopState = () => {
       setRoute(routeFromPathname(window.location.pathname));
+      setActiveBlogSlug(blogSlugFromPathname(window.location.pathname));
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -368,6 +552,16 @@ export default function App() {
       }
       setPublicBannersReady(true);
     });
+    const unsubBlogCategories = subscribePublicBlogCategories((list, hasLiveDocs) => {
+      if (hasLiveDocs) {
+        setPublicBlogCategories(list);
+      }
+    });
+    const unsubBlogPosts = subscribePublicBlogPosts((list, hasLiveDocs) => {
+      if (hasLiveDocs) {
+        setPublicBlogPosts(list);
+      }
+    });
     const unsubContent = subscribePublicSiteContent((partial) => {
       setBrandSettings((prev) => ({ ...prev, ...partial }));
       setHasSiteContentSnapshot(true);
@@ -378,9 +572,44 @@ export default function App() {
       unsubCategories();
       unsubSilhouettes();
       unsubBanners();
+      unsubBlogCategories();
+      unsubBlogPosts();
       unsubContent();
     };
   }, []);
+
+  // Preload official CS monogram SVG/PNG artwork & web fonts before lifting splash
+  useEffect(() => {
+    if (splashPhase !== 'visible') return;
+    let cancelled = false;
+    const monoUrl = brandIdentityConfig.monogramDarkUrl || OFFICIAL_MONOGRAM_DARK_URL;
+    const img = new Image();
+    const finishMono = () => {
+      if (!cancelled) setMonogramReady(true);
+    };
+    img.referrerPolicy = 'no-referrer';
+    img.onload = finishMono;
+    img.onerror = finishMono;
+    img.src = monoUrl;
+    if (img.complete) finishMono();
+    const monoCap = window.setTimeout(finishMono, 500);
+
+    const finishFonts = () => {
+      if (!cancelled) setFontsReady(true);
+    };
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(finishFonts).catch(finishFonts);
+    } else {
+      finishFonts();
+    }
+    const fontCap = window.setTimeout(finishFonts, 600);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(monoCap);
+      window.clearTimeout(fontCap);
+    };
+  }, [splashPhase, brandIdentityConfig.monogramDarkUrl]);
 
   // Preload critical above-the-fold hero banner image before lifting splash
   useEffect(() => {
@@ -419,6 +648,22 @@ export default function App() {
     };
   }, [splashPhase, publicBannersReady, publicBanners]);
 
+  // Respect Admin Brand Studio toggle if splash loader is disabled
+  useEffect(() => {
+    if (
+      hasSiteContentSnapshot &&
+      (!brandIdentityConfig.loadingEnabled || !brandIdentityConfig.showOnInitialLoad) &&
+      splashPhase !== 'done'
+    ) {
+      setSplashPhase('done');
+    }
+  }, [
+    hasSiteContentSnapshot,
+    brandIdentityConfig.loadingEnabled,
+    brandIdentityConfig.showOnInitialLoad,
+    splashPhase,
+  ]);
+
   // Minimum CS monogram showcase duration + hard network failsafe for initial splash
   useEffect(() => {
     if (splashPhase !== 'visible') return;
@@ -452,7 +697,9 @@ export default function App() {
       publicBannersReady &&
       publicProductsReady &&
       publicCategoriesReady &&
-      heroMediaReady) ||
+      heroMediaReady &&
+      monogramReady &&
+      fontsReady) ||
     splashFailsafeElapsed;
 
   // Transition splash smoothly once minimum monogram showcase & critical content are ready
@@ -476,12 +723,14 @@ export default function App() {
   const splashProgress =
     splashPhase !== 'visible'
       ? 100
-      : 18 +
-        (hasSiteContentSnapshot ? 24 : 0) +
-        (publicBannersReady ? 20 : 0) +
-        (publicProductsReady ? 14 : 0) +
-        (publicCategoriesReady ? 10 : 0) +
-        (heroMediaReady ? 14 : 0);
+      : 14 +
+        (monogramReady ? 8 : 0) +
+        (fontsReady ? 8 : 0) +
+        (hasSiteContentSnapshot ? 22 : 0) +
+        (publicBannersReady ? 18 : 0) +
+        (publicProductsReady ? 10 : 0) +
+        (publicCategoriesReady ? 8 : 0) +
+        (heroMediaReady ? 12 : 0);
 
   // Admin-only real-time Firestore subscriptions (attached strictly after verified admin auth)
   useEffect(() => {
@@ -491,6 +740,8 @@ export default function App() {
       setAdminSilhouettes([]);
       setHasLiveAdminSilhouettes(false);
       setAdminBanners([]);
+      setAdminBlogPosts([]);
+      setAdminBlogCategories([]);
       setAdminOrders([]);
       setAdminEnquiries([]);
       setAdminCustomers([]);
@@ -510,6 +761,8 @@ export default function App() {
         setHasLiveAdminSilhouettes(hasLiveDocs);
       }),
       subscribeAllBannersAdmin(setAdminBanners),
+      subscribeAllBlogCategoriesAdmin(setAdminBlogCategories),
+      subscribeAllBlogPostsAdmin(setAdminBlogPosts),
       subscribeAllOrdersAdmin(setAdminOrders),
       subscribeAllEnquiriesAdmin(setAdminEnquiries),
       subscribeAllCustomersAdmin(setAdminCustomers),
@@ -555,14 +808,29 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [brandSettings.newsletterConfig, route]);
 
+  const triggerRouteTransitionIfEnabled = (nextRoute: PageRoute) => {
+    if (
+      splashPhase !== 'done' ||
+      !brandIdentityConfig.loadingEnabled ||
+      !brandIdentityConfig.showOnRouteTransitions ||
+      nextRoute === 'admin' ||
+      nextRoute === 'admin-login'
+    ) {
+      return;
+    }
+    setRouteTransitioning(true);
+    window.setTimeout(() => setRouteTransitioning(false), 360);
+  };
+
   const navigate = (nextRoute: PageRoute) => {
     if (nextRoute !== 'bulk-orders') {
       setBulkPrefillProduct(null);
     }
     const targetRoute: PageRoute =
       nextRoute === 'admin' && authReady && !isAdminVerified ? 'admin-login' : nextRoute;
+    triggerRouteTransitionIfEnabled(targetRoute);
     setRoute(targetRoute);
-    const nextPath = pathnameFromRoute(targetRoute);
+    const nextPath = pathnameFromRoute(targetRoute, activeBlogSlug);
     if (window.location.pathname !== nextPath) {
       window.history.pushState({}, '', nextPath);
     }
@@ -591,8 +859,20 @@ export default function App() {
   };
 
   const handleSelectProduct = (product: Product) => {
+    triggerRouteTransitionIfEnabled('product-detail');
     setActiveProduct(product);
     setRoute('product-detail');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSelectBlogPost = (slug: string) => {
+    triggerRouteTransitionIfEnabled('journal-article');
+    setActiveBlogSlug(slug);
+    setRoute('journal-article');
+    const nextPath = `/journal/${encodeURIComponent(slug)}`;
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -759,6 +1039,7 @@ export default function App() {
       <BrandLoader
         fullScreen
         dark
+        brandIdentity={brandIdentityConfig}
         label="Verifying Administrator Session"
       />
     );
@@ -781,7 +1062,11 @@ export default function App() {
   }
 
   const pageTransitionKey =
-    route === 'product-detail' && activeProduct ? `${route}-${activeProduct.id}` : route;
+    route === 'product-detail' && activeProduct
+      ? `${route}-${activeProduct.id}`
+      : route === 'journal-article'
+      ? `${route}-${activeBlogSlug}`
+      : route;
 
   const effectivePublicSilhouettes = resolveEffectiveSilhouettes(
     publicSilhouettes,
@@ -834,6 +1119,8 @@ export default function App() {
               campaigns={adminCampaigns}
               unsubscribeEvents={adminUnsubscribeEvents}
               quotations={adminQuotations}
+              blogPosts={adminBlogPosts}
+              blogCategories={adminBlogCategories}
               admins={adminRegistry}
               brandSettings={brandSettings}
               initialTab={adminInitialTab}
@@ -843,16 +1130,27 @@ export default function App() {
           )
       ) : (
         <>
-          {splashPhase !== 'done' && (
-            <StorefrontSplashLoader
-              progress={splashProgress}
-              exiting={splashPhase === 'exiting'}
-            />
-          )}
+          {splashPhase !== 'done' &&
+            brandIdentityConfig.loadingEnabled &&
+            brandIdentityConfig.showOnInitialLoad && (
+              <StorefrontSplashLoader
+                progress={splashProgress}
+                exiting={splashPhase === 'exiting'}
+                brandIdentity={brandIdentityConfig}
+              />
+            )}
+          <PageTransitionLoader
+            visible={routeTransitioning}
+            brandIdentity={brandIdentityConfig}
+          />
           <StorefrontShell
             route={route}
             pageTransitionKey={pageTransitionKey}
-            splashVisible={splashPhase === 'visible'}
+            splashVisible={
+              splashPhase === 'visible' &&
+              brandIdentityConfig.loadingEnabled &&
+              brandIdentityConfig.showOnInitialLoad
+            }
             isAdminVerified={isAdminVerified}
             onBackToStudio={() => {
               setAdminInitialTab('theme-studio');
@@ -964,6 +1262,7 @@ export default function App() {
               banners={publicBanners}
               categories={publicCategories}
               products={publicProducts}
+              blogPosts={publicBlogPosts}
               brandSettings={brandSettings}
               wishlistIds={activeWishlistIds}
               onToggleWishlist={handleToggleWishlist}
@@ -974,6 +1273,7 @@ export default function App() {
               }}
               onSelectCategory={(slug) => handleSelectCategory(slug as CategorySlug)}
               onSelectProduct={handleSelectProduct}
+              onSelectBlogPost={handleSelectBlogPost}
               onQuickView={setQuickViewProduct}
               onQuickAdd={handleQuickAddProduct}
             />
@@ -1146,6 +1446,35 @@ export default function App() {
                 onNavigate={navigate}
               />
             </PageDesignZoneWrapper>
+          )}
+
+          {route === 'journal' && (
+            <JournalPage
+              posts={publicBlogPosts}
+              categories={publicBlogCategories}
+              monogramUrl={brandIdentityConfig.monogramDarkUrl}
+              onSelectPost={handleSelectBlogPost}
+              onNavigate={navigate}
+            />
+          )}
+
+          {route === 'journal-article' && (
+            <JournalArticlePage
+              post={activeBlogPost}
+              allPublishedPosts={publicBlogPosts}
+              products={publicProducts}
+              categories={publicCategories}
+              currencySymbol={brandSettings.currencySymbol}
+              monogramUrl={brandIdentityConfig.monogramDarkUrl}
+              wishlistIds={activeWishlistIds}
+              onToggleWishlist={handleToggleWishlist}
+              onSelectPost={handleSelectBlogPost}
+              onSelectCategory={(slug) => handleSelectCategory(slug as CategorySlug)}
+              onSelectProduct={handleSelectProduct}
+              onQuickView={setQuickViewProduct}
+              onQuickAdd={handleQuickAddProduct}
+              onNavigate={navigate}
+            />
           )}
 
           {route === 'about' && (

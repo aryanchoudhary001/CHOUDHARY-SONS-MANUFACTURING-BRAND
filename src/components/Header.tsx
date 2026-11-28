@@ -36,6 +36,7 @@ const DESKTOP_PRIMARY_NAV: { label: string; route: PageRoute }[] = [
   { label: 'Collections', route: 'products' },
   { label: 'Custom Uniforms', route: 'custom-uniforms' },
   { label: 'Bulk Orders', route: 'bulk-orders' },
+  { label: 'Journal', route: 'journal' },
   { label: 'About', route: 'about' },
 ];
 
@@ -201,7 +202,8 @@ export const Header: React.FC<HeaderProps> = ({
       {DESKTOP_PRIMARY_NAV.map((item) => {
         const isActive =
           currentRoute === item.route ||
-          (item.route === 'products' && currentRoute === 'product-detail');
+          (item.route === 'products' && currentRoute === 'product-detail') ||
+          (item.route === 'journal' && currentRoute === 'journal-article');
         return (
           <button
             key={item.route}
@@ -239,6 +241,8 @@ export const Header: React.FC<HeaderProps> = ({
     >
       <BrandLogo
         logoDataUrl={brandSettings.logoDataUrl}
+        brandIdentity={brandSettings.brandIdentity}
+        placement="header"
         variant={isDarkHeader ? 'light' : 'dark'}
         size="sm"
         className={logoScaleClass}
@@ -536,6 +540,8 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <BrandLogo
                   logoDataUrl={brandSettings.logoDataUrl}
+                  brandIdentity={brandSettings.brandIdentity}
+                  placement="drawer"
                   variant={mobileMenuDark ? 'light' : 'dark'}
                   size="sm"
                 />
@@ -567,11 +573,14 @@ export const Header: React.FC<HeaderProps> = ({
                     { label: 'Customise Uniforms', route: 'custom-uniforms' as PageRoute },
                     { label: 'Bulk Orders & Institutional', route: 'bulk-orders' as PageRoute },
                     { label: 'Request a Quotation', route: 'bulk-orders' as PageRoute },
+                    { label: 'Journal & Insights', route: 'journal' as PageRoute },
                     { label: 'About Choudhary & Sons', route: 'about' as PageRoute },
                     { label: 'Contact & Factory Desk', route: 'contact' as PageRoute },
                   ].map((item) => {
                     const isCurrent =
-                      currentRoute === item.route && item.label !== 'Request a Quotation';
+                      (currentRoute === item.route ||
+                        (item.route === 'journal' && currentRoute === 'journal-article')) &&
+                      item.label !== 'Request a Quotation';
                     return (
                       <li key={item.label}>
                         <button

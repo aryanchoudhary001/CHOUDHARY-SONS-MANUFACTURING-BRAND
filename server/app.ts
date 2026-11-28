@@ -62,11 +62,9 @@ interface CertCacheEntry {
 let firebaseCertCache: CertCacheEntry | null = null;
 let firebaseCertFetchPromise: Promise<CertCacheEntry> | null = null;
 
-function resolveFirebaseProjectId(): string {
+function resolveFirebaseConfig(): { projectId: string; databaseId: string } {
   const envProjectId = (process.env.FIREBASE_PROJECT_ID || '').trim();
-  if (envProjectId) {
-    return envProjectId;
-  }
+  const envDatabaseId = (process.env.FIREBASE_DATABASE_ID || '').trim();
 
   const candidatePaths = [
     path.resolve(process.cwd(), 'firebase-applet-config.json'),
@@ -74,22 +72,36 @@ function resolveFirebaseProjectId(): string {
     path.resolve(moduleDir, 'firebase-applet-config.json'),
   ];
 
+  let fileProjectId = '';
+  let fileDatabaseId = '';
   for (const configPath of candidatePaths) {
     try {
       if (fs.existsSync(configPath)) {
         const parsed = JSON.parse(fs.readFileSync(configPath, 'utf-8')) as {
           projectId?: string;
+          firestoreDatabaseId?: string;
         };
         if (parsed.projectId && parsed.projectId.trim()) {
-          return parsed.projectId.trim();
+          fileProjectId = parsed.projectId.trim();
         }
+        if (parsed.firestoreDatabaseId && parsed.firestoreDatabaseId.trim()) {
+          fileDatabaseId = parsed.firestoreDatabaseId.trim();
+        }
+        if (fileProjectId) break;
       }
     } catch {
-      // Fall through to next candidate or default project ID
+      // Fall through to next candidate or defaults
     }
   }
 
-  return DEFAULT_FIREBASE_PROJECT_ID;
+  return {
+    projectId: envProjectId || fileProjectId || DEFAULT_FIREBASE_PROJECT_ID,
+    databaseId: envDatabaseId || fileDatabaseId || '(default)',
+  };
+}
+
+function resolveFirebaseProjectId(): string {
+  return resolveFirebaseConfig().projectId;
 }
 
 function parseMaxAgeSeconds(cacheControl: string | null): number {
@@ -849,33 +861,116 @@ export function createApiApp(): Express {
     );
   });
 
-  app.get('/sitemap.xml', (req: Request, res: Response) => {
-    const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
-    const host = req.headers['x-forwarded-host'] || req.get('host') || 'choudharyandsons.co.in';
-    const baseUrl = `${proto}://${host}`;
-    const publicPaths = [
-      '/',
-      '/products',
-      '/categories',
-      '/custom-uniforms',
-      '/industries',
-      '/bulk-orders',
-      '/about',
-      '/contact',
-    ];
-    const today = new Date().toISOString().slice(0, 10);
-    const urls = publicPaths
-      .map(
-        (p) =>
-          `  <url>\n    <loc>${escapeHtml(`${baseUrl}${p}`)}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>weekly</changefreq>\n  </url>`
-      )
-      .join('\n');
-    res
-      .type('application/xml')
-      .send(
-        `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
+  app.get(
+    '/sitemap.xml',
+    asyncHandler(async (req: Request, res: Response) => {
+      const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+      const host = req.headers['x-forwarded-host'] || req.get('host') || 'choudharyandsons.co.in';
+      const baseUrl = `${proto}://${host}`;
+      const publicPaths: { path: string; changefreq: string; priority: string }[] = [
+        { path: '/', changefreq: 'weekly', priority: '1.0' },
+        { path: '/products', changefreq: 'weekly', priority: '0.9' },
+        { path: '/categories', changefreq: 'weekly', priority: '0.8' },
+        { path: '/custom-uniforms', changefreq: 'monthly', priority: '0.8' },
+        { path: '/industries', changefreq: 'monthly', priority: '0.8' },
+        { path: '/journal', changefreq: 'daily', priority: '0.85' },
+        { path: '/bulk-orders', changefreq: 'monthly', priority: '0.8' },
+        { path: '/about', changefreq: 'monthly', priority: '0.7' },
+        { path: '/contact', changefreq: 'monthly', priority: '0.7' },
+      ];
+      const today = new Date().toISOString().slice(0, 10);
+      const nowMs = Date.now();
+
+      const dynamicBlogUrls: { loc: string; lastmod: string; changefreq: string; priority: string }[] =
+        [];
+
+      try {
+        const { projectId, databaseId } = resolveFirebaseConfig();
+        const endpoint = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+          projectId
+        )}/databases/${encodeURIComponent(databaseId)}/documents:runQuery`;
+
+        const resp = await fetchWithServerTimeout(
+          endpoint,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              structuredQuery: {
+                from: [{ collectionId: 'blog_posts' }],
+                where: {
+                  fieldFilter: {
+                    field: { fieldPath: 'status' },
+                    op: 'EQUAL',
+                    value: { stringValue: 'published' },
+                  },
+                },
+                limit: 200,
+              },
+            }),
+          },
+          3_000
+        );
+
+        if (resp.ok) {
+          const rows = (await resp.json()) as Array<{
+            document?: {
+              updateTime?: string;
+              fields?: Record<string, { stringValue?: string }>;
+            };
+          }>;
+          const seenSlugs = new Set<string>();
+          for (const row of rows) {
+            const fields = row.document?.fields;
+            if (!fields) continue;
+            const statusVal = fields.status?.stringValue || '';
+            const slugVal = (fields.slug?.stringValue || '').trim();
+            if (statusVal !== 'published' || !/^[a-z0-9-]+$/.test(slugVal) || seenSlugs.has(slugVal)) {
+              continue;
+            }
+            const publishedAtStr = fields.publishedAt?.stringValue || '';
+            if (publishedAtStr) {
+              const parsedMs = Date.parse(publishedAtStr);
+              if (Number.isFinite(parsedMs) && parsedMs > nowMs) {
+                continue;
+              }
+            }
+            seenSlugs.add(slugVal);
+            const lastmod =
+              (fields.publishedAt?.stringValue || row.document?.updateTime || '').slice(0, 10) ||
+              today;
+            dynamicBlogUrls.push({
+              loc: `${baseUrl}/journal/${encodeURIComponent(slugVal)}`,
+              lastmod,
+              changefreq: 'weekly',
+              priority: '0.75',
+            });
+          }
+        }
+      } catch {
+        // Non-blocking fallback: still emit static & /journal routes cleanly if Firestore query times out
+      }
+
+      const staticEntries = publicPaths.map(
+        (entry) =>
+          `  <url>\n    <loc>${escapeHtml(`${baseUrl}${entry.path}`)}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${entry.changefreq}</changefreq>\n    <priority>${entry.priority}</priority>\n  </url>`
       );
-  });
+
+      const blogEntries = dynamicBlogUrls.map(
+        (entry) =>
+          `  <url>\n    <loc>${escapeHtml(entry.loc)}</loc>\n    <lastmod>${escapeHtml(entry.lastmod)}</lastmod>\n    <changefreq>${entry.changefreq}</changefreq>\n    <priority>${entry.priority}</priority>\n  </url>`
+      );
+
+      res
+        .type('application/xml')
+        .send(
+          `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${[
+            ...staticEntries,
+            ...blogEntries,
+          ].join('\n')}\n</urlset>\n`
+        );
+    })
+  );
 
   // --- CLOUDINARY ADMIN ENDPOINTS (Official Cloudinary SDK) ---
 

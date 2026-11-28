@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import {
+  BlogPost,
   BrandSettings,
   Category,
   HeroBanner,
@@ -39,17 +40,21 @@ import {
 } from '../config/storefrontStudio';
 import { useOptionalThemeAnimation } from '../context/ThemeAnimationContext';
 import { TESTIMONIALS } from '../data/mockData';
+import { INITIAL_BLOG_POSTS } from '../data/journalData';
+import { OFFICIAL_MONOGRAM_DARK_URL } from '../config/brandIdentity';
 import type { HomepageLayoutConfig } from '../types';
 
 interface HomePageProps {
   products: Product[];
   categories: Category[];
   banners: HeroBanner[];
+  blogPosts?: BlogPost[];
   brandSettings: BrandSettings;
   onNavigate: (route: PageRoute) => void;
   onShopAll?: (route?: PageRoute) => void;
   onSelectCategory: (slug: string) => void;
   onSelectProduct: (product: Product) => void;
+  onSelectBlogPost?: (slug: string) => void;
   onQuickView: (product: Product) => void;
   onQuickAdd: (product: Product) => void;
   wishlistIds?: string[];
@@ -103,11 +108,13 @@ export const HomePage: React.FC<HomePageProps> = ({
   products,
   categories,
   banners,
+  blogPosts,
   brandSettings,
   onNavigate,
   onShopAll,
   onSelectCategory,
   onSelectProduct,
+  onSelectBlogPost,
   onQuickView,
   onQuickAdd,
   wishlistIds = [],
@@ -1302,6 +1309,130 @@ export const HomePage: React.FC<HomePageProps> = ({
                 >
                   Contact Factory Desk
                 </button>
+              </div>
+            </div>
+          </section>
+        );
+      }
+
+      case 'journal-highlights': {
+        const nowMs = Date.now();
+        const sourcePosts = blogPosts && blogPosts.length > 0 ? blogPosts : INITIAL_BLOG_POSTS;
+        const publishedList = sourcePosts
+          .filter((p) => {
+            if (p.status !== 'published') return false;
+            if (p.publishedAt) {
+              const ms = Date.parse(p.publishedAt);
+              if (Number.isFinite(ms) && ms > nowMs) return false;
+            }
+            return true;
+          })
+          .sort((a, b) => {
+            if (a.featured !== b.featured) return a.featured ? -1 : 1;
+            const orderA = Number.isFinite(a.homepageOrder) ? a.homepageOrder : 99;
+            const orderB = Number.isFinite(b.homepageOrder) ? b.homepageOrder : 99;
+            if (orderA !== orderB) return orderA - orderB;
+            const da = Date.parse(a.publishedAt || a.createdAt || '') || 0;
+            const db = Date.parse(b.publishedAt || b.createdAt || '') || 0;
+            return db - da;
+          })
+          .slice(0, Math.min(4, Math.max(1, section.maxItems || 3)));
+
+        if (publishedList.length === 0) return null;
+
+        const monogramSrc =
+          brandSettings.brandIdentity?.monogramDarkUrl || OFFICIAL_MONOGRAM_DARK_URL;
+
+        return (
+          <section
+            key={section.id}
+            data-cs-reveal="true"
+            className="py-12 sm:py-16 bg-white border-b border-[#EFEFEF]"
+          >
+            <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+                <div className="max-w-2xl">
+                  {section.kicker && (
+                    <p className="text-[11px] font-mono uppercase tracking-[0.2em] text-neutral-500">
+                      {section.kicker}
+                    </p>
+                  )}
+                  <h2 className="mt-2 font-display text-2xl sm:text-3xl font-semibold tracking-[-0.025em] text-black">
+                    {section.title || 'Uniform Insights & Industry News'}
+                  </h2>
+                  {section.subtitle && (
+                    <p className="mt-2 text-xs sm:text-sm text-neutral-600 leading-relaxed">
+                      {section.subtitle}
+                    </p>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => !isPreview && onNavigate('journal')}
+                  className="text-xs font-mono uppercase tracking-[0.14em] text-black border-b border-black pb-0.5 hover:opacity-70 inline-flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+                >
+                  <span>View All Articles</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div
+                className={`grid grid-cols-1 md:grid-cols-2 ${
+                  publishedList.length >= 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
+                } gap-6`}
+              >
+                {publishedList.map((post) => (
+                  <article
+                    key={post.id}
+                    onClick={() => !isPreview && onSelectBlogPost?.(post.slug)}
+                    className="group border border-[#E6E6E6] hover:border-black bg-white flex flex-col justify-between transition-colors cursor-pointer"
+                  >
+                    <div>
+                      <div className="aspect-[16/10] w-full overflow-hidden bg-[#F5F5F4] border-b border-[#EFEFEF] relative">
+                        {post.coverImageUrl ? (
+                          <img
+                            src={post.coverImageUrl}
+                            alt={post.coverImageAlt || post.title}
+                            loading="lazy"
+                            decoding="async"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex flex-col items-center justify-center p-5">
+                            <img
+                              src={monogramSrc}
+                              alt="CS"
+                              className="w-12 h-12 object-contain opacity-80"
+                            />
+                            <span className="mt-2.5 text-[9px] font-mono uppercase tracking-[0.2em] text-neutral-400">
+                              Uniform Journal
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                      <div className="p-5">
+                        <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-[0.14em] text-neutral-500">
+                          <span className="text-black font-semibold truncate">
+                            {post.categoryName}
+                          </span>
+                          <span className="shrink-0">{post.readingTimeMinutes} min read</span>
+                        </div>
+                        <h3 className="mt-2.5 font-display text-base sm:text-lg font-semibold text-black leading-snug group-hover:underline decoration-1 underline-offset-4">
+                          {post.title}
+                        </h3>
+                        <p className="mt-2 text-xs sm:text-sm text-neutral-600 line-clamp-2 leading-relaxed">
+                          {post.excerpt}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="px-5 py-3.5 border-t border-[#F2F2F2] flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.12em] text-black">
+                      <span>Read Brief</span>
+                      <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                    </div>
+                  </article>
+                ))}
               </div>
             </div>
           </section>

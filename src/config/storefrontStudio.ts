@@ -1039,6 +1039,18 @@ export const DEFAULT_HOMEPAGE_SECTIONS: HomepageSectionConfig[] = [
       'Share your garment mix, embroidery artwork, and delivery window to receive a formal factory-direct quotation and pre-production fabric swatches.',
     layout: 'dark-band',
   },
+  {
+    id: 'journal-highlights',
+    label: '8 · Uniform Journal & Insights',
+    visible: true,
+    sortOrder: 13,
+    kicker: 'THE UNIFORM JOURNAL',
+    title: 'Industry Briefs, Textile Guides & Sizing Insights',
+    subtitle:
+      'Practical garment specifications, GSM benchmarks, embroidery notes, and institutional uniform rollout guides.',
+    layout: '3-col',
+    maxItems: 3,
+  },
 ];
 
 export const DEFAULT_HOMEPAGE_LAYOUT: HomepageLayoutConfig = {
@@ -1253,6 +1265,16 @@ export const SECTION_LIBRARY_CATALOG: SectionLibraryCatalogItem[] = [
     defaultTitle: 'Institutional Procurement Desk Open',
     defaultSubtitle: 'Speak directly with our production desk for multi-branch uniform programs.',
     defaultLayout: 'centered',
+  },
+  {
+    type: 'journal-highlights',
+    label: 'Uniform Journal & Insights Grid',
+    category: 'Editorial & Brand',
+    description: 'Highlights latest published editorial guides and fabric articles from your Journal.',
+    defaultKicker: 'THE UNIFORM JOURNAL',
+    defaultTitle: 'Industry Briefs & Uniform Guides',
+    defaultSubtitle: 'Technical textile notes, sizing protocols, and institutional uniform insights.',
+    defaultLayout: '3-col',
   },
 ];
 

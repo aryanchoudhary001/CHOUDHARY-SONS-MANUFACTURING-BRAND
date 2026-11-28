@@ -39,11 +39,22 @@ import {
   normalizeThemeStudioConfig,
 } from '../config/storefrontStudio';
 import { normalizeCustomUniformStudioConfig } from '../config/customUniformStudio';
+import { normalizeBrandIdentityConfig } from '../config/brandIdentity';
+import {
+  DEFAULT_BLOG_CATEGORIES,
+  INITIAL_BLOG_POSTS,
+  slugifyBlogSlug,
+} from '../data/journalData';
 import {
   AdminUserRecord,
   AnimationPresetId,
   BannerCarouselSettings,
   BannerConfig,
+  BlogBlock,
+  BlogCategory,
+  BlogPost,
+  BlogPostStatus,
+  BrandIdentityConfig,
   BrandSettings,
   CampaignStatus,
   CampaignType,
@@ -66,6 +77,7 @@ import {
   NewsletterSubscriber,
   Order,
   OrderStatus,
+  PageRoute,
   PaymentStatus,
   Product,
   Quotation,
@@ -642,6 +654,71 @@ function mapDocToQuotation(id: string, data: Record<string, unknown>): Quotation
   };
 }
 
+function mapDocToBlogCategory(id: string, data: Record<string, unknown>): BlogCategory {
+  return {
+    id,
+    slug: typeof data.slug === 'string' && data.slug ? data.slug : slugifyBlogSlug(String(data.name || id)),
+    name: (data.name as string) || 'Journal Category',
+    description: typeof data.description === 'string' ? data.description : '',
+    sortOrder: typeof data.sortOrder === 'number' ? data.sortOrder : 1,
+    active: data.active !== false,
+    createdAt: formatTimestamp(data.createdAt),
+    updatedAt: formatTimestamp(data.updatedAt),
+  };
+}
+
+function mapDocToBlogPost(id: string, data: Record<string, unknown>): BlogPost {
+  const rawStatus = data.status;
+  const status: BlogPostStatus =
+    rawStatus === 'published' || rawStatus === 'scheduled' ? rawStatus : 'draft';
+  return {
+    id,
+    postId: (typeof data.postId === 'string' && data.postId) || id,
+    title: (data.title as string) || 'Untitled Article',
+    slug: (typeof data.slug === 'string' && data.slug) || slugifyBlogSlug(String(data.title || id)),
+    excerpt: typeof data.excerpt === 'string' ? data.excerpt : '',
+    introduction: typeof data.introduction === 'string' ? data.introduction : '',
+    categoryId: typeof data.categoryId === 'string' ? data.categoryId : 'blog-cat-corporate',
+    categoryName: typeof data.categoryName === 'string' ? data.categoryName : 'Corporate Uniforms',
+    categorySlug: typeof data.categorySlug === 'string' ? data.categorySlug : 'corporate-uniforms',
+    tags: Array.isArray(data.tags) ? data.tags.filter((t): t is string => typeof t === 'string') : [],
+    coverImageUrl: typeof data.coverImageUrl === 'string' ? data.coverImageUrl : '',
+    coverImagePublicId:
+      typeof data.coverImagePublicId === 'string' && data.coverImagePublicId
+        ? data.coverImagePublicId
+        : undefined,
+    coverImageAlt: typeof data.coverImageAlt === 'string' ? data.coverImageAlt : '',
+    socialImageUrl:
+      typeof data.socialImageUrl === 'string' && data.socialImageUrl ? data.socialImageUrl : undefined,
+    authorName: typeof data.authorName === 'string' ? data.authorName : 'CHOUDHARY & SONS Editorial',
+    status,
+    scheduledAt: typeof data.scheduledAt === 'string' ? data.scheduledAt : null,
+    publishedAt: typeof data.publishedAt === 'string' ? data.publishedAt : null,
+    featured: Boolean(data.featured),
+    homepageOrder: typeof data.homepageOrder === 'number' ? data.homepageOrder : 99,
+    readingTimeMinutes:
+      typeof data.readingTimeMinutes === 'number' && data.readingTimeMinutes >= 1
+        ? data.readingTimeMinutes
+        : 3,
+    blocks: Array.isArray(data.blocks) ? (data.blocks as BlogBlock[]) : [],
+    relatedProductIds: Array.isArray(data.relatedProductIds)
+      ? data.relatedProductIds.filter((x): x is string => typeof x === 'string')
+      : [],
+    relatedCategorySlugs: Array.isArray(data.relatedCategorySlugs)
+      ? data.relatedCategorySlugs.filter((x): x is string => typeof x === 'string')
+      : [],
+    ctaLabel: typeof data.ctaLabel === 'string' && data.ctaLabel ? data.ctaLabel : undefined,
+    ctaRoute: typeof data.ctaRoute === 'string' && data.ctaRoute ? (data.ctaRoute as PageRoute) : undefined,
+    seoTitle: typeof data.seoTitle === 'string' && data.seoTitle ? data.seoTitle : undefined,
+    seoDescription:
+      typeof data.seoDescription === 'string' && data.seoDescription ? data.seoDescription : undefined,
+    canonicalUrl:
+      typeof data.canonicalUrl === 'string' && data.canonicalUrl ? data.canonicalUrl : undefined,
+    createdAt: formatTimestamp(data.createdAt),
+    updatedAt: formatTimestamp(data.updatedAt),
+  };
+}
+
 // --- REAL-TIME LISTENERS ---
 
 export function subscribePublicProducts(
@@ -826,6 +903,11 @@ export function subscribePublicSiteContent(onData: (settings: Partial<BrandSetti
           }
           if (data.newsletterConfig && typeof data.newsletterConfig === 'object') {
             merged.newsletterConfig = data.newsletterConfig as NewsletterConfig;
+          }
+          if (data.brandIdentity && typeof data.brandIdentity === 'object') {
+            merged.brandIdentity = normalizeBrandIdentityConfig(
+              data.brandIdentity as Partial<BrandIdentityConfig>
+            );
           }
         } else if (d.id === 'about') {
           if (typeof data.aboutTitle === 'string') merged.aboutTitle = data.aboutTitle;
@@ -1692,6 +1774,37 @@ export async function saveHomepageLayoutConfigToFirestore(
   await saveSiteContentDoc('branding', {
     homepageLayout: normalized,
   });
+}
+
+export async function saveBrandIdentityConfigToFirestore(
+  config: BrandIdentityConfig,
+  extraFields?: {
+    logoUrl?: string | null;
+    logoPublicId?: string | null;
+    brandTagline?: string;
+    footerNote?: string;
+  }
+): Promise<void> {
+  const normalized = stripUndefinedFields(
+    normalizeBrandIdentityConfig({
+      ...config,
+      updatedAt: new Date().toISOString(),
+    })
+  );
+  const payload: Record<string, unknown> = {
+    brandIdentity: normalized,
+  };
+  if (extraFields) {
+    if (extraFields.logoUrl !== undefined) payload.logoUrl = extraFields.logoUrl;
+    if (extraFields.logoPublicId !== undefined) payload.logoPublicId = extraFields.logoPublicId;
+    if (extraFields.brandTagline !== undefined) {
+      payload.brandTagline = extraFields.brandTagline.trim().slice(0, 240);
+    }
+    if (extraFields.footerNote !== undefined) {
+      payload.footerNote = extraFields.footerNote.trim().slice(0, 500);
+    }
+  }
+  await saveSiteContentDoc('branding', payload);
 }
 
 export async function saveHomepageLayoutDraftToFirestore(
@@ -2862,5 +2975,310 @@ export async function seedInitialCatalogToFirestore(): Promise<void> {
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'batch-seed');
+  }
+}
+
+// --- JOURNAL / BLOG LISTENERS & CRUD ---
+
+export function subscribePublicBlogCategories(
+  onData: (categories: BlogCategory[], hasLiveDocs: boolean) => void
+) {
+  const q = query(collection(db, 'blog_categories'), where('active', '==', true));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapDocToBlogCategory(d.id, d.data()))
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      onData(list, !snap.empty);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'blog_categories', false);
+    }
+  );
+}
+
+export function subscribeAllBlogCategoriesAdmin(onData: (categories: BlogCategory[]) => void) {
+  return onSnapshot(
+    collection(db, 'blog_categories'),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapDocToBlogCategory(d.id, d.data()))
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'blog_categories', false);
+    }
+  );
+}
+
+export function subscribePublicBlogPosts(
+  onData: (posts: BlogPost[], hasLiveDocs: boolean) => void
+) {
+  const q = query(collection(db, 'blog_posts'), where('status', '==', 'published'));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const nowMs = Date.now();
+      const list = snap.docs
+        .map((d) => mapDocToBlogPost(d.id, d.data()))
+        .filter((post) => {
+          if (post.publishedAt) {
+            const parsed = Date.parse(post.publishedAt);
+            if (Number.isFinite(parsed) && parsed > nowMs) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          const da = Date.parse(a.publishedAt || a.createdAt || '') || 0;
+          const dbMs = Date.parse(b.publishedAt || b.createdAt || '') || 0;
+          return dbMs - da;
+        });
+      onData(list, !snap.empty);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'blog_posts', false);
+    }
+  );
+}
+
+export function subscribeAllBlogPostsAdmin(onData: (posts: BlogPost[]) => void) {
+  return onSnapshot(
+    collection(db, 'blog_posts'),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapDocToBlogPost(d.id, d.data()))
+        .sort((a, b) => {
+          const da = Date.parse(a.updatedAt || a.publishedAt || a.createdAt || '') || 0;
+          const dbMs = Date.parse(b.updatedAt || b.publishedAt || b.createdAt || '') || 0;
+          return dbMs - da;
+        });
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'blog_posts', false);
+    }
+  );
+}
+
+export async function saveBlogCategoryToFirestore(
+  input: {
+    id?: string;
+    name: string;
+    slug?: string;
+    description: string;
+    active: boolean;
+    sortOrder: number;
+  },
+  isNew: boolean
+): Promise<string> {
+  const cleanSlug = normalizeSlug(input.slug || input.name, 128) || slugifyBlogSlug(input.name);
+  if (!cleanSlug || cleanSlug.length < 2) {
+    throw new Error('Category slug must contain at least 2 lowercase letters or numbers.');
+  }
+  const id = sanitizeId(input.id || `blog-cat-${cleanSlug}-${Date.now().toString(36).slice(-4)}`);
+  const docRef = doc(db, 'blog_categories', id);
+
+  const payload = {
+    slug: cleanSlug,
+    name: input.name.trim().slice(0, 120),
+    description: (input.description || '').trim().slice(0, 400),
+    active: Boolean(input.active),
+    sortOrder: Math.max(0, Math.min(1000, Number(input.sortOrder) || 1)),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (isNew) {
+      await setDoc(docRef, {
+        id,
+        ...payload,
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(docRef, payload);
+    }
+    return id;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      isNew ? OperationType.CREATE : OperationType.UPDATE,
+      `blog_categories/${id}`
+    );
+    return id;
+  }
+}
+
+export async function deleteBlogCategoryFromFirestore(categoryId: string): Promise<void> {
+  const safeId = sanitizeId(categoryId);
+  try {
+    await deleteDoc(doc(db, 'blog_categories', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `blog_categories/${safeId}`);
+  }
+}
+
+export async function saveBlogPostToFirestore(
+  input: Omit<BlogPost, 'id' | 'postId' | 'createdAt' | 'updatedAt'> & {
+    id?: string;
+    postId?: string;
+  },
+  isNew: boolean
+): Promise<string> {
+  const cleanSlug = normalizeSlug(input.slug || input.title, 160) || slugifyBlogSlug(input.title);
+  if (!cleanSlug || cleanSlug.length < 2) {
+    throw new Error('Article slug must contain at least 2 lowercase characters.');
+  }
+
+  const id = sanitizeId(input.id || input.postId || `post-${Date.now()}-${cleanSlug.slice(0, 20)}`);
+  const docRef = doc(db, 'blog_posts', id);
+
+  const cleanCoverUrl = (input.coverImageUrl || '').trim();
+  if (cleanCoverUrl && !isValidBannerUrl(cleanCoverUrl)) {
+    throw new Error('Cover image URL must be a valid http(s) or relative path.');
+  }
+
+  const cleanBlocks = (input.blocks || [])
+    .slice(0, 40)
+    .map((block) => stripUndefinedFields(block));
+
+  const status: BlogPostStatus =
+    input.status === 'published' || input.status === 'scheduled' ? input.status : 'draft';
+
+  const payload = {
+    title: input.title.trim().slice(0, 200),
+    slug: cleanSlug,
+    categoryId: sanitizeId(input.categoryId || 'blog-cat-corporate'),
+    categorySlug: normalizeSlug(input.categorySlug || input.categoryName, 128) || 'corporate-uniforms',
+    categoryName: (input.categoryName || 'Corporate Uniforms').trim().slice(0, 120),
+    tags: (input.tags || []).map((t) => String(t).trim().slice(0, 40)).filter(Boolean).slice(0, 16),
+    excerpt: (input.excerpt || '').trim().slice(0, 500),
+    introduction: (input.introduction || '').trim().slice(0, 2000),
+    coverImageUrl: cleanCoverUrl ? cleanCoverUrl.slice(0, 2048) : null,
+    coverImagePublicId: input.coverImagePublicId ? input.coverImagePublicId.trim().slice(0, 255) : null,
+    coverImageAlt: (input.coverImageAlt || input.title).trim().slice(0, 200),
+    socialImageUrl: input.socialImageUrl ? input.socialImageUrl.trim().slice(0, 2048) : null,
+    authorName: (input.authorName || 'CHOUDHARY & SONS Editorial').trim().slice(0, 120),
+    status,
+    scheduledAt: status === 'scheduled' && input.scheduledAt ? input.scheduledAt.slice(0, 64) : null,
+    publishedAt:
+      status === 'published'
+        ? (input.publishedAt || new Date().toISOString()).slice(0, 64)
+        : input.publishedAt
+          ? input.publishedAt.slice(0, 64)
+          : null,
+    featured: Boolean(input.featured),
+    homepageOrder: Math.max(0, Math.min(1000, Number(input.homepageOrder) || 99)),
+    readingTimeMinutes: Math.max(1, Math.min(120, Math.round(Number(input.readingTimeMinutes) || 3))),
+    blocks: cleanBlocks,
+    relatedProductIds: (input.relatedProductIds || []).map((p) => sanitizeId(p)).slice(0, 12),
+    relatedCategorySlugs: (input.relatedCategorySlugs || [])
+      .map((s) => normalizeSlug(s, 128))
+      .filter(Boolean)
+      .slice(0, 10),
+    ctaLabel: input.ctaLabel ? input.ctaLabel.trim().slice(0, 80) : null,
+    ctaRoute: input.ctaRoute ? String(input.ctaRoute).trim().slice(0, 80) : null,
+    seoTitle: input.seoTitle ? input.seoTitle.trim().slice(0, 160) : null,
+    seoDescription: input.seoDescription ? input.seoDescription.trim().slice(0, 320) : null,
+    canonicalUrl: input.canonicalUrl ? input.canonicalUrl.trim().slice(0, 512) : null,
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    if (isNew) {
+      await setDoc(docRef, {
+        id,
+        postId: id,
+        ...payload,
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(docRef, payload);
+    }
+    return id;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      isNew ? OperationType.CREATE : OperationType.UPDATE,
+      `blog_posts/${id}`
+    );
+    return id;
+  }
+}
+
+export async function deleteBlogPostFromFirestore(postId: string): Promise<void> {
+  const safeId = sanitizeId(postId);
+  try {
+    await deleteDoc(doc(db, 'blog_posts', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `blog_posts/${safeId}`);
+  }
+}
+
+export async function seedInitialJournalDataToFirestore(): Promise<void> {
+  const batch = writeBatch(db);
+
+  DEFAULT_BLOG_CATEGORIES.forEach((cat) => {
+    batch.set(
+      doc(db, 'blog_categories', cat.id),
+      {
+        id: cat.id,
+        slug: cat.slug,
+        name: cat.name,
+        description: cat.description,
+        active: cat.active,
+        sortOrder: cat.sortOrder,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  });
+
+  INITIAL_BLOG_POSTS.forEach((post) => {
+    batch.set(
+      doc(db, 'blog_posts', post.id),
+      {
+        id: post.id,
+        postId: post.postId,
+        title: post.title,
+        slug: post.slug,
+        categoryId: post.categoryId,
+        categorySlug: post.categorySlug,
+        categoryName: post.categoryName,
+        tags: post.tags,
+        excerpt: post.excerpt,
+        introduction: post.introduction,
+        coverImageUrl: post.coverImageUrl || null,
+        coverImagePublicId: post.coverImagePublicId || null,
+        coverImageAlt: post.coverImageAlt || post.title,
+        socialImageUrl: post.socialImageUrl || null,
+        authorName: post.authorName,
+        status: post.status,
+        scheduledAt: post.scheduledAt || null,
+        publishedAt: post.publishedAt || new Date().toISOString(),
+        featured: post.featured,
+        homepageOrder: post.homepageOrder,
+        readingTimeMinutes: post.readingTimeMinutes,
+        blocks: post.blocks.map((b) => stripUndefinedFields(b)),
+        relatedProductIds: post.relatedProductIds,
+        relatedCategorySlugs: post.relatedCategorySlugs,
+        ctaLabel: post.ctaLabel || null,
+        ctaRoute: post.ctaRoute || null,
+        seoTitle: post.seoTitle || null,
+        seoDescription: post.seoDescription || null,
+        canonicalUrl: post.canonicalUrl || null,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'batch-seed-journal');
   }
 }

@@ -151,7 +151,9 @@ export type BannerDestinationType =
   | 'custom-uniforms'
   | 'custom-uniform-studio'
   | 'bulk-orders'
+  | 'about'
   | 'contact'
+  | 'journal'
   | 'internal'
   | 'external';
 
@@ -954,6 +956,7 @@ export type BuiltInHomepageSectionId =
   | 'new-arrivals'
   | 'brand-editorial'
   | 'bulk-enquiry'
+  | 'journal-highlights'
   | 'testimonials';
 
 export type HomepageSectionId = BuiltInHomepageSectionId | (string & {});
@@ -979,6 +982,7 @@ export type SectionLibraryType =
   | 'custom-content'
   | 'shop-all-cta'
   | 'brand-editorial'
+  | 'journal-highlights'
   | 'testimonials'
   | 'bulk-enquiry';
 
@@ -1387,6 +1391,119 @@ export interface SavedUniformDesign extends CustomDesignSnapshot {
   updatedAt: string;
 }
 
+// --- BRAND IDENTITY, MONOGRAM & LOADING SCREEN TYPES ---
+
+export type MonogramAnimationStyle =
+  | 'elegant-reveal'
+  | 'smooth-fade'
+  | 'subtle-scale'
+  | 'rotating-ring'
+  | 'geometric-reveal'
+  | 'mask-reveal'
+  | 'gentle-float'
+  | 'minimal-motion';
+
+export type LoadingIndicatorStyle = 'minimal-bar' | 'pulse-dot' | 'ring-sweep' | 'none';
+
+export interface LoadingQuoteItem {
+  id: string;
+  text: string;
+  enabled: boolean;
+  sortOrder: number;
+}
+
+export interface BrandIdentityConfig {
+  version: 1;
+  monogramDarkUrl: string;
+  monogramDarkPublicId?: string;
+  monogramLightUrl: string;
+  monogramLightPublicId?: string;
+  showHeaderMonogram: boolean;
+  showFooterMonogram: boolean;
+  showDrawerMonogram: boolean;
+  accentColor: string;
+  loadingEnabled: boolean;
+  showOnInitialLoad: boolean;
+  showOnRouteTransitions: boolean;
+  loadingBgMode: 'white' | 'off-white' | 'dark' | 'custom';
+  loadingCustomBg: string;
+  loadingMonogramVariant: 'dark' | 'light';
+  loadingMonogramSizePx: number;
+  loadingAnimationStyle: MonogramAnimationStyle;
+  loadingSpeed: 'slow' | 'normal' | 'fast';
+  loadingIndicatorStyle: LoadingIndicatorStyle;
+  quoteOrderMode: 'random' | 'sequential';
+  quotes: LoadingQuoteItem[];
+  updatedAt?: string;
+}
+
+// --- JOURNAL / BLOG STUDIO TYPES ---
+
+export type BlogBlockType = 'heading' | 'paragraph' | 'list' | 'image' | 'quote' | 'cta';
+
+export interface BlogBlock {
+  id: string;
+  type: BlogBlockType;
+  headingLevel?: 'h2' | 'h3';
+  text?: string;
+  items?: string[];
+  imageUrl?: string;
+  imagePublicId?: string;
+  imageAlt?: string;
+  imageCaption?: string;
+  attribution?: string;
+  ctaLabel?: string;
+  ctaRoute?: PageRoute;
+  ctaCategorySlug?: string;
+}
+
+export interface BlogCategory {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  sortOrder: number;
+  active: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type BlogPostStatus = 'draft' | 'published' | 'scheduled';
+
+export interface BlogPost {
+  id: string;
+  postId: string;
+  title: string;
+  slug: string;
+  excerpt: string;
+  introduction: string;
+  categoryId: string;
+  categoryName: string;
+  categorySlug: string;
+  tags: string[];
+  coverImageUrl: string;
+  coverImagePublicId?: string;
+  coverImageAlt: string;
+  socialImageUrl?: string;
+  authorName: string;
+  status: BlogPostStatus;
+  scheduledAt?: string | null;
+  publishedAt?: string | null;
+  featured: boolean;
+  homepageOrder: number;
+  readingTimeMinutes: number;
+  blocks: BlogBlock[];
+  relatedProductIds: string[];
+  relatedCategorySlugs: string[];
+  ctaLabel?: string;
+  ctaRoute?: PageRoute;
+  seoTitle?: string;
+  seoDescription?: string;
+  canonicalUrl?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface BrandSettings {
   logoDataUrl: string | null;
   logoPublicId?: string | null;
@@ -1414,6 +1531,7 @@ export interface BrandSettings {
   featuredProducts?: FeaturedProductsConfig;
   homepageLayout?: HomepageLayoutConfig;
   customUniformStudio?: CustomUniformStudioConfig;
+  brandIdentity?: BrandIdentityConfig;
   emailTemplates?: EmailTemplateItem[];
   newsletterConfig?: NewsletterConfig;
 }
@@ -1426,6 +1544,8 @@ export type PageRoute =
   | 'custom-uniforms'
   | 'industries'
   | 'bulk-orders'
+  | 'journal'
+  | 'journal-article'
   | 'about'
   | 'contact'
   | 'login'
@@ -1449,6 +1569,7 @@ export type AdminTab =
   | 'quotations'
   | 'customers'
   | 'campaigns'
+  | 'journal'
   | 'banners'
   | 'branding'
   | 'theme-studio'

@@ -13,6 +13,7 @@ interface GarmentVisualProps {
   viewMode?: 'front' | 'detail' | 'spec';
   className?: string;
   darkBackdrop?: boolean;
+  priority?: boolean;
 }
 
 function isLightColor(hex: string): boolean {
@@ -35,26 +36,40 @@ export const GarmentVisual: React.FC<GarmentVisualProps> = ({
   viewMode = 'front',
   className = '',
   darkBackdrop = false,
+  priority = false,
 }) => {
   const { getBySlug } = useSilhouetteLibrary();
   const librarySilhouette = getBySlug(silhouette);
   const resolvedPreviewUrl = silhouettePreviewUrl || librarySilhouette?.previewImageUrl;
   const effectiveImageUrl = imageUrl || (viewMode === 'front' ? resolvedPreviewUrl : undefined);
   const [imgError, setImgError] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
 
   useEffect(() => {
     setImgError(false);
+    setImgLoaded(false);
   }, [effectiveImageUrl]);
 
   if (effectiveImageUrl && !imgError) {
     return (
       <div className={`relative w-full h-full overflow-hidden bg-[#F4F4F4] ${className}`}>
+        {!imgLoaded && (
+          <div
+            aria-hidden="true"
+            className="cs-skeleton-shimmer absolute inset-0"
+          />
+        )}
         <img
           src={effectiveImageUrl}
           alt={alt}
+          loading={priority ? 'eager' : 'lazy'}
+          decoding={priority ? 'sync' : 'async'}
           referrerPolicy="no-referrer"
+          onLoad={() => setImgLoaded(true)}
           onError={() => setImgError(true)}
-          className="w-full h-full object-cover object-center transition-transform duration-500 ease-out"
+          className={`w-full h-full object-cover object-center transition-[transform,opacity] duration-500 ease-out ${
+            imgLoaded ? 'opacity-100' : 'opacity-0'
+          }`}
         />
       </div>
     );

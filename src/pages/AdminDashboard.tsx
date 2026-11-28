@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  BookOpen,
   Check,
   ChevronDown,
   ChevronLeft,
@@ -49,6 +50,8 @@ import { BrandLogo } from '../components/BrandLogo';
 import { GarmentVisual } from '../components/GarmentVisual';
 import { QuickViewModal } from '../components/QuickViewModal';
 import { BannerBuilderModal, BannerSavePayload } from '../components/admin/BannerBuilderModal';
+import { BlogStudioPanel } from '../components/admin/BlogStudioPanel';
+import { BrandIdentityStudioPanel } from '../components/admin/BrandIdentityStudioPanel';
 import { CategoryLibraryModal } from '../components/admin/CategoryLibraryModal';
 import { CustomersMarketingPanel } from '../components/admin/CustomersMarketingPanel';
 import { CustomUniformStudioPanel } from '../components/admin/CustomUniformStudioPanel';
@@ -119,6 +122,8 @@ import {
   AdminUserRecord,
   BannerCarouselSettings,
   BannerTemplateItem,
+  BlogCategory,
+  BlogPost,
   BrandSettings,
   Category,
   CustomerProfile,
@@ -155,6 +160,8 @@ interface AdminDashboardProps {
   campaigns: EmailCampaign[];
   unsubscribeEvents: UnsubscribeEvent[];
   quotations: Quotation[];
+  blogPosts?: BlogPost[];
+  blogCategories?: BlogCategory[];
   brandSettings: BrandSettings;
   initialTab?: AdminTab;
   onExitAdmin: () => void;
@@ -201,7 +208,8 @@ const SIDEBAR_ITEMS: SidebarItemDef[] = [
   { id: 'homepage-layout', label: 'Homepage Layout', group: 'Storefront Studio', keywords: 'sections order visibility page builder', icon: LayoutTemplate },
   { id: 'custom-uniforms', label: 'Custom Uniform Studio', group: 'Storefront Studio', keywords: 'customise builder industries fabrics colors branding guide', icon: Sparkles },
   { id: 'banners', label: 'Homepage Banners', group: 'Storefront Studio', keywords: 'hero slider campaign images', icon: ImageIcon },
-  { id: 'branding', label: 'Logo & Branding', group: 'Storefront Studio', keywords: 'logo tagline footer', icon: Palette },
+  { id: 'branding', label: 'Brand Identity & Loader', group: 'Storefront Studio', keywords: 'logo monogram loader quotes favicon branding footer', icon: Palette },
+  { id: 'journal', label: 'Blog & Journal', group: 'Storefront Studio', keywords: 'articles blog journal seo insights categories', icon: BookOpen },
   { id: 'content', label: 'Website Content', group: 'Storefront Studio', keywords: 'about contact policies', icon: FileText },
   { id: 'settings', label: 'Settings', group: 'System', keywords: 'admins firebase cloudinary security', icon: Settings },
 ];
@@ -283,6 +291,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   campaigns,
   unsubscribeEvents,
   quotations,
+  blogPosts = [],
+  blogCategories = [],
   brandSettings,
   initialTab = 'overview',
   onExitAdmin,
@@ -408,9 +418,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setCarouselDraft(normalizeCarouselSettings(brandSettings.bannerCarousel));
   }, [brandSettings.bannerCarousel]);
 
-  // Branding, Website Content & Policy local drafts
-  const [brandTagline, setBrandTagline] = useState(brandSettings.brandTagline);
-  const [footerNote, setFooterNote] = useState(brandSettings.footerNote || '');
+  // Website Content & Policy local drafts
   const [aboutTitle, setAboutTitle] = useState(brandSettings.aboutTitle);
   const [aboutLead, setAboutLead] = useState(brandSettings.aboutLead);
   const [aboutParagraph1, setAboutParagraph1] = useState(brandSettings.aboutParagraph1);
@@ -1218,51 +1226,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       notify('Banner deleted.');
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to delete banner.');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleLogoUpload = async (file: File | undefined) => {
-    if (!file) return;
-    setBusyAction('upload-logo');
-    try {
-      const previousPublicId = brandSettings.logoPublicId;
-      const asset = await uploadImageToCloudinary('branding', file);
-      await saveSiteContentDoc('branding', {
-        logoUrl: asset.url,
-        logoPublicId: asset.publicId,
-        brandTagline,
-      });
-      if (previousPublicId && previousPublicId !== asset.publicId) {
-        try {
-          await deleteImageFromCloudinary(previousPublicId);
-        } catch {
-          // Non-fatal cleanup
-        }
-      }
-      notify('Company logo uploaded to Cloudinary and synced live.');
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Logo upload failed.');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleRevertLogo = async () => {
-    setBusyAction('delete-logo');
-    try {
-      if (brandSettings.logoPublicId) {
-        await deleteImageFromCloudinary(brandSettings.logoPublicId);
-      }
-      await saveSiteContentDoc('branding', {
-        logoUrl: null,
-        logoPublicId: null,
-        brandTagline,
-      });
-      notify('Logo removed from Cloudinary and reverted to typographic wordmark.');
-    } catch (err) {
-      notify(err instanceof Error ? err.message : 'Failed to remove logo.');
     } finally {
       setBusyAction(null);
     }
@@ -3354,102 +3317,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           )}
 
-          {/* 8. LOGO & BRANDING */}
+          {/* 8. BRAND IDENTITY, CS MONOGRAM & LOADER STUDIO */}
           {activeTab === 'branding' && (
-            <div className="space-y-6 max-w-3xl">
-              <div>
-                <h1 className="font-display text-2xl font-semibold text-black">
-                  Logo &amp; Branding
-                </h1>
-                <p className="mt-1 text-xs text-neutral-500">
-                  Upload your official CHOUDHARY &amp; SONS logo to Cloudinary (choudhary-sons/branding/). Original artwork is preserved with no modification.
-                </p>
-              </div>
+            <BrandIdentityStudioPanel
+              brandSettings={brandSettings}
+              onNotify={notify}
+              onDirtyChange={setStudioDirty}
+            />
+          )}
 
-              <div className="bg-white border border-[#E5E5E5] p-6 space-y-6">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="p-6 bg-[#F8F8F8] border border-[#E5E5E5] flex flex-col items-center justify-center min-h-[120px] gap-2">
-                    <span className="text-[10px] font-mono uppercase text-neutral-400">
-                      Light Surface Preview
-                    </span>
-                    <BrandLogo logoDataUrl={brandSettings.logoDataUrl} variant="dark" size="lg" />
-                  </div>
-                  <div className="p-6 bg-black border border-black flex flex-col items-center justify-center min-h-[120px] gap-2">
-                    <span className="text-[10px] font-mono uppercase text-neutral-500">
-                      Dark Footer Preview
-                    </span>
-                    <BrandLogo logoDataUrl={brandSettings.logoDataUrl} variant="light" size="lg" />
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <label className="inline-flex items-center gap-2 px-5 py-2.5 bg-black text-white text-xs font-semibold uppercase tracking-[0.1em] hover:bg-neutral-800 cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>
-                      {busyAction === 'upload-logo'
-                        ? 'Uploading to Cloudinary...'
-                        : 'Upload Company Logo'}
-                    </span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => {
-                        const pickedFile = e.target.files?.[0];
-                        e.target.value = '';
-                        void handleLogoUpload(pickedFile);
-                      }}
-                    />
-                  </label>
-                  {brandSettings.logoDataUrl && (
-                    <button
-                      type="button"
-                      disabled={busyAction === 'delete-logo'}
-                      onClick={() => void handleRevertLogo()}
-                      className="px-4 py-2.5 border border-[#DCDCDC] text-xs hover:border-black cursor-pointer"
-                    >
-                      {busyAction === 'delete-logo' ? 'Removing...' : 'Remove & Revert to Wordmark'}
-                    </button>
-                  )}
-                </div>
-
-                <div className="pt-5 border-t border-[#EFEFEF] space-y-3">
-                  <label className="block text-xs font-medium text-black">
-                    Footer Brand Description / Tagline
-                  </label>
-                  <textarea
-                    rows={3}
-                    value={brandTagline}
-                    onChange={(e) => setBrandTagline(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm border border-[#D4D4D4] focus:border-black focus:outline-none"
-                  />
-                  <label className="block text-xs font-medium text-black pt-1">
-                    Footer Note (Manufacturing / Compliance Notice)
-                  </label>
-                  <input
-                    type="text"
-                    value={footerNote}
-                    onChange={(e) => setFooterNote(e.target.value)}
-                    placeholder="e.g., Direct institutional & corporate apparel manufacturing across India."
-                    className="w-full px-3.5 py-2 text-sm border border-[#D4D4D4] focus:border-black focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void saveSiteContentDoc('branding', {
-                        logoUrl: brandSettings.logoDataUrl,
-                        logoPublicId: brandSettings.logoPublicId || null,
-                        brandTagline,
-                        footerNote,
-                      }).then(() => notify('Branding settings saved to Firestore.'))
-                    }
-                    className="px-6 py-2.5 bg-black text-white text-xs font-semibold uppercase tracking-[0.12em] cursor-pointer"
-                  >
-                    Save Branding Copy
-                  </button>
-                </div>
-              </div>
-            </div>
+          {/* 8Z. BLOG & JOURNAL STUDIO */}
+          {activeTab === 'journal' && (
+            <BlogStudioPanel
+              posts={blogPosts}
+              blogCategories={blogCategories}
+              products={products}
+              catalogCategories={categories}
+              brandSettings={brandSettings}
+              onNotify={notify}
+              onDirtyChange={setStudioDirty}
+            />
           )}
 
           {/* 8A. UNIFIED STOREFRONT DESIGN STUDIO */}

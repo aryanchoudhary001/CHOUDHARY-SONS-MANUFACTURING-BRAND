@@ -395,6 +395,7 @@ export const SectionConfigEditor: React.FC<SectionConfigEditorProps> = ({
             <option value="category">Specific Category</option>
             <option value="custom-uniforms">Custom Uniforms Studio</option>
             <option value="bulk-orders">Bulk Orders Page</option>
+            <option value="journal">Uniform Journal &amp; Insights</option>
             <option value="contact">Contact Page</option>
             <option value="external">External URL</option>
           </select>

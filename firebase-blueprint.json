@@ -227,6 +227,10 @@
           "type": "object",
           "description": "Storefront newsletter signup and double opt-in configuration."
         },
+        "brandIdentity": {
+          "type": "object",
+          "description": "Official CS monogram assets, placement toggles, loading screen configuration, and inspirational quotation collection."
+        },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["docId", "updatedAt"]
@@ -607,6 +611,78 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["designId", "customerUid", "title", "industryId", "garmentId", "createdAt", "updatedAt"]
+    },
+    "BlogCategory": {
+      "title": "BlogCategory",
+      "description": "Editorial uniform journal category managed by admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-z0-9\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 400 },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "slug", "name", "description", "active", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "BlogPost": {
+      "title": "BlogPost",
+      "description": "CHOUDHARY & SONS Uniform Journal editorial article supporting rich blocks, draft/published/scheduled workflows, and SEO metadata.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "slug": { "type": "string", "minLength": 2, "maxLength": 160, "pattern": "^[a-z0-9\\-]+$" },
+        "categoryId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categorySlug": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-z0-9\\-]+$" },
+        "categoryName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "tags": { "type": "array" },
+        "excerpt": { "type": "string", "maxLength": 500 },
+        "introduction": { "type": "string", "maxLength": 2000 },
+        "coverImageUrl": { "type": "string", "maxLength": 2048 },
+        "coverImagePublicId": { "type": "string", "maxLength": 255 },
+        "coverImageAlt": { "type": "string", "maxLength": 200 },
+        "socialImageUrl": { "type": "string", "maxLength": 2048 },
+        "blocks": { "type": "array" },
+        "readingTimeMinutes": { "type": "number" },
+        "relatedProductIds": { "type": "array" },
+        "relatedCategorySlugs": { "type": "array" },
+        "ctaLabel": { "type": "string", "maxLength": 80 },
+        "ctaRoute": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["draft", "published", "scheduled"] },
+        "featured": { "type": "boolean" },
+        "homepageOrder": { "type": "number" },
+        "publishedAt": { "type": "string", "maxLength": 64 },
+        "scheduledAt": { "type": "string", "maxLength": 64 },
+        "seoTitle": { "type": "string", "maxLength": 160 },
+        "seoDescription": { "type": "string", "maxLength": 320 },
+        "canonicalUrl": { "type": "string", "maxLength": 512 },
+        "authorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "postId",
+        "title",
+        "slug",
+        "categoryId",
+        "categorySlug",
+        "categoryName",
+        "excerpt",
+        "introduction",
+        "blocks",
+        "readingTimeMinutes",
+        "status",
+        "featured",
+        "authorName",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -665,6 +741,14 @@
     "/saved_designs/{designId}": {
       "schema": { "$ref": "#/entities/SavedUniformDesign" },
       "description": "Customer-saved custom uniform designs scoped strictly to request.auth.uid (owner) and admins."
+    },
+    "/blog_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/BlogCategory" },
+      "description": "Editorial uniform journal categories readable publicly when active=true; managed strictly by admins."
+    },
+    "/blog_posts/{postId}": {
+      "schema": { "$ref": "#/entities/BlogPost" },
+      "description": "Uniform Journal articles readable publicly only when status='published'; drafts and scheduled articles restricted to admins."
     }
   }
 }

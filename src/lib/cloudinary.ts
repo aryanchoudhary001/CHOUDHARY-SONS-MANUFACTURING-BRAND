@@ -6,7 +6,8 @@ export type CloudinaryFolder =
   | 'banners'
   | 'branding'
   | 'custom-logos'
-  | 'custom-studio';
+  | 'custom-studio'
+  | 'journal';
 
 export const PRODUCT_IMAGE_ANGLES = [
   'Front View',

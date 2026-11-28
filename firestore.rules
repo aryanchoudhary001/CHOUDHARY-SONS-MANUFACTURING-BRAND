@@ -259,7 +259,7 @@ service cloud.firestore {
           'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent',
           'themePreset', 'animationPreset', 'bannerCarousel',
           'themeStudio', 'featuredProducts', 'homepageLayout', 'customUniformStudio',
-          'emailTemplates', 'newsletterConfig', 'updatedAt'
+          'emailTemplates', 'newsletterConfig', 'brandIdentity', 'updatedAt'
         ]) &&
         data.docId in ['branding', 'about', 'contact', 'policies', 'custom-uniforms', 'settings'] &&
         isOptionalString(data, 'logoUrl', 2048) &&
@@ -293,6 +293,71 @@ service cloud.firestore {
         (!('customUniformStudio' in data) || data.customUniformStudio == null || data.customUniformStudio is map) &&
         isOptionalMapList(data, 'emailTemplates', 50) &&
         (!('newsletterConfig' in data) || data.newsletterConfig == null || data.newsletterConfig is map) &&
+        (!('brandIdentity' in data) || data.brandIdentity == null || data.brandIdentity is map) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBlogCategory(data) {
+      return data.keys().hasAll([
+          'id', 'slug', 'name', 'description', 'active', 'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'slug', 'name', 'description', 'active', 'sortOrder', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 128 && data.slug.matches('^[a-z0-9\\-]+$') &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.description is string && data.description.size() <= 400 &&
+        data.active is bool &&
+        data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBlogPost(data) {
+      return data.keys().hasAll([
+          'id', 'postId', 'title', 'slug', 'categoryId', 'categorySlug', 'categoryName',
+          'excerpt', 'introduction', 'blocks', 'readingTimeMinutes',
+          'status', 'featured', 'authorName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'postId', 'title', 'slug', 'categoryId', 'categorySlug', 'categoryName',
+          'tags', 'excerpt', 'introduction', 'coverImageUrl', 'coverImagePublicId', 'coverImageAlt',
+          'socialImageUrl', 'blocks', 'readingTimeMinutes', 'relatedProductIds', 'relatedCategorySlugs',
+          'ctaLabel', 'ctaRoute', 'status', 'featured', 'homepageOrder',
+          'publishedAt', 'scheduledAt', 'seoTitle', 'seoDescription', 'canonicalUrl', 'authorName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.postId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 200 &&
+        data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 160 && data.slug.matches('^[a-z0-9\\-]+$') &&
+        isValidId(data.categoryId) &&
+        data.categorySlug is string && data.categorySlug.size() >= 2 && data.categorySlug.size() <= 128 && data.categorySlug.matches('^[a-z0-9\\-]+$') &&
+        data.categoryName is string && data.categoryName.size() >= 2 && data.categoryName.size() <= 120 &&
+        isOptionalStringList(data, 'tags', 16) &&
+        data.excerpt is string && data.excerpt.size() <= 500 &&
+        data.introduction is string && data.introduction.size() <= 2000 &&
+        isOptionalString(data, 'coverImageUrl', 2048) &&
+        isOptionalString(data, 'coverImagePublicId', 255) &&
+        isOptionalString(data, 'coverImageAlt', 200) &&
+        isOptionalString(data, 'socialImageUrl', 2048) &&
+        data.blocks is list && data.blocks.size() <= 40 && (data.blocks.size() == 0 || data.blocks[0] is map) &&
+        data.readingTimeMinutes is number && data.readingTimeMinutes >= 1 && data.readingTimeMinutes <= 120 &&
+        isOptionalStringList(data, 'relatedProductIds', 12) &&
+        isOptionalStringList(data, 'relatedCategorySlugs', 10) &&
+        isOptionalString(data, 'ctaLabel', 80) &&
+        isOptionalString(data, 'ctaRoute', 80) &&
+        data.status in ['draft', 'published', 'scheduled'] &&
+        data.featured is bool &&
+        isOptionalNumber(data, 'homepageOrder', 0, 1000) &&
+        isOptionalString(data, 'publishedAt', 64) &&
+        isOptionalString(data, 'scheduledAt', 64) &&
+        isOptionalString(data, 'seoTitle', 160) &&
+        isOptionalString(data, 'seoDescription', 320) &&
+        isOptionalString(data, 'canonicalUrl', 512) &&
+        data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 120 &&
+        data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
@@ -715,7 +780,7 @@ service cloud.firestore {
           'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent',
           'themePreset', 'animationPreset', 'bannerCarousel',
           'themeStudio', 'featuredProducts', 'homepageLayout', 'customUniformStudio',
-          'emailTemplates', 'newsletterConfig', 'updatedAt'
+          'emailTemplates', 'newsletterConfig', 'brandIdentity', 'updatedAt'
         ]);
       allow delete: if isValidId(docId) && isAdmin();
     }
@@ -1015,6 +1080,49 @@ service cloud.firestore {
       allow delete: if isValidId(designId) && (
         isAdmin() || (isSignedIn() && existing().customerUid == request.auth.uid)
       );
+    }
+
+    // 13. Editorial Blog Categories (Public read only when active=true; Admin full CRUD)
+    match /blog_categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().active == true || isAdmin());
+      allow list: if resource.data.active == true || isTokenAdmin();
+      allow create: if isValidId(categoryId) && isAdmin() && isValidBlogCategory(incoming()) &&
+        incoming().id == categoryId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId) && isAdmin() && isValidBlogCategory(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'name', 'description', 'active', 'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    // 14. Editorial Journal Articles (Public read strictly for published status; drafts/scheduled strictly admin-only)
+    match /blog_posts/{postId} {
+      allow get: if isValidId(postId) && (existing().status == 'published' || isAdmin());
+      allow list: if resource.data.status == 'published' || isTokenAdmin();
+      allow create: if isValidId(postId) && isAdmin() && isValidBlogPost(incoming()) &&
+        incoming().id == postId &&
+        incoming().postId == postId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(postId) && isAdmin() && isValidBlogPost(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().postId == existing().postId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'slug', 'categoryId', 'categorySlug', 'categoryName',
+          'tags', 'excerpt', 'introduction', 'coverImageUrl', 'coverImagePublicId', 'coverImageAlt',
+          'socialImageUrl', 'blocks', 'readingTimeMinutes', 'relatedProductIds', 'relatedCategorySlugs',
+          'ctaLabel', 'ctaRoute', 'status', 'featured', 'homepageOrder',
+          'publishedAt', 'scheduledAt', 'seoTitle', 'seoDescription', 'canonicalUrl', 'authorName',
+          'updatedAt'
+        ]);
+      allow delete: if isValidId(postId) && isAdmin();
     }
   }
 }

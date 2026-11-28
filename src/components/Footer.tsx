@@ -92,7 +92,13 @@ export const Footer: React.FC<FooterProps> = ({
               onClick={() => onNavigate('home')}
               className="text-left cursor-pointer"
             >
-              <BrandLogo logoDataUrl={brandSettings.logoDataUrl} variant="light" size="md" />
+              <BrandLogo
+                logoDataUrl={brandSettings.logoDataUrl}
+                brandIdentity={brandSettings.brandIdentity}
+                placement="footer"
+                variant="light"
+                size="md"
+              />
             </button>
             <p className="text-sm text-neutral-400 leading-relaxed max-w-sm">
               {brandSettings.brandTagline ||
@@ -221,6 +227,15 @@ export const Footer: React.FC<FooterProps> = ({
                     className="hover:text-white transition-colors cursor-pointer"
                   >
                     B2B Bulk Orders
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('journal')}
+                    className="hover:text-white transition-colors cursor-pointer"
+                  >
+                    Uniform Journal &amp; Insights
                   </button>
                 </li>
                 <li>

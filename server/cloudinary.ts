@@ -7,6 +7,7 @@ export const ALLOWED_FOLDERS: Record<string, string> = {
   branding: 'choudhary-sons/branding',
   'custom-logos': 'choudhary-sons/custom-logos',
   'custom-studio': 'choudhary-sons/custom-studio',
+  journal: 'choudhary-sons/journal',
 };
 
 export const REQUIRED_FOLDER_PREFIX = 'choudhary-sons/';
@@ -233,7 +234,7 @@ export function generateCloudinaryUploadSignature(
       httpStatus: 400,
       code: 'INVALID_UPLOAD_FOLDER',
       error:
-        'Invalid upload folder. Allowed sections: products, categories, banners, branding, custom-logos, custom-studio.',
+        'Invalid upload folder. Allowed sections: products, categories, banners, branding, custom-logos, custom-studio, journal.',
     };
   }
 

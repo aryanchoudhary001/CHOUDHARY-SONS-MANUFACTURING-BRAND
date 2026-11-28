@@ -164,6 +164,7 @@ const DESTINATION_TYPE_OPTIONS: { value: BannerDestinationType; label: string }[
   { value: 'product', label: 'Specific Product' },
   { value: 'custom-uniforms', label: 'Customise Uniforms Studio' },
   { value: 'bulk-orders', label: 'Bulk Orders Page' },
+  { value: 'journal', label: 'Uniform Journal & Insights' },
   { value: 'contact', label: 'Contact Page' },
   { value: 'home', label: 'Homepage' },
   { value: 'internal', label: 'Other Storefront Page' },

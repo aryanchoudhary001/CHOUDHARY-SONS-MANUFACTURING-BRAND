@@ -23,6 +23,7 @@ export const INTERNAL_BANNER_ROUTES: { value: PageRoute; label: string }[] = [
   { value: 'bulk-orders', label: 'Bulk Orders Page' },
   { value: 'categories', label: 'Categories Page' },
   { value: 'industries', label: 'Industries Page' },
+  { value: 'journal', label: 'Uniform Journal & Insights' },
   { value: 'about', label: 'About Us Page' },
   { value: 'contact', label: 'Contact Page' },
 ];
@@ -694,7 +695,15 @@ export function executeBannerDestination(
   const target = (dest.target || '').trim();
   if (type === 'none') return;
 
-  if (type === 'home' || type === 'custom-uniforms' || type === 'custom-uniform-studio' || type === 'bulk-orders' || type === 'contact' || type === 'products') {
+  if (
+    type === 'home' ||
+    type === 'custom-uniforms' ||
+    type === 'custom-uniform-studio' ||
+    type === 'bulk-orders' ||
+    type === 'contact' ||
+    type === 'products' ||
+    type === 'journal'
+  ) {
     const mappedRoute: PageRoute =
       type === 'custom-uniform-studio' ? 'custom-uniforms' : (type as PageRoute);
     callbacks.onNavigate?.(mappedRoute);
