@@ -15,6 +15,7 @@ import {
   Database,
   Edit3,
   Eye,
+  Factory,
   FileCheck,
   FileText,
   Globe,
@@ -31,6 +32,7 @@ import {
   Palette,
   PanelLeftClose,
   PanelLeftOpen,
+  PanelTop,
   Phone,
   Plus,
   RefreshCw,
@@ -58,8 +60,10 @@ import { CategoryLibraryModal } from '../components/admin/CategoryLibraryModal';
 import { CustomersMarketingPanel } from '../components/admin/CustomersMarketingPanel';
 import { CustomUniformStudioPanel } from '../components/admin/CustomUniformStudioPanel';
 import { EmailMarketingPanel } from '../components/admin/EmailMarketingPanel';
+import { FactoryShowcaseStudioPanel } from '../components/admin/FactoryShowcaseStudioPanel';
 import { FeaturedProductsStudioPanel } from '../components/admin/FeaturedProductsStudioPanel';
 import { HomepageLayoutStudioPanel } from '../components/admin/HomepageLayoutStudioPanel';
+import { NavigationMenuStudioPanel } from '../components/admin/NavigationMenuStudioPanel';
 import { SeoBrandControlPanel } from '../components/admin/SeoBrandControlPanel';
 import {
   ProductImageStudioModal,
@@ -214,6 +218,8 @@ const SIDEBAR_ITEMS: SidebarItemDef[] = [
   { id: 'design-studio', label: 'Storefront Design Studio', group: 'Storefront Studio', keywords: 'design studio banners templates all pages sections draft publish', icon: Sparkles },
   { id: 'theme-studio', label: 'Theme & Animation Studio', group: 'Storefront Studio', keywords: 'colors typography fonts spacing header cards motion', icon: Wand2 },
   { id: 'homepage-layout', label: 'Homepage Layout', group: 'Storefront Studio', keywords: 'sections order visibility page builder', icon: LayoutTemplate },
+  { id: 'navigation-menu', label: 'Navigation & Menu', group: 'Storefront Studio', keywords: 'header 3 links menu banners explore logo sizing', icon: PanelTop },
+  { id: 'factory-showcase', label: 'Factory Showcase', group: 'Storefront Studio', keywords: 'factory manufacturing 9 stages video fabric stitching', icon: Factory },
   { id: 'custom-uniforms', label: 'Custom Uniform Studio', group: 'Storefront Studio', keywords: 'customise builder industries fabrics colors branding guide', icon: Sparkles },
   { id: 'banners', label: 'Homepage Banners', group: 'Storefront Studio', keywords: 'hero slider campaign images', icon: ImageIcon },
   { id: 'branding', label: 'Brand Identity & Loader', group: 'Storefront Studio', keywords: 'logo monogram loader quotes favicon branding footer', icon: Palette },
@@ -3466,6 +3472,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {activeTab === 'custom-uniforms' && (
             <CustomUniformStudioPanel
               brandSettings={brandSettings}
+              onNotify={notify}
+              onDirtyChange={setStudioDirty}
+            />
+          )}
+
+          {/* 8F. NAVIGATION, HEADER & EDITORIAL MENU STUDIO */}
+          {activeTab === 'navigation-menu' && (
+            <NavigationMenuStudioPanel
+              brandSettings={brandSettings}
+              categories={categories}
+              products={products}
+              banners={banners}
+              onNotify={notify}
+              onDirtyChange={setStudioDirty}
+            />
+          )}
+
+          {/* 8G. FACTORY & MANUFACTURING SHOWCASE STUDIO */}
+          {activeTab === 'factory-showcase' && (
+            <FactoryShowcaseStudioPanel
+              brandSettings={brandSettings}
+              banners={banners}
+              products={products}
+              categories={categories}
               onNotify={notify}
               onDirtyChange={setStudioDirty}
             />

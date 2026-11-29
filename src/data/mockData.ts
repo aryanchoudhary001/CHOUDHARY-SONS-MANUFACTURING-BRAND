@@ -1,5 +1,9 @@
 import { normalizeSeoSettingsConfig } from '../config/seoConfig';
 import {
+  DEFAULT_FACTORY_SHOWCASE_CONFIG,
+  DEFAULT_MENU_NAVIGATION_CONFIG,
+} from '../config/navigationAndFactory';
+import {
   BrandSettings,
   Category,
   Enquiry,
@@ -29,6 +33,8 @@ export const INITIAL_BRAND_SETTINGS: BrandSettings = {
   themePreset: 'elite-black',
   animationPreset: 'luxury-motion',
   seoConfig: normalizeSeoSettingsConfig(),
+  factoryShowcase: DEFAULT_FACTORY_SHOWCASE_CONFIG,
+  menuNavigation: DEFAULT_MENU_NAVIGATION_CONFIG,
 };
 
 export const INITIAL_CATEGORIES: Category[] = [

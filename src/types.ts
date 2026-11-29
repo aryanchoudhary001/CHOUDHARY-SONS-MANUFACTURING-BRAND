@@ -456,8 +456,87 @@ export interface HeroBanner {
   updatedAt?: string;
 }
 
-export type OrderStatus = 'Pending' | 'In Production' | 'Dispatched' | 'Delivered' | 'Cancelled';
-export type PaymentStatus = 'Unpaid' | 'Pending Verification' | 'Paid' | 'Refunded';
+export type OrderStatus =
+  | 'Pending'
+  | 'Payment Confirmed'
+  | 'Processing'
+  | 'In Production'
+  | 'Packed'
+  | 'Shipped'
+  | 'Out for Delivery'
+  | 'Delivered'
+  | 'Dispatched'
+  | 'Cancellation Requested'
+  | 'Cancelled'
+  | 'Return Requested'
+  | 'Returned';
+
+export type PaymentStatus =
+  | 'Unpaid'
+  | 'Pending Verification'
+  | 'Authorized'
+  | 'Paid'
+  | 'Partially Refunded'
+  | 'Refunded'
+  | 'Failed';
+
+export type PaymentMethodType =
+  | 'Razorpay'
+  | 'UPI'
+  | 'Card'
+  | 'NetBanking'
+  | 'Wallet'
+  | 'EMI'
+  | 'COD'
+  | 'Bank Transfer';
+
+export interface OrderLineItem {
+  productId: string;
+  name: string;
+  sku: string;
+  categoryName?: string;
+  colorName: string;
+  colorHex: string;
+  size: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+  hsnCode?: string;
+  imageUrl?: string;
+}
+
+export interface OrderAddressDetails {
+  fullName: string;
+  phone: string;
+  email: string;
+  organization?: string;
+  line1: string;
+  line2?: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country?: string;
+  companyGstin?: string;
+}
+
+export interface OrderTimelineEvent {
+  id: string;
+  status: string;
+  title: string;
+  note?: string;
+  actor?: 'customer' | 'admin' | 'gateway' | 'system';
+  timestamp: string;
+}
+
+export interface OrderRefundSummaryItem {
+  refundId: string;
+  razorpayRefundId?: string;
+  amount: number;
+  reason?: string;
+  status: 'Pending' | 'Processed' | 'Failed';
+  initiatedBy?: string;
+  createdAt: string;
+}
 
 export interface Order {
   id: string;
@@ -465,14 +544,66 @@ export interface Order {
   customerId: string;
   customerName: string;
   customerEmail: string;
+  customerPhone?: string;
   organization: string;
   deliveryAddress?: string;
+  shippingAddress?: OrderAddressDetails;
+  billingAddress?: OrderAddressDetails;
+  billingSameAsShipping?: boolean;
   type: 'Retail' | 'B2B Bulk';
   itemsSummary: string;
+  items?: OrderLineItem[];
   totalUnits: number;
+  subtotal?: number;
+  discountAmount?: number;
+  discountCode?: string;
+  shippingFee?: number;
+  codFee?: number;
+  taxLabel?: string;
+  taxPercent?: number;
+  taxAmount?: number;
   totalAmount: number;
+  currency?: string;
   paymentStatus: PaymentStatus;
+  paymentMethod?: PaymentMethodType | string;
+  paymentGateway?: 'razorpay' | 'offline';
+  paymentMode?: 'test' | 'live';
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  razorpaySignature?: string;
+  paymentGatewayVerified?: boolean;
+  offlinePaymentRef?: string;
+  paidAt?: string | null;
+  failedAt?: string | null;
+  failureReason?: string;
+  refundedAmount?: number;
+  refunds?: OrderRefundSummaryItem[];
   status: OrderStatus;
+  courierName?: string;
+  trackingNumber?: string;
+  trackingUrl?: string;
+  expectedDeliveryDate?: string;
+  orderNotes?: string;
+  adminNotes?: string;
+  invoiceNumber?: string;
+  invoiceDate?: string;
+  quotationId?: string;
+  quoteNumber?: string;
+  cancellationRequest?: {
+    requestedAt: string;
+    reason: string;
+    status: 'Pending' | 'Approved' | 'Rejected';
+    adminNote?: string;
+    resolvedAt?: string;
+  } | null;
+  returnRefundRequest?: {
+    requestedAt: string;
+    reason: string;
+    status: 'Pending' | 'Approved' | 'Rejected' | 'Refunded';
+    adminNote?: string;
+    resolvedAt?: string;
+  } | null;
+  timelineEvents?: OrderTimelineEvent[];
   date: string;
   createdAt?: string;
   updatedAt?: string;
@@ -802,10 +933,128 @@ export interface Quotation {
   taxPercent: number;
   taxAmount: number;
   grandTotal: number;
+  depositPercent?: number;
+  depositAmount?: number;
+  paidAmount?: number;
+  balanceDue?: number;
+  paymentStatus?: PaymentStatus | 'Partially Paid';
+  paymentLinkId?: string;
+  paymentLinkUrl?: string;
+  linkedOrderId?: string;
+  customerApproval?: {
+    approvedAt: string;
+    approvedByUid: string;
+    approvedByEmail: string;
+    note?: string;
+  } | null;
   notes: string;
   validUntil: string;
   status: QuotationStatus;
   createdAt: string;
+  updatedAt?: string;
+}
+
+export interface PaymentTransaction {
+  id: string;
+  transactionId: string;
+  orderId: string;
+  quotationId?: string;
+  customerId: string;
+  customerName: string;
+  customerEmail: string;
+  amount: number;
+  currency: string;
+  paymentGateway: 'razorpay' | 'offline';
+  mode: 'test' | 'live';
+  method: string;
+  status: 'Created' | 'Authorized' | 'Captured' | 'Failed' | 'Partially Refunded' | 'Refunded';
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  razorpaySignatureVerified?: boolean;
+  offlineReference?: string;
+  refundedAmount?: number;
+  fee?: number;
+  tax?: number;
+  failureReason?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface PaymentRefund {
+  id: string;
+  refundId: string;
+  orderId: string;
+  transactionId?: string;
+  customerId: string;
+  customerName: string;
+  customerEmail: string;
+  razorpayPaymentId: string;
+  razorpayRefundId?: string;
+  amount: number;
+  currency: string;
+  reason: string;
+  status: 'Pending' | 'Processed' | 'Failed';
+  initiatedBy: string;
+  mode: 'test' | 'live';
+  notes?: string;
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface WebhookEventRecord {
+  id: string;
+  eventId: string;
+  eventType: string;
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  razorpayRefundId?: string;
+  orderId?: string;
+  amountPaise?: number;
+  status: string;
+  verified: boolean;
+  processed: boolean;
+  summary?: string;
+  createdAt: string;
+}
+
+export interface PaymentSettingsConfig {
+  version: 1;
+  razorpayEnabled: boolean;
+  checkoutMode: 'test' | 'live';
+  currency: 'INR';
+  enabledMethods: {
+    upi: boolean;
+    cards: boolean;
+    netbanking: boolean;
+    wallets: boolean;
+    emi: boolean;
+    paylater: boolean;
+  };
+  codEnabled: boolean;
+  codMaxAmount: number;
+  codFee: number;
+  bankTransferEnabled: boolean;
+  bankTransferInstructions: string;
+  shippingFee: number;
+  freeShippingThreshold: number;
+  taxLabel: string;
+  taxPercent: number;
+  defaultHsnCode: string;
+  legalBusinessName: string;
+  businessGstin: string;
+  businessPan: string;
+  businessState: string;
+  businessAddress: string;
+  invoicePrefix: string;
+  invoiceTerms: string;
+  checkoutThemeColor: string;
+  checkoutSuccessHeadline: string;
+  checkoutSuccessMessage: string;
+  checkoutFailureMessage: string;
+  paymentInstructions: string;
+  cancellationPolicySummary: string;
+  refundPolicySummary: string;
   updatedAt?: string;
 }
 
@@ -1504,6 +1753,13 @@ export interface BrandIdentityConfig {
   showHeaderMonogram: boolean;
   showFooterMonogram: boolean;
   showDrawerMonogram: boolean;
+  showMonogramWithCustomLogo?: boolean;
+  showHeaderBrandName?: boolean;
+  desktopLogoHeightPx?: number;
+  mobileLogoHeightPx?: number;
+  desktopMonogramSizePx?: number;
+  mobileMonogramSizePx?: number;
+  logoGapPx?: number;
   accentColor: string;
   loadingEnabled: boolean;
   showOnInitialLoad: boolean;
@@ -1518,6 +1774,133 @@ export interface BrandIdentityConfig {
   quoteOrderMode: 'random' | 'sequential';
   quotes: LoadingQuoteItem[];
   updatedAt?: string;
+}
+
+// --- FACTORY & MANUFACTURING SHOWCASE TYPES ---
+
+export type FactoryMediaCropRatio = 'original' | '1:1' | '4:3' | '16:9' | '4:5';
+
+export interface FactoryStageImage {
+  id: string;
+  url: string;
+  originalUrl?: string;
+  publicId?: string;
+  alt?: string;
+  focalX: number; // 0-100
+  focalY: number; // 0-100
+  cropRatio: FactoryMediaCropRatio;
+  zoom: number; // 1.0 - 2.0
+}
+
+export interface FactoryStageItem {
+  id: string;
+  stepNumber: number;
+  title: string;
+  description: string;
+  images: FactoryStageImage[];
+  videoUrl?: string;
+  videoPublicId?: string;
+  videoPosterUrl?: string;
+  visible: boolean;
+  sortOrder: number;
+}
+
+export type FactoryShowcaseLayout = 'editorial-cards' | 'timeline' | 'horizontal-strip';
+
+export interface FactoryShowcaseSnapshot {
+  enabled: boolean;
+  sectionKicker: string;
+  sectionTitle: string;
+  sectionSubtitle: string;
+  layout: FactoryShowcaseLayout;
+  stages: FactoryStageItem[];
+}
+
+export interface FactoryShowcaseConfig extends FactoryShowcaseSnapshot {
+  version: 1;
+  publishStatus?: 'published' | 'draft';
+  publishedAt?: string | null;
+  draftUpdatedAt?: string | null;
+  draftState?: FactoryShowcaseSnapshot | null;
+  previousPublished?: FactoryShowcaseSnapshot | null;
+}
+
+// --- NAVIGATION & MENU STUDIO TYPES ---
+
+export type HeaderNavKey = 'collections' | 'custom-uniforms' | 'bulk-orders';
+
+export interface HeaderPrimaryLinkConfig {
+  key: HeaderNavKey;
+  label: string;
+  route: PageRoute;
+  visible: boolean;
+}
+
+export type MenuDestinationType = 'route' | 'category' | 'external';
+
+export interface MenuNavItem {
+  id: string;
+  label: string;
+  destinationType: MenuDestinationType;
+  destination: string;
+  visible: boolean;
+  sortOrder: number;
+}
+
+export type MenuBannerAnimationPreset = 'none' | 'fade' | 'slide' | 'zoom';
+
+export interface MenuBannerItem {
+  id: string;
+  kicker?: string;
+  title: string;
+  description: string;
+  buttonLabel?: string;
+  linkType: MenuDestinationType;
+  linkTarget: string;
+  clickable: boolean;
+  desktopImageUrl: string;
+  desktopImagePublicId?: string;
+  mobileImageUrl?: string;
+  mobileImagePublicId?: string;
+  focalX: number; // 0-100
+  focalY: number; // 0-100
+  heightPx: number;
+  textAlign: 'left' | 'center' | 'right';
+  textColor: string;
+  overlayOpacity: number; // 0-85
+  animation: MenuBannerAnimationPreset;
+  startAt?: string;
+  endAt?: string;
+  visible: boolean;
+  sortOrder: number;
+}
+
+export type MenuLayoutMode = 'fullscreen-editorial' | 'split-drawer';
+export type FactoryMenuPlacement = 'bottom' | 'right-column' | 'after-banners';
+
+export interface MenuNavigationSnapshot {
+  headerLinks: HeaderPrimaryLinkConfig[]; // max 3 primary links (COLLECTIONS, CUSTOM UNIFORMS, BULK ORDERS)
+  menuLayout: MenuLayoutMode;
+  menuBgColor: string;
+  menuTextColor: string;
+  menuFont: StudioFontId;
+  showExplore: boolean;
+  showCategories: boolean;
+  showMenuBanners: boolean;
+  showFactoryShowcase: boolean;
+  factoryPlacement: FactoryMenuPlacement;
+  exploreHeading: string;
+  exploreItems: MenuNavItem[];
+  banners: MenuBannerItem[];
+}
+
+export interface MenuNavigationConfig extends MenuNavigationSnapshot {
+  version: 1;
+  publishStatus?: 'published' | 'draft';
+  publishedAt?: string | null;
+  draftUpdatedAt?: string | null;
+  draftState?: MenuNavigationSnapshot | null;
+  previousPublished?: MenuNavigationSnapshot | null;
 }
 
 // --- JOURNAL / BLOG STUDIO TYPES ---
@@ -1653,6 +2036,9 @@ export interface BrandSettings {
   customUniformStudio?: CustomUniformStudioConfig;
   brandIdentity?: BrandIdentityConfig;
   seoConfig?: SeoSettingsConfig;
+  factoryShowcase?: FactoryShowcaseConfig;
+  menuNavigation?: MenuNavigationConfig;
+  paymentSettings?: PaymentSettingsConfig;
   emailTemplates?: EmailTemplateItem[];
   newsletterConfig?: NewsletterConfig;
 }
@@ -1685,7 +2071,11 @@ export type AdminTab =
   | 'featured-products'
   | 'homepage-layout'
   | 'custom-uniforms'
+  | 'factory-showcase'
+  | 'navigation-menu'
   | 'orders'
+  | 'payments'
+  | 'payment-settings'
   | 'enquiries'
   | 'quotations'
   | 'customers'

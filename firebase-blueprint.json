@@ -157,7 +157,7 @@
       "description": "Editable branding, About Us copy, contact info, policies, and admin settings documents.",
       "type": "object",
       "properties": {
-        "docId": { "type": "string", "enum": ["branding", "about", "contact", "policies", "custom-uniforms", "settings"] },
+        "docId": { "type": "string", "enum": ["branding", "about", "contact", "policies", "custom-uniforms", "factory", "menu", "payment", "settings"] },
         "logoUrl": { "type": "string", "maxLength": 2048 },
         "logoPublicId": { "type": "string", "maxLength": 255 },
         "brandTagline": { "type": "string", "maxLength": 240 },
@@ -235,6 +235,18 @@
         "seoConfig": {
           "type": "object",
           "description": "Global and per-page SEO metadata, keywords, social share image, and favicon overrides managed by Admin."
+        },
+        "factoryShowcase": {
+          "type": "object",
+          "description": "Factory & Manufacturing 9-stage showcase configuration with Cloudinary media, crop framing, video support, and draft/publish versioning."
+        },
+        "menuNavigation": {
+          "type": "object",
+          "description": "Header 3-link navigation, expanded editorial menu explore items, scheduled menu banners, factory showcase placement, and draft/publish versioning."
+        },
+        "paymentSettings": {
+          "type": "object",
+          "description": "Non-secret storefront checkout, Razorpay mode, shipping, GST/tax, legal invoicing, and policy configuration managed by Admin."
         },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -320,21 +332,81 @@
     },
     "Order": {
       "title": "Order",
-      "description": "Customer retail or institutional B2B order record with protected totals and payment status.",
+      "description": "Customer retail or institutional B2B order record with protected totals, Razorpay verification metadata, shipping tracking, cancellation/return requests, and invoice fields.",
       "type": "object",
       "properties": {
         "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "customerEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "customerPhone": { "type": "string", "maxLength": 40 },
         "organization": { "type": "string", "maxLength": 160 },
         "deliveryAddress": { "type": "string", "maxLength": 500 },
+        "shippingAddress": { "type": "object" },
+        "billingAddress": { "type": "object" },
+        "billingSameAsShipping": { "type": "boolean" },
         "type": { "type": "string", "enum": ["Retail", "B2B Bulk"] },
         "itemsSummary": { "type": "string", "maxLength": 1000 },
+        "items": { "type": "array", "description": "Validated order line items with SKU, variant, and unit price (max 100)." },
         "totalUnits": { "type": "number" },
+        "subtotal": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "discountCode": { "type": "string", "maxLength": 64 },
+        "shippingFee": { "type": "number" },
+        "codFee": { "type": "number" },
+        "taxLabel": { "type": "string", "maxLength": 60 },
+        "taxPercent": { "type": "number" },
+        "taxAmount": { "type": "number" },
         "totalAmount": { "type": "number" },
-        "paymentStatus": { "type": "string", "enum": ["Unpaid", "Pending Verification", "Paid", "Refunded"] },
-        "status": { "type": "string", "enum": ["Pending", "In Production", "Dispatched", "Delivered", "Cancelled"] },
+        "currency": { "type": "string", "maxLength": 8 },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["Unpaid", "Pending Verification", "Authorized", "Paid", "Partially Refunded", "Refunded", "Failed"]
+        },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "paymentGateway": { "type": "string", "enum": ["razorpay", "offline"] },
+        "paymentMode": { "type": "string", "enum": ["test", "live"] },
+        "razorpayOrderId": { "type": "string", "maxLength": 128 },
+        "razorpayPaymentId": { "type": "string", "maxLength": 128 },
+        "razorpaySignature": { "type": "string", "maxLength": 256 },
+        "paymentGatewayVerified": { "type": "boolean" },
+        "offlinePaymentRef": { "type": "string", "maxLength": 128 },
+        "paidAt": { "type": "string", "maxLength": 64 },
+        "failedAt": { "type": "string", "maxLength": 64 },
+        "failureReason": { "type": "string", "maxLength": 300 },
+        "refundedAmount": { "type": "number" },
+        "refunds": { "type": "array" },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Pending",
+            "Payment Confirmed",
+            "Processing",
+            "In Production",
+            "Packed",
+            "Shipped",
+            "Out for Delivery",
+            "Delivered",
+            "Dispatched",
+            "Cancellation Requested",
+            "Cancelled",
+            "Return Requested",
+            "Returned"
+          ]
+        },
+        "courierName": { "type": "string", "maxLength": 120 },
+        "trackingNumber": { "type": "string", "maxLength": 120 },
+        "trackingUrl": { "type": "string", "maxLength": 512 },
+        "expectedDeliveryDate": { "type": "string", "maxLength": 64 },
+        "orderNotes": { "type": "string", "maxLength": 1000 },
+        "adminNotes": { "type": "string", "maxLength": 2000 },
+        "invoiceNumber": { "type": "string", "maxLength": 64 },
+        "invoiceDate": { "type": "string", "maxLength": 64 },
+        "quotationId": { "type": "string", "maxLength": 128 },
+        "quoteNumber": { "type": "string", "maxLength": 64 },
+        "cancellationRequest": { "type": "object" },
+        "returnRefundRequest": { "type": "object" },
+        "timelineEvents": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -524,6 +596,15 @@
         "taxPercent": { "type": "number" },
         "taxAmount": { "type": "number" },
         "grandTotal": { "type": "number" },
+        "depositPercent": { "type": "number" },
+        "depositAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "balanceDue": { "type": "number" },
+        "paymentStatus": { "type": "string", "maxLength": 40 },
+        "paymentLinkId": { "type": "string", "maxLength": 128 },
+        "paymentLinkUrl": { "type": "string", "maxLength": 512 },
+        "linkedOrderId": { "type": "string", "maxLength": 128 },
+        "customerApproval": { "type": "object" },
         "validUntil": { "type": "string", "maxLength": 32 },
         "notes": { "type": "string", "maxLength": 2000 },
         "status": { "type": "string", "enum": ["Draft", "Sent", "Accepted", "Revised", "Expired", "Cancelled"] },
@@ -550,6 +631,82 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PaymentTransaction": {
+      "title": "PaymentTransaction",
+      "description": "Verified Razorpay or documented offline payment transaction ledger entry.",
+      "type": "object",
+      "properties": {
+        "transactionId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "quotationId": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 8 },
+        "paymentGateway": { "type": "string", "enum": ["razorpay", "offline"] },
+        "mode": { "type": "string", "enum": ["test", "live"] },
+        "method": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["Created", "Authorized", "Captured", "Failed", "Partially Refunded", "Refunded"] },
+        "razorpayOrderId": { "type": "string", "maxLength": 128 },
+        "razorpayPaymentId": { "type": "string", "maxLength": 128 },
+        "razorpaySignatureVerified": { "type": "boolean" },
+        "offlineReference": { "type": "string", "maxLength": 128 },
+        "refundedAmount": { "type": "number" },
+        "fee": { "type": "number" },
+        "tax": { "type": "number" },
+        "failureReason": { "type": "string", "maxLength": 300 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["transactionId", "orderId", "customerId", "customerName", "customerEmail", "amount", "currency", "paymentGateway", "mode", "method", "status", "createdAt", "updatedAt"]
+    },
+    "PaymentRefund": {
+      "title": "PaymentRefund",
+      "description": "Razorpay-backed refund record initiated by verified admin.",
+      "type": "object",
+      "properties": {
+        "refundId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transactionId": { "type": "string", "maxLength": 128 },
+        "customerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "customerEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "razorpayPaymentId": { "type": "string", "maxLength": 128 },
+        "razorpayRefundId": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 8 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["Pending", "Processed", "Failed"] },
+        "initiatedBy": { "type": "string", "maxLength": 160 },
+        "mode": { "type": "string", "enum": ["test", "live"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["refundId", "orderId", "customerId", "razorpayPaymentId", "amount", "currency", "reason", "status", "initiatedBy", "mode", "createdAt", "updatedAt"]
+    },
+    "WebhookEvent": {
+      "title": "WebhookEvent",
+      "description": "Verified Razorpay webhook event audit log accessible strictly to admins.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "eventType": { "type": "string", "maxLength": 80 },
+        "razorpayOrderId": { "type": "string", "maxLength": 128 },
+        "razorpayPaymentId": { "type": "string", "maxLength": 128 },
+        "razorpayRefundId": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "amountPaise": { "type": "number" },
+        "status": { "type": "string", "maxLength": 40 },
+        "verified": { "type": "boolean" },
+        "processed": { "type": "boolean" },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventId", "eventType", "status", "verified", "processed", "createdAt"]
     },
     "Silhouette": {
       "title": "Silhouette",
@@ -754,6 +911,18 @@
     "/blog_posts/{postId}": {
       "schema": { "$ref": "#/entities/BlogPost" },
       "description": "Uniform Journal articles readable publicly only when status='published'; drafts and scheduled articles restricted to admins."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/PaymentTransaction" },
+      "description": "Payment transaction records readable by owning customer (customerId) and admins; created via verified checkout/offline flow."
+    },
+    "/refunds/{refundId}": {
+      "schema": { "$ref": "#/entities/PaymentRefund" },
+      "description": "Refund records readable by owning customer (customerId) and admins; managed strictly by admins."
+    },
+    "/webhook_events/{eventId}": {
+      "schema": { "$ref": "#/entities/WebhookEvent" },
+      "description": "Verified Razorpay webhook event logs readable and manageable strictly by admins."
     }
   }
 }

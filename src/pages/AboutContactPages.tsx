@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { FactoryShowcaseSection } from '../components/FactoryShowcaseSection';
 import { GarmentVisual } from '../components/GarmentVisual';
 import { BrandSettings, PageRoute } from '../types';
 
@@ -85,6 +86,8 @@ export const AboutPage: React.FC<AboutPageProps> = ({ brandSettings, onNavigate 
           </div>
         </div>
       </section>
+
+      <FactoryShowcaseSection config={brandSettings.factoryShowcase} variant="page" />
     </div>
   );
 };

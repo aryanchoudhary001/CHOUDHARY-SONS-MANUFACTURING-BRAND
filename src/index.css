@@ -1416,3 +1416,110 @@
   object-position: var(--cs-obj-pos-mobile, var(--cs-obj-pos-desktop, 50% 50%));
 }
 
+/* ============================================================================
+   RESPONSIVE BRAND LOGO & MONOGRAM LOCKUP (Mobile / Desktop / Admin Preview)
+   ============================================================================ */
+.cs-brand-logo-img {
+  height: var(--cs-logo-h-mobile, 22px);
+  width: auto;
+  max-width: 145px;
+  object-fit: contain;
+}
+
+.cs-brand-monogram-img {
+  width: var(--cs-mono-s-mobile, 19px);
+  height: var(--cs-mono-s-mobile, 19px);
+  object-fit: contain;
+}
+
+@media (min-width: 640px) {
+  .cs-brand-logo-img {
+    height: var(--cs-logo-h-desktop, 28px);
+    max-width: 195px;
+  }
+
+  .cs-brand-monogram-img {
+    width: var(--cs-mono-s-desktop, 24px);
+    height: var(--cs-mono-s-desktop, 24px);
+  }
+}
+
+[data-preview-viewport="mobile"] .cs-brand-logo-img {
+  height: var(--cs-logo-h-mobile, 22px) !important;
+  max-width: 135px !important;
+}
+
+[data-preview-viewport="mobile"] .cs-brand-monogram-img {
+  width: var(--cs-mono-s-mobile, 19px) !important;
+  height: var(--cs-mono-s-mobile, 19px) !important;
+}
+
+/* ============================================================================
+   EDITORIAL MENU OVERLAY & SCHEDULED MENU BANNER MOTION
+   ============================================================================ */
+@keyframes csMenuOverlayIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes csMenuBannerFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes csMenuBannerSlide {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes csMenuBannerZoom {
+  from {
+    opacity: 0;
+    transform: scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.cs-menu-fullscreen {
+  animation: csMenuOverlayIn 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.cs-menu-banner-fade {
+  animation: csMenuBannerFade 420ms ease-out both;
+}
+
+.cs-menu-banner-slide {
+  animation: csMenuBannerSlide 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.cs-menu-banner-zoom {
+  animation: csMenuBannerZoom 440ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cs-menu-fullscreen,
+  .cs-menu-banner-fade,
+  .cs-menu-banner-slide,
+  .cs-menu-banner-zoom {
+    animation: none !important;
+  }
+}

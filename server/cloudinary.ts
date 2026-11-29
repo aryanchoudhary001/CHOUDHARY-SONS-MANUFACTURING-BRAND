@@ -8,6 +8,8 @@ export const ALLOWED_FOLDERS: Record<string, string> = {
   'custom-logos': 'choudhary-sons/custom-logos',
   'custom-studio': 'choudhary-sons/custom-studio',
   journal: 'choudhary-sons/journal',
+  factory: 'choudhary-sons/factory',
+  'menu-banners': 'choudhary-sons/menu-banners',
 };
 
 export const REQUIRED_FOLDER_PREFIX = 'choudhary-sons/';
@@ -196,7 +198,8 @@ export function ensureCloudinarySdkInitialized(
  * Only signs strictly validated, server-approved parameters matching the frontend FormData payload.
  */
 export function generateCloudinaryUploadSignature(
-  folderKey: string
+  folderKey: string,
+  resourceType: 'image' | 'video' = 'image'
 ):
   | {
       ok: true;
@@ -207,6 +210,7 @@ export function generateCloudinaryUploadSignature(
         signature: string;
         assetFolder: string;
         uploadPreset: string;
+        resourceType: 'image' | 'video';
       };
     }
   | {
@@ -234,9 +238,11 @@ export function generateCloudinaryUploadSignature(
       httpStatus: 400,
       code: 'INVALID_UPLOAD_FOLDER',
       error:
-        'Invalid upload folder. Allowed sections: products, categories, banners, branding, custom-logos, custom-studio, journal.',
+        'Invalid upload folder. Allowed sections: products, categories, banners, branding, custom-logos, custom-studio, journal, factory, menu-banners.',
     };
   }
+
+  const normalizedResourceType: 'image' | 'video' = resourceType === 'video' ? 'video' : 'image';
 
   const sdkResult = ensureCloudinarySdkInitialized(cfg);
   if (!sdkResult.ok) {
@@ -278,6 +284,7 @@ export function generateCloudinaryUploadSignature(
         signature,
         assetFolder,
         uploadPreset: cfg.uploadPreset,
+        resourceType: normalizedResourceType,
       },
     };
   } catch (err) {
@@ -643,11 +650,13 @@ export async function verifyCloudinaryConfiguration(
  * Deletes an uploaded Cloudinary asset safely using the official SDK, verifying choudhary-sons/ ownership first.
  */
 export async function destroyCloudinaryAsset(
-  publicId: string
+  publicId: string,
+  resourceType: 'image' | 'video' = 'image'
 ): Promise<
   | { ok: true; deleted: boolean; result: string }
   | { ok: false; httpStatus: number; code: string; error: string; missingEnvVars?: string[] }
 > {
+  const normalizedResourceType: 'image' | 'video' = resourceType === 'video' ? 'video' : 'image';
   const cfg = getCloudinaryConfig();
   if (cfg.missingVars.length > 0) {
     return {
@@ -683,7 +692,7 @@ export async function destroyCloudinaryAsset(
   if (!cleanId.startsWith(REQUIRED_FOLDER_PREFIX)) {
     try {
       const resource = (await sdkInit.sdk.api.resource(cleanId, {
-        resource_type: 'image',
+        resource_type: normalizedResourceType,
       })) as { asset_folder?: string; folder?: string };
       const folderPath = String(resource?.asset_folder || resource?.folder || '').trim();
       if (folderPath && !folderPath.startsWith(REQUIRED_FOLDER_PREFIX)) {
@@ -704,7 +713,7 @@ export async function destroyCloudinaryAsset(
     const destroyRes = (await Promise.race([
       sdkInit.sdk.uploader.destroy(cleanId, {
         invalidate: true,
-        resource_type: 'image',
+        resource_type: normalizedResourceType,
       }),
       new Promise((_, reject) =>
         setTimeout(() => reject(new Error('Cloudinary delete request timed out (15s).')), 15_000)

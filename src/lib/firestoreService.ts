@@ -41,7 +41,14 @@ import {
 import { normalizeCustomUniformStudioConfig } from '../config/customUniformStudio';
 import { normalizeBrandIdentityConfig } from '../config/brandIdentity';
 import { normalizeSeoSettingsConfig } from '../config/seoConfig';
+import {
+  normalizeFactoryShowcaseConfig,
+  normalizeFactoryShowcaseSnapshot,
+  normalizeMenuNavigationConfig,
+  normalizeMenuNavigationSnapshot,
+} from '../config/navigationAndFactory';
 import { normalizeProductImageStudio } from './productImageStudio';
+import { normalizePaymentSettingsConfig } from '../config/paymentConfig';
 import {
   DEFAULT_BLOG_CATEGORIES,
   INITIAL_BLOG_POSTS,
@@ -71,16 +78,26 @@ import {
   EmailTemplateItem,
   Enquiry,
   EnquiryStatus,
+  FactoryShowcaseConfig,
   FeaturedProductsConfig,
   HeroBanner,
   HomepageLayoutConfig,
   MarketingPreferences,
+  MenuNavigationConfig,
   NewsletterConfig,
   NewsletterSubscriber,
   Order,
+  OrderAddressDetails,
+  OrderLineItem,
+  OrderRefundSummaryItem,
   OrderStatus,
+  OrderTimelineEvent,
   PageRoute,
+  PaymentMethodType,
+  PaymentRefund,
+  PaymentSettingsConfig,
   PaymentStatus,
+  PaymentTransaction,
   Product,
   Quotation,
   QuotationItem,
@@ -93,6 +110,7 @@ import {
   ThemePresetId,
   ThemeStudioConfig,
   UnsubscribeEvent,
+  WebhookEventRecord,
 } from '../types';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 
@@ -443,23 +461,114 @@ function mapDocToSavedDesign(id: string, data: Record<string, unknown>): SavedUn
 
 function mapDocToOrder(id: string, data: Record<string, unknown>): Order {
   const createdStr = formatTimestamp(data.createdAt);
+  const items = Array.isArray(data.items)
+    ? (data.items as OrderLineItem[]).filter((i) => i && typeof i === 'object')
+    : undefined;
+  const refunds = Array.isArray(data.refunds)
+    ? (data.refunds as OrderRefundSummaryItem[]).filter((r) => r && typeof r === 'object')
+    : undefined;
+  const timelineEvents = Array.isArray(data.timelineEvents)
+    ? (data.timelineEvents as OrderTimelineEvent[]).filter((t) => t && typeof t === 'object')
+    : undefined;
+
   return {
     id,
     orderId: (data.orderId as string) || id,
     customerId: (data.customerId as string) || '',
     customerName: (data.customerName as string) || '',
     customerEmail: (data.customerEmail as string) || '',
+    customerPhone: typeof data.customerPhone === 'string' && data.customerPhone ? data.customerPhone : undefined,
     organization: (data.organization as string) || 'Direct Order',
     deliveryAddress:
       typeof data.deliveryAddress === 'string' && data.deliveryAddress
         ? data.deliveryAddress
         : undefined,
+    shippingAddress:
+      data.shippingAddress && typeof data.shippingAddress === 'object'
+        ? (data.shippingAddress as OrderAddressDetails)
+        : undefined,
+    billingAddress:
+      data.billingAddress && typeof data.billingAddress === 'object'
+        ? (data.billingAddress as OrderAddressDetails)
+        : undefined,
+    billingSameAsShipping:
+      typeof data.billingSameAsShipping === 'boolean' ? data.billingSameAsShipping : undefined,
     type: data.type === 'B2B Bulk' ? 'B2B Bulk' : 'Retail',
     itemsSummary: (data.itemsSummary as string) || '',
+    items,
     totalUnits: typeof data.totalUnits === 'number' ? data.totalUnits : 1,
+    subtotal: typeof data.subtotal === 'number' ? data.subtotal : undefined,
+    discountAmount: typeof data.discountAmount === 'number' ? data.discountAmount : undefined,
+    discountCode: typeof data.discountCode === 'string' && data.discountCode ? data.discountCode : undefined,
+    shippingFee: typeof data.shippingFee === 'number' ? data.shippingFee : undefined,
+    codFee: typeof data.codFee === 'number' ? data.codFee : undefined,
+    taxLabel: typeof data.taxLabel === 'string' && data.taxLabel ? data.taxLabel : undefined,
+    taxPercent: typeof data.taxPercent === 'number' ? data.taxPercent : undefined,
+    taxAmount: typeof data.taxAmount === 'number' ? data.taxAmount : undefined,
     totalAmount: typeof data.totalAmount === 'number' ? data.totalAmount : 0,
+    currency: typeof data.currency === 'string' && data.currency ? data.currency : 'INR',
     paymentStatus: (data.paymentStatus as PaymentStatus) || 'Unpaid',
+    paymentMethod:
+      typeof data.paymentMethod === 'string' && data.paymentMethod
+        ? (data.paymentMethod as PaymentMethodType)
+        : undefined,
+    paymentGateway:
+      data.paymentGateway === 'razorpay' || data.paymentGateway === 'offline'
+        ? data.paymentGateway
+        : undefined,
+    paymentMode:
+      data.paymentMode === 'live' || data.paymentMode === 'test' ? data.paymentMode : undefined,
+    razorpayOrderId:
+      typeof data.razorpayOrderId === 'string' && data.razorpayOrderId
+        ? data.razorpayOrderId
+        : undefined,
+    razorpayPaymentId:
+      typeof data.razorpayPaymentId === 'string' && data.razorpayPaymentId
+        ? data.razorpayPaymentId
+        : undefined,
+    razorpaySignature:
+      typeof data.razorpaySignature === 'string' && data.razorpaySignature
+        ? data.razorpaySignature
+        : undefined,
+    paymentGatewayVerified: data.paymentGatewayVerified === true,
+    offlinePaymentRef:
+      typeof data.offlinePaymentRef === 'string' && data.offlinePaymentRef
+        ? data.offlinePaymentRef
+        : undefined,
+    paidAt: typeof data.paidAt === 'string' && data.paidAt ? data.paidAt : null,
+    failedAt: typeof data.failedAt === 'string' && data.failedAt ? data.failedAt : null,
+    failureReason:
+      typeof data.failureReason === 'string' && data.failureReason ? data.failureReason : undefined,
+    refundedAmount: typeof data.refundedAmount === 'number' ? data.refundedAmount : 0,
+    refunds,
     status: (data.status as OrderStatus) || 'Pending',
+    courierName: typeof data.courierName === 'string' && data.courierName ? data.courierName : undefined,
+    trackingNumber:
+      typeof data.trackingNumber === 'string' && data.trackingNumber ? data.trackingNumber : undefined,
+    trackingUrl: typeof data.trackingUrl === 'string' && data.trackingUrl ? data.trackingUrl : undefined,
+    expectedDeliveryDate:
+      typeof data.expectedDeliveryDate === 'string' && data.expectedDeliveryDate
+        ? data.expectedDeliveryDate
+        : undefined,
+    orderNotes: typeof data.orderNotes === 'string' && data.orderNotes ? data.orderNotes : undefined,
+    adminNotes: typeof data.adminNotes === 'string' && data.adminNotes ? data.adminNotes : undefined,
+    invoiceNumber:
+      typeof data.invoiceNumber === 'string' && data.invoiceNumber ? data.invoiceNumber : undefined,
+    invoiceDate:
+      typeof data.invoiceDate === 'string' && data.invoiceDate ? data.invoiceDate : undefined,
+    quotationId:
+      typeof data.quotationId === 'string' && data.quotationId ? data.quotationId : undefined,
+    quoteNumber:
+      typeof data.quoteNumber === 'string' && data.quoteNumber ? data.quoteNumber : undefined,
+    cancellationRequest:
+      data.cancellationRequest && typeof data.cancellationRequest === 'object'
+        ? (data.cancellationRequest as Order['cancellationRequest'])
+        : null,
+    returnRefundRequest:
+      data.returnRefundRequest && typeof data.returnRefundRequest === 'object'
+        ? (data.returnRefundRequest as Order['returnRefundRequest'])
+        : null,
+    timelineEvents,
     date: createdStr,
     createdAt: createdStr,
     updatedAt: formatTimestamp(data.updatedAt),
@@ -638,6 +747,8 @@ function mapDocToQuotation(id: string, data: Record<string, unknown>): Quotation
   const items = Array.isArray(data.items)
     ? (data.items as QuotationItem[]).filter((i) => i && typeof i === 'object')
     : [];
+  const grandTotal = typeof data.grandTotal === 'number' ? data.grandTotal : 0;
+  const paidAmount = typeof data.paidAmount === 'number' ? data.paidAmount : 0;
   return {
     id,
     quotationId: (data.quotationId as string) || id,
@@ -655,12 +766,126 @@ function mapDocToQuotation(id: string, data: Record<string, unknown>): Quotation
     taxLabel: (data.taxLabel as string) || '',
     taxPercent: typeof data.taxPercent === 'number' ? data.taxPercent : 0,
     taxAmount: typeof data.taxAmount === 'number' ? data.taxAmount : 0,
-    grandTotal: typeof data.grandTotal === 'number' ? data.grandTotal : 0,
+    grandTotal,
+    depositPercent: typeof data.depositPercent === 'number' ? data.depositPercent : undefined,
+    depositAmount: typeof data.depositAmount === 'number' ? data.depositAmount : undefined,
+    paidAmount,
+    balanceDue:
+      typeof data.balanceDue === 'number' ? data.balanceDue : Math.max(0, grandTotal - paidAmount),
+    paymentStatus:
+      typeof data.paymentStatus === 'string' && data.paymentStatus
+        ? (data.paymentStatus as Quotation['paymentStatus'])
+        : 'Unpaid',
+    paymentLinkId:
+      typeof data.paymentLinkId === 'string' && data.paymentLinkId ? data.paymentLinkId : undefined,
+    paymentLinkUrl:
+      typeof data.paymentLinkUrl === 'string' && data.paymentLinkUrl
+        ? data.paymentLinkUrl
+        : undefined,
+    linkedOrderId:
+      typeof data.linkedOrderId === 'string' && data.linkedOrderId ? data.linkedOrderId : undefined,
+    customerApproval:
+      data.customerApproval && typeof data.customerApproval === 'object'
+        ? (data.customerApproval as Quotation['customerApproval'])
+        : null,
     validUntil: (data.validUntil as string) || '',
     notes: (data.notes as string) || '',
     status: (data.status as QuotationStatus) || 'Draft',
     createdAt: formatTimestamp(data.createdAt),
     updatedAt: formatTimestamp(data.updatedAt),
+  };
+}
+
+function mapDocToTransaction(id: string, data: Record<string, unknown>): PaymentTransaction {
+  return {
+    id,
+    transactionId: (data.transactionId as string) || id,
+    orderId: (data.orderId as string) || '',
+    quotationId: typeof data.quotationId === 'string' && data.quotationId ? data.quotationId : undefined,
+    customerId: (data.customerId as string) || '',
+    customerName: (data.customerName as string) || '',
+    customerEmail: (data.customerEmail as string) || '',
+    amount: typeof data.amount === 'number' ? data.amount : 0,
+    currency: (data.currency as string) || 'INR',
+    paymentGateway: data.paymentGateway === 'offline' ? 'offline' : 'razorpay',
+    mode: data.mode === 'live' ? 'live' : 'test',
+    method: (data.method as string) || 'Razorpay',
+    status: (data.status as PaymentTransaction['status']) || 'Created',
+    razorpayOrderId:
+      typeof data.razorpayOrderId === 'string' && data.razorpayOrderId
+        ? data.razorpayOrderId
+        : undefined,
+    razorpayPaymentId:
+      typeof data.razorpayPaymentId === 'string' && data.razorpayPaymentId
+        ? data.razorpayPaymentId
+        : undefined,
+    razorpaySignatureVerified: data.razorpaySignatureVerified === true,
+    offlineReference:
+      typeof data.offlineReference === 'string' && data.offlineReference
+        ? data.offlineReference
+        : undefined,
+    refundedAmount: typeof data.refundedAmount === 'number' ? data.refundedAmount : 0,
+    fee: typeof data.fee === 'number' ? data.fee : undefined,
+    tax: typeof data.tax === 'number' ? data.tax : undefined,
+    failureReason:
+      typeof data.failureReason === 'string' && data.failureReason ? data.failureReason : undefined,
+    notes: typeof data.notes === 'string' && data.notes ? data.notes : undefined,
+    createdAt: formatTimestamp(data.createdAt),
+    updatedAt: formatTimestamp(data.updatedAt),
+  };
+}
+
+function mapDocToRefund(id: string, data: Record<string, unknown>): PaymentRefund {
+  return {
+    id,
+    refundId: (data.refundId as string) || id,
+    orderId: (data.orderId as string) || '',
+    transactionId:
+      typeof data.transactionId === 'string' && data.transactionId ? data.transactionId : undefined,
+    customerId: (data.customerId as string) || '',
+    customerName: typeof data.customerName === 'string' ? data.customerName : '',
+    customerEmail: typeof data.customerEmail === 'string' ? data.customerEmail : '',
+    razorpayPaymentId: (data.razorpayPaymentId as string) || '',
+    razorpayRefundId:
+      typeof data.razorpayRefundId === 'string' && data.razorpayRefundId
+        ? data.razorpayRefundId
+        : undefined,
+    amount: typeof data.amount === 'number' ? data.amount : 0,
+    currency: (data.currency as string) || 'INR',
+    reason: (data.reason as string) || '',
+    status: (data.status as PaymentRefund['status']) || 'Pending',
+    initiatedBy: (data.initiatedBy as string) || '',
+    mode: data.mode === 'live' ? 'live' : 'test',
+    notes: typeof data.notes === 'string' && data.notes ? data.notes : undefined,
+    createdAt: formatTimestamp(data.createdAt),
+    updatedAt: formatTimestamp(data.updatedAt),
+  };
+}
+
+function mapDocToWebhookEvent(id: string, data: Record<string, unknown>): WebhookEventRecord {
+  return {
+    id,
+    eventId: (data.eventId as string) || id,
+    eventType: (data.eventType as string) || '',
+    razorpayOrderId:
+      typeof data.razorpayOrderId === 'string' && data.razorpayOrderId
+        ? data.razorpayOrderId
+        : undefined,
+    razorpayPaymentId:
+      typeof data.razorpayPaymentId === 'string' && data.razorpayPaymentId
+        ? data.razorpayPaymentId
+        : undefined,
+    razorpayRefundId:
+      typeof data.razorpayRefundId === 'string' && data.razorpayRefundId
+        ? data.razorpayRefundId
+        : undefined,
+    orderId: typeof data.orderId === 'string' && data.orderId ? data.orderId : undefined,
+    amountPaise: typeof data.amountPaise === 'number' ? data.amountPaise : undefined,
+    status: (data.status as string) || 'received',
+    verified: data.verified === true,
+    processed: data.processed === true,
+    summary: typeof data.summary === 'string' && data.summary ? data.summary : undefined,
+    createdAt: formatTimestamp(data.createdAt),
   };
 }
 
@@ -865,7 +1090,7 @@ export function subscribeAllBannersAdmin(onData: (banners: HeroBanner[]) => void
 export function subscribePublicSiteContent(onData: (settings: Partial<BrandSettings>) => void) {
   const q = query(
     collection(db, 'site_content'),
-    where('docId', 'in', ['branding', 'about', 'contact', 'policies', 'custom-uniforms'])
+    where('docId', 'in', ['branding', 'about', 'contact', 'policies', 'custom-uniforms', 'factory', 'menu', 'payment'])
   );
   return onSnapshot(
     q,
@@ -944,6 +1169,24 @@ export function subscribePublicSiteContent(onData: (settings: Partial<BrandSetti
               data.customUniformStudio as Partial<CustomUniformStudioConfig>
             );
           }
+        } else if (d.id === 'factory') {
+          if (data.factoryShowcase && typeof data.factoryShowcase === 'object') {
+            merged.factoryShowcase = normalizeFactoryShowcaseConfig(
+              data.factoryShowcase as Partial<FactoryShowcaseConfig>
+            );
+          }
+        } else if (d.id === 'menu') {
+          if (data.menuNavigation && typeof data.menuNavigation === 'object') {
+            merged.menuNavigation = normalizeMenuNavigationConfig(
+              data.menuNavigation as Partial<MenuNavigationConfig>
+            );
+          }
+        } else if (d.id === 'payment') {
+          if (data.paymentSettings && typeof data.paymentSettings === 'object') {
+            merged.paymentSettings = normalizePaymentSettingsConfig(
+              data.paymentSettings as Partial<PaymentSettingsConfig>
+            );
+          }
         }
       });
       onData(merged);
@@ -969,6 +1212,73 @@ export function subscribeAdminSettingsDoc(onData: (settings: Partial<BrandSettin
     },
     (error) => {
       handleFirestoreError(error, OperationType.GET, 'site_content/settings', false);
+    }
+  );
+}
+
+export function subscribeCustomerTransactions(
+  uid: string,
+  onData: (transactions: PaymentTransaction[]) => void
+) {
+  const safeUid = sanitizeId(uid);
+  const q = query(collection(db, 'transactions'), where('customerId', '==', safeUid));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapDocToTransaction(d.id, d.data()))
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'transactions', false);
+    }
+  );
+}
+
+export function subscribeAllTransactionsAdmin(
+  onData: (transactions: PaymentTransaction[]) => void
+) {
+  return onSnapshot(
+    collection(db, 'transactions'),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapDocToTransaction(d.id, d.data()))
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'transactions', false);
+    }
+  );
+}
+
+export function subscribeAllRefundsAdmin(onData: (refunds: PaymentRefund[]) => void) {
+  return onSnapshot(
+    collection(db, 'refunds'),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapDocToRefund(d.id, d.data()))
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'refunds', false);
+    }
+  );
+}
+
+export function subscribeAllWebhookEventsAdmin(onData: (events: WebhookEventRecord[]) => void) {
+  return onSnapshot(
+    collection(db, 'webhook_events'),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapDocToWebhookEvent(d.id, d.data()))
+        .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+      onData(list);
+    },
+    (error) => {
+      handleFirestoreError(error, OperationType.LIST, 'webhook_events', false);
     }
   );
 }
@@ -1715,7 +2025,7 @@ export async function deleteBannerFromFirestore(bannerId: string): Promise<void>
 }
 
 export async function saveSiteContentDoc(
-  docId: 'branding' | 'about' | 'contact' | 'policies' | 'settings' | 'custom-uniforms',
+  docId: 'branding' | 'about' | 'contact' | 'policies' | 'settings' | 'custom-uniforms' | 'factory' | 'menu',
   fields: Record<string, unknown>
 ): Promise<void> {
   try {
@@ -1885,6 +2195,144 @@ export async function restorePreviousHomepageLayoutInFirestore(
   return next;
 }
 
+export async function saveFactoryShowcaseDraftToFirestore(
+  currentStored: FactoryShowcaseConfig | undefined | null,
+  draftConfig: FactoryShowcaseConfig
+): Promise<FactoryShowcaseConfig> {
+  const base = normalizeFactoryShowcaseConfig(currentStored);
+  const draftSnapshot = normalizeFactoryShowcaseSnapshot(draftConfig);
+  const next: FactoryShowcaseConfig = stripUndefinedFields({
+    ...base,
+    publishStatus: 'draft',
+    draftUpdatedAt: new Date().toISOString(),
+    draftState: draftSnapshot,
+  });
+  await saveSiteContentDoc('factory', { factoryShowcase: next });
+  return next;
+}
+
+export async function publishFactoryShowcaseToFirestore(
+  currentStored: FactoryShowcaseConfig | undefined | null,
+  editedConfig: FactoryShowcaseConfig
+): Promise<FactoryShowcaseConfig> {
+  const base = normalizeFactoryShowcaseConfig(currentStored);
+  const liveSnap = normalizeFactoryShowcaseSnapshot(base);
+  const nextSnap = normalizeFactoryShowcaseSnapshot(editedConfig);
+  const nowIso = new Date().toISOString();
+  const next: FactoryShowcaseConfig = stripUndefinedFields({
+    version: 1,
+    ...nextSnap,
+    publishStatus: 'published',
+    publishedAt: nowIso,
+    draftUpdatedAt: nowIso,
+    draftState: null,
+    previousPublished: base.publishedAt ? liveSnap : base.previousPublished || null,
+  });
+  await saveSiteContentDoc('factory', { factoryShowcase: next });
+  return next;
+}
+
+export async function restoreFactoryShowcaseToFirestore(
+  currentStored: FactoryShowcaseConfig | undefined | null
+): Promise<FactoryShowcaseConfig | null> {
+  const base = normalizeFactoryShowcaseConfig(currentStored);
+  if (!base.previousPublished) return null;
+  const prevSnap = normalizeFactoryShowcaseSnapshot(base.previousPublished);
+  const currentLiveSnap = normalizeFactoryShowcaseSnapshot(base);
+  const nowIso = new Date().toISOString();
+  const next: FactoryShowcaseConfig = stripUndefinedFields({
+    version: 1,
+    ...prevSnap,
+    publishStatus: 'published',
+    publishedAt: nowIso,
+    draftUpdatedAt: nowIso,
+    draftState: null,
+    previousPublished: currentLiveSnap,
+  });
+  await saveSiteContentDoc('factory', { factoryShowcase: next });
+  return next;
+}
+
+export async function saveMenuNavigationDraftToFirestore(
+  currentStored: MenuNavigationConfig | undefined | null,
+  draftConfig: MenuNavigationConfig
+): Promise<MenuNavigationConfig> {
+  const base = normalizeMenuNavigationConfig(currentStored);
+  const draftSnapshot = normalizeMenuNavigationSnapshot(draftConfig);
+  const next: MenuNavigationConfig = stripUndefinedFields({
+    ...base,
+    publishStatus: 'draft',
+    draftUpdatedAt: new Date().toISOString(),
+    draftState: draftSnapshot,
+  });
+  await saveSiteContentDoc('menu', { menuNavigation: next });
+  return next;
+}
+
+export async function publishMenuNavigationToFirestore(
+  currentStored: MenuNavigationConfig | undefined | null,
+  editedConfig: MenuNavigationConfig
+): Promise<MenuNavigationConfig> {
+  const base = normalizeMenuNavigationConfig(currentStored);
+  const liveSnap = normalizeMenuNavigationSnapshot(base);
+  const nextSnap = normalizeMenuNavigationSnapshot(editedConfig);
+  const nowIso = new Date().toISOString();
+  const next: MenuNavigationConfig = stripUndefinedFields({
+    version: 1,
+    ...nextSnap,
+    publishStatus: 'published',
+    publishedAt: nowIso,
+    draftUpdatedAt: nowIso,
+    draftState: null,
+    previousPublished: base.publishedAt ? liveSnap : base.previousPublished || null,
+  });
+  await saveSiteContentDoc('menu', { menuNavigation: next });
+  return next;
+}
+
+export async function restoreMenuNavigationToFirestore(
+  currentStored: MenuNavigationConfig | undefined | null
+): Promise<MenuNavigationConfig | null> {
+  const base = normalizeMenuNavigationConfig(currentStored);
+  if (!base.previousPublished) return null;
+  const prevSnap = normalizeMenuNavigationSnapshot(base.previousPublished);
+  const currentLiveSnap = normalizeMenuNavigationSnapshot(base);
+  const nowIso = new Date().toISOString();
+  const next: MenuNavigationConfig = stripUndefinedFields({
+    version: 1,
+    ...prevSnap,
+    publishStatus: 'published',
+    publishedAt: nowIso,
+    draftUpdatedAt: nowIso,
+    draftState: null,
+    previousPublished: currentLiveSnap,
+  });
+  await saveSiteContentDoc('menu', { menuNavigation: next });
+  return next;
+}
+
+export async function syncHeaderLockupToBrandingInFirestore(input: {
+  brandIdentity: BrandIdentityConfig;
+  themeStudio?: ThemeStudioConfig;
+}): Promise<void> {
+  const normalizedIdentity = stripUndefinedFields(
+    normalizeBrandIdentityConfig({
+      ...input.brandIdentity,
+      updatedAt: new Date().toISOString(),
+    })
+  );
+  const payload: Record<string, unknown> = {
+    brandIdentity: normalizedIdentity,
+  };
+  if (input.themeStudio) {
+    payload.themeStudio = stripUndefinedFields({
+      ...input.themeStudio,
+      updatedAt: new Date().toISOString(),
+    });
+  }
+  await saveSiteContentDoc('branding', payload);
+}
+
 export async function saveUniformDesignToFirestore(input: {
   designId?: string;
   customerUid: string;
@@ -2018,34 +2466,127 @@ export async function deleteEnquiryFromFirestore(enquiryId: string): Promise<voi
 }
 
 export async function createOrderInFirestore(input: {
+  orderId?: string;
   customerId: string;
   customerName: string;
   customerEmail: string;
+  customerPhone?: string;
   organization: string;
   deliveryAddress?: string;
+  shippingAddress?: OrderAddressDetails;
+  billingAddress?: OrderAddressDetails;
+  billingSameAsShipping?: boolean;
   type: 'Retail' | 'B2B Bulk';
   itemsSummary: string;
+  items?: OrderLineItem[];
   totalUnits: number;
+  subtotal?: number;
+  discountAmount?: number;
+  discountCode?: string;
+  shippingFee?: number;
+  codFee?: number;
+  taxLabel?: string;
+  taxPercent?: number;
+  taxAmount?: number;
   totalAmount: number;
+  currency?: string;
+  paymentStatus?: PaymentStatus;
+  paymentMethod?: PaymentMethodType | string;
+  paymentGateway?: 'razorpay' | 'offline';
+  paymentMode?: 'test' | 'live';
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  razorpaySignature?: string;
+  paymentGatewayVerified?: boolean;
+  offlinePaymentRef?: string;
+  paidAt?: string | null;
+  status?: OrderStatus;
+  orderNotes?: string;
+  invoiceNumber?: string;
+  invoiceDate?: string;
+  quotationId?: string;
+  quoteNumber?: string;
+  timelineEvents?: OrderTimelineEvent[];
 }): Promise<string> {
-  const orderId = sanitizeId(`ORD-${Date.now()}`);
+  const orderId = sanitizeId(input.orderId || `ORD-${Date.now()}`);
+  const initialTimeline: OrderTimelineEvent[] =
+    input.timelineEvents && input.timelineEvents.length > 0
+      ? input.timelineEvents
+      : [
+          {
+            id: `tl-${Date.now()}`,
+            status: input.status || 'Pending',
+            title:
+              input.paymentStatus === 'Paid'
+                ? 'Order Placed & Payment Verified'
+                : 'Order Created',
+            note:
+              input.paymentMethod === 'COD'
+                ? 'Cash on Delivery order placed.'
+                : input.paymentMethod === 'Bank Transfer'
+                  ? `Bank transfer pending verification${input.offlinePaymentRef ? ` (Ref: ${input.offlinePaymentRef})` : ''}.`
+                  : 'Order initialized for checkout.',
+            actor: 'customer',
+            timestamp: new Date().toISOString(),
+          },
+        ];
+
+  const payload = stripUndefinedFields({
+    orderId,
+    customerId: sanitizeId(input.customerId),
+    customerName: input.customerName.trim().slice(0, 120),
+    customerEmail: input.customerEmail.trim().slice(0, 160),
+    customerPhone: input.customerPhone ? input.customerPhone.trim().slice(0, 40) : null,
+    organization: (input.organization || 'Direct Order').trim().slice(0, 160),
+    deliveryAddress: (input.deliveryAddress || '').trim().slice(0, 500) || null,
+    shippingAddress: input.shippingAddress ? stripUndefinedFields(input.shippingAddress) : null,
+    billingAddress: input.billingAddress ? stripUndefinedFields(input.billingAddress) : null,
+    billingSameAsShipping:
+      typeof input.billingSameAsShipping === 'boolean' ? input.billingSameAsShipping : true,
+    type: input.type,
+    itemsSummary: input.itemsSummary.trim().slice(0, 1000),
+    items: Array.isArray(input.items)
+      ? input.items.slice(0, 100).map((it) => stripUndefinedFields(it))
+      : undefined,
+    totalUnits: Math.max(1, Number(input.totalUnits) || 1),
+    subtotal: typeof input.subtotal === 'number' ? Math.max(0, input.subtotal) : undefined,
+    discountAmount:
+      typeof input.discountAmount === 'number' ? Math.max(0, input.discountAmount) : undefined,
+    discountCode: input.discountCode ? input.discountCode.trim().slice(0, 64) : undefined,
+    shippingFee:
+      typeof input.shippingFee === 'number' ? Math.max(0, input.shippingFee) : undefined,
+    codFee: typeof input.codFee === 'number' ? Math.max(0, input.codFee) : undefined,
+    taxLabel: input.taxLabel ? input.taxLabel.trim().slice(0, 60) : undefined,
+    taxPercent:
+      typeof input.taxPercent === 'number'
+        ? Math.max(0, Math.min(100, input.taxPercent))
+        : undefined,
+    taxAmount: typeof input.taxAmount === 'number' ? Math.max(0, input.taxAmount) : undefined,
+    totalAmount: Math.max(0, Number(input.totalAmount) || 0),
+    currency: input.currency || 'INR',
+    paymentStatus: input.paymentStatus || 'Unpaid',
+    paymentMethod: input.paymentMethod || 'Razorpay',
+    paymentGateway: input.paymentGateway || 'razorpay',
+    paymentMode: input.paymentMode || 'test',
+    razorpayOrderId: input.razorpayOrderId || undefined,
+    razorpayPaymentId: input.razorpayPaymentId || undefined,
+    razorpaySignature: input.razorpaySignature || undefined,
+    paymentGatewayVerified: input.paymentGatewayVerified === true ? true : undefined,
+    offlinePaymentRef: input.offlinePaymentRef || undefined,
+    paidAt: input.paidAt || undefined,
+    status: input.status || 'Pending',
+    orderNotes: input.orderNotes ? input.orderNotes.trim().slice(0, 1000) : undefined,
+    invoiceNumber: input.invoiceNumber || undefined,
+    invoiceDate: input.invoiceDate || undefined,
+    quotationId: input.quotationId || undefined,
+    quoteNumber: input.quoteNumber || undefined,
+    timelineEvents: initialTimeline,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
   try {
-    await setDoc(doc(db, 'orders', orderId), {
-      orderId,
-      customerId: sanitizeId(input.customerId),
-      customerName: input.customerName.trim().slice(0, 120),
-      customerEmail: input.customerEmail.trim().slice(0, 160),
-      organization: (input.organization || 'Direct Order').trim().slice(0, 160),
-      deliveryAddress: (input.deliveryAddress || '').trim().slice(0, 500) || null,
-      type: input.type,
-      itemsSummary: input.itemsSummary.trim().slice(0, 1000),
-      totalUnits: Math.max(1, Number(input.totalUnits) || 1),
-      totalAmount: Math.max(0, Number(input.totalAmount) || 0),
-      paymentStatus: 'Unpaid',
-      status: 'Pending',
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(doc(db, 'orders', orderId), payload);
     return orderId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `orders/${orderId}`);
@@ -2053,18 +2594,342 @@ export async function createOrderInFirestore(input: {
   }
 }
 
-export async function updateOrderInFirestore(
-  orderId: string,
-  updates: { status?: OrderStatus; paymentStatus?: PaymentStatus }
-): Promise<void> {
+export async function finalizeOrderPaymentInFirestore(params: {
+  orderId: string;
+  razorpayOrderId: string;
+  razorpayPaymentId: string;
+  razorpaySignature: string;
+  paymentMethod: string;
+  paymentMode: 'test' | 'live';
+  paidAt: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  existingTimeline?: OrderTimelineEvent[];
+}): Promise<void> {
+  const safeId = sanitizeId(params.orderId);
+  const timeline = [
+    ...(params.existingTimeline || []),
+    {
+      id: `tl-${Date.now()}`,
+      status: 'Payment Confirmed',
+      title: 'Payment Verified via Razorpay',
+      note: `Payment ID: ${params.razorpayPaymentId} (${params.paymentMethod})`,
+      actor: 'gateway' as const,
+      timestamp: params.paidAt,
+    },
+  ].slice(-40);
+
   try {
-    await updateDoc(doc(db, 'orders', orderId), {
-      ...updates,
+    await updateDoc(doc(db, 'orders', safeId), {
+      paymentStatus: 'Paid',
+      status: 'Payment Confirmed',
+      paymentMethod: params.paymentMethod.slice(0, 60),
+      paymentGateway: 'razorpay',
+      paymentMode: params.paymentMode,
+      razorpayOrderId: params.razorpayOrderId,
+      razorpayPaymentId: params.razorpayPaymentId,
+      razorpaySignature: params.razorpaySignature,
+      paymentGatewayVerified: true,
+      paidAt: params.paidAt,
+      invoiceNumber: params.invoiceNumber,
+      invoiceDate: params.invoiceDate,
+      timelineEvents: timeline,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
+    handleFirestoreError(error, OperationType.UPDATE, `orders/${safeId}`);
   }
+}
+
+export async function recordOrderPaymentFailureInFirestore(params: {
+  orderId: string;
+  failureReason: string;
+  razorpayOrderId?: string;
+  existingTimeline?: OrderTimelineEvent[];
+}): Promise<void> {
+  const safeId = sanitizeId(params.orderId);
+  const nowIso = new Date().toISOString();
+  const timeline = [
+    ...(params.existingTimeline || []),
+    {
+      id: `tl-${Date.now()}`,
+      status: 'Failed',
+      title: 'Payment Attempt Failed',
+      note: params.failureReason.slice(0, 260),
+      actor: 'gateway' as const,
+      timestamp: nowIso,
+    },
+  ].slice(-40);
+
+  try {
+    await updateDoc(
+      doc(db, 'orders', safeId),
+      stripUndefinedFields({
+        paymentStatus: 'Failed',
+        razorpayOrderId: params.razorpayOrderId || undefined,
+        failedAt: nowIso,
+        failureReason: params.failureReason.slice(0, 300),
+        timelineEvents: timeline,
+        updatedAt: serverTimestamp(),
+      })
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `orders/${safeId}`);
+  }
+}
+
+export async function requestOrderCancellationInFirestore(params: {
+  orderId: string;
+  reason: string;
+  existingTimeline?: OrderTimelineEvent[];
+}): Promise<void> {
+  const safeId = sanitizeId(params.orderId);
+  const nowIso = new Date().toISOString();
+  const timeline = [
+    ...(params.existingTimeline || []),
+    {
+      id: `tl-${Date.now()}`,
+      status: 'Cancellation Requested',
+      title: 'Customer Requested Order Cancellation',
+      note: params.reason.trim().slice(0, 300),
+      actor: 'customer' as const,
+      timestamp: nowIso,
+    },
+  ].slice(-40);
+
+  try {
+    await updateDoc(doc(db, 'orders', safeId), {
+      status: 'Cancellation Requested',
+      cancellationRequest: {
+        requestedAt: nowIso,
+        reason: params.reason.trim().slice(0, 400),
+        status: 'Pending',
+      },
+      timelineEvents: timeline,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `orders/${safeId}`);
+  }
+}
+
+export async function requestOrderReturnInFirestore(params: {
+  orderId: string;
+  reason: string;
+  existingTimeline?: OrderTimelineEvent[];
+}): Promise<void> {
+  const safeId = sanitizeId(params.orderId);
+  const nowIso = new Date().toISOString();
+  const timeline = [
+    ...(params.existingTimeline || []),
+    {
+      id: `tl-${Date.now()}`,
+      status: 'Return Requested',
+      title: 'Customer Requested Return / Refund',
+      note: params.reason.trim().slice(0, 300),
+      actor: 'customer' as const,
+      timestamp: nowIso,
+    },
+  ].slice(-40);
+
+  try {
+    await updateDoc(doc(db, 'orders', safeId), {
+      status: 'Return Requested',
+      returnRefundRequest: {
+        requestedAt: nowIso,
+        reason: params.reason.trim().slice(0, 400),
+        status: 'Pending',
+      },
+      timelineEvents: timeline,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `orders/${safeId}`);
+  }
+}
+
+export async function updateOrderInFirestore(
+  orderId: string,
+  updates: Partial<{
+    status: OrderStatus;
+    paymentStatus: PaymentStatus;
+    paymentMethod: string;
+    paymentGateway: 'razorpay' | 'offline';
+    paymentMode: 'test' | 'live';
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+    paymentGatewayVerified: boolean;
+    offlinePaymentRef: string;
+    paidAt: string | null;
+    refundedAmount: number;
+    refunds: OrderRefundSummaryItem[];
+    courierName: string;
+    trackingNumber: string;
+    trackingUrl: string;
+    expectedDeliveryDate: string;
+    adminNotes: string;
+    invoiceNumber: string;
+    invoiceDate: string;
+    cancellationRequest: Order['cancellationRequest'];
+    returnRefundRequest: Order['returnRefundRequest'];
+    timelineEvents: OrderTimelineEvent[];
+  }>
+): Promise<void> {
+  const safeId = sanitizeId(orderId);
+  try {
+    await updateDoc(doc(db, 'orders', safeId), {
+      ...stripUndefinedFields(updates),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `orders/${safeId}`);
+  }
+}
+
+export async function recordTransactionInFirestore(input: {
+  transactionId?: string;
+  orderId: string;
+  quotationId?: string;
+  customerId: string;
+  customerName: string;
+  customerEmail: string;
+  amount: number;
+  currency?: string;
+  paymentGateway: 'razorpay' | 'offline';
+  mode: 'test' | 'live';
+  method: string;
+  status: PaymentTransaction['status'];
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  razorpaySignatureVerified?: boolean;
+  offlineReference?: string;
+  refundedAmount?: number;
+  fee?: number;
+  tax?: number;
+  failureReason?: string;
+  notes?: string;
+}): Promise<string> {
+  const transactionId = sanitizeId(input.transactionId || `TXN-${Date.now()}`);
+  try {
+    await setDoc(
+      doc(db, 'transactions', transactionId),
+      stripUndefinedFields({
+        transactionId,
+        orderId: sanitizeId(input.orderId),
+        quotationId: input.quotationId || undefined,
+        customerId: sanitizeId(input.customerId),
+        customerName: input.customerName.trim().slice(0, 120),
+        customerEmail: input.customerEmail.trim().slice(0, 160),
+        amount: Math.max(0, Number(input.amount) || 0),
+        currency: input.currency || 'INR',
+        paymentGateway: input.paymentGateway,
+        mode: input.mode,
+        method: input.method.slice(0, 60),
+        status: input.status,
+        razorpayOrderId: input.razorpayOrderId || undefined,
+        razorpayPaymentId: input.razorpayPaymentId || undefined,
+        razorpaySignatureVerified:
+          typeof input.razorpaySignatureVerified === 'boolean'
+            ? input.razorpaySignatureVerified
+            : undefined,
+        offlineReference: input.offlineReference || undefined,
+        refundedAmount:
+          typeof input.refundedAmount === 'number' ? input.refundedAmount : undefined,
+        fee: typeof input.fee === 'number' ? input.fee : undefined,
+        tax: typeof input.tax === 'number' ? input.tax : undefined,
+        failureReason: input.failureReason ? input.failureReason.slice(0, 300) : undefined,
+        notes: input.notes ? input.notes.slice(0, 1000) : undefined,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
+    return transactionId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `transactions/${transactionId}`);
+    return transactionId;
+  }
+}
+
+export async function updateTransactionInFirestore(
+  transactionId: string,
+  updates: Partial<{
+    status: PaymentTransaction['status'];
+    refundedAmount: number;
+    notes: string;
+    razorpayPaymentId: string;
+    razorpaySignatureVerified: boolean;
+  }>
+): Promise<void> {
+  const safeId = sanitizeId(transactionId);
+  try {
+    await updateDoc(doc(db, 'transactions', safeId), {
+      ...stripUndefinedFields(updates),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `transactions/${safeId}`);
+  }
+}
+
+export async function recordRefundInFirestore(input: {
+  refundId?: string;
+  orderId: string;
+  transactionId?: string;
+  customerId: string;
+  customerName?: string;
+  customerEmail?: string;
+  razorpayPaymentId: string;
+  razorpayRefundId?: string;
+  amount: number;
+  currency?: string;
+  reason: string;
+  status: PaymentRefund['status'];
+  initiatedBy: string;
+  mode: 'test' | 'live';
+  notes?: string;
+}): Promise<string> {
+  const refundId = sanitizeId(input.refundId || `RFD-${Date.now()}`);
+  try {
+    await setDoc(
+      doc(db, 'refunds', refundId),
+      stripUndefinedFields({
+        refundId,
+        orderId: sanitizeId(input.orderId),
+        transactionId: input.transactionId || undefined,
+        customerId: sanitizeId(input.customerId),
+        customerName: input.customerName ? input.customerName.slice(0, 120) : undefined,
+        customerEmail: input.customerEmail ? input.customerEmail.slice(0, 160) : undefined,
+        razorpayPaymentId: input.razorpayPaymentId.slice(0, 128),
+        razorpayRefundId: input.razorpayRefundId ? input.razorpayRefundId.slice(0, 128) : undefined,
+        amount: Math.max(0.01, Number(input.amount) || 0),
+        currency: input.currency || 'INR',
+        reason: input.reason.trim().slice(0, 400),
+        status: input.status,
+        initiatedBy: input.initiatedBy.slice(0, 160),
+        mode: input.mode,
+        notes: input.notes ? input.notes.slice(0, 1000) : undefined,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
+    return refundId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `refunds/${refundId}`);
+    return refundId;
+  }
+}
+
+export async function savePaymentSettingsToFirestore(
+  config: PaymentSettingsConfig
+): Promise<void> {
+  const cleanConfig = stripUndefinedFields({
+    ...config,
+    updatedAt: new Date().toISOString(),
+  });
+  await saveSiteContentDoc('payment', {
+    paymentSettings: cleanConfig,
+  });
 }
 
 export async function upsertCustomerProfileInFirestore(input: {
@@ -2833,6 +3698,14 @@ export async function saveQuotationToFirestore(
     taxPercent: number;
     taxAmount: number;
     grandTotal: number;
+    depositPercent?: number;
+    depositAmount?: number;
+    paidAmount?: number;
+    balanceDue?: number;
+    paymentStatus?: Quotation['paymentStatus'];
+    paymentLinkId?: string;
+    paymentLinkUrl?: string;
+    linkedOrderId?: string;
     validUntil: string;
     notes: string;
     status: QuotationStatus;
@@ -2840,7 +3713,7 @@ export async function saveQuotationToFirestore(
   isNew: boolean
 ): Promise<string> {
   const id = sanitizeId(input.quotationId || `QTN-${Date.now()}`);
-  const payload = {
+  const payload = stripUndefinedFields({
     quoteNumber: input.quoteNumber.trim().slice(0, 64),
     enquiryId: input.enquiryId ? sanitizeId(input.enquiryId) : null,
     customerUid: input.customerUid ? sanitizeId(input.customerUid) : null,
@@ -2856,11 +3729,23 @@ export async function saveQuotationToFirestore(
     taxPercent: Math.max(0, Math.min(100, Number(input.taxPercent) || 0)),
     taxAmount: Math.max(0, Number(input.taxAmount) || 0),
     grandTotal: Math.max(0, Number(input.grandTotal) || 0),
+    depositPercent:
+      typeof input.depositPercent === 'number'
+        ? Math.max(0, Math.min(100, input.depositPercent))
+        : undefined,
+    depositAmount:
+      typeof input.depositAmount === 'number' ? Math.max(0, input.depositAmount) : undefined,
+    paidAmount: typeof input.paidAmount === 'number' ? Math.max(0, input.paidAmount) : undefined,
+    balanceDue: typeof input.balanceDue === 'number' ? Math.max(0, input.balanceDue) : undefined,
+    paymentStatus: input.paymentStatus || undefined,
+    paymentLinkId: input.paymentLinkId || undefined,
+    paymentLinkUrl: input.paymentLinkUrl || undefined,
+    linkedOrderId: input.linkedOrderId || undefined,
     validUntil: input.validUntil.trim().slice(0, 32),
     notes: input.notes.trim().slice(0, 2000),
     status: input.status,
     updatedAt: serverTimestamp(),
-  };
+  });
   try {
     if (isNew) {
       await setDoc(doc(db, 'quotations', id), {
@@ -2875,6 +3760,65 @@ export async function saveQuotationToFirestore(
   } catch (error) {
     handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, `quotations/${id}`);
     return id;
+  }
+}
+
+export async function approveQuotationInFirestore(params: {
+  quotationId: string;
+  uid: string;
+  email: string;
+  note?: string;
+}): Promise<void> {
+  const safeId = sanitizeId(params.quotationId);
+  try {
+    await updateDoc(doc(db, 'quotations', safeId), {
+      status: 'Accepted',
+      customerApproval: {
+        approvedAt: new Date().toISOString(),
+        approvedByUid: sanitizeId(params.uid),
+        approvedByEmail: params.email.trim().slice(0, 160),
+        note: params.note ? params.note.trim().slice(0, 240) : '',
+      },
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `quotations/${safeId}`);
+  }
+}
+
+export async function recordQuotationPaymentInFirestore(params: {
+  quotationId: string;
+  paidAmount: number;
+  grandTotal: number;
+  linkedOrderId?: string;
+  approvedByUid?: string;
+  approvedByEmail?: string;
+}): Promise<void> {
+  const safeId = sanitizeId(params.quotationId);
+  const clampedPaid = Math.min(params.grandTotal, Math.max(0, params.paidAmount));
+  const balanceDue = Math.max(0, Math.round((params.grandTotal - clampedPaid) * 100) / 100);
+  const paymentStatus = balanceDue <= 0 ? 'Paid' : clampedPaid > 0 ? 'Partially Paid' : 'Unpaid';
+  const payload: Record<string, unknown> = {
+    status: 'Accepted',
+    paidAmount: clampedPaid,
+    balanceDue,
+    paymentStatus,
+    updatedAt: serverTimestamp(),
+  };
+  if (params.linkedOrderId) {
+    payload.linkedOrderId = sanitizeId(params.linkedOrderId);
+  }
+  if (params.approvedByUid && params.approvedByEmail) {
+    payload.customerApproval = {
+      approvedAt: new Date().toISOString(),
+      approvedByUid: sanitizeId(params.approvedByUid),
+      approvedByEmail: params.approvedByEmail.trim().slice(0, 160),
+    };
+  }
+  try {
+    await updateDoc(doc(db, 'quotations', safeId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `quotations/${safeId}`);
   }
 }
 

@@ -24,7 +24,7 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   const cfg = normalizeBrandIdentityConfig(brandIdentity);
   const monogramUrl = variant === 'light' ? cfg.monogramLightUrl : cfg.monogramDarkUrl;
 
-  const showMonogram =
+  const placementWantsMonogram =
     monogramOnly ||
     (placement === 'header'
       ? cfg.showHeaderMonogram
@@ -32,42 +32,87 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
         ? cfg.showDrawerMonogram
         : cfg.showFooterMonogram);
 
-  const imgHeight =
-    size === 'sm' ? 'h-6 sm:h-7' : size === 'lg' ? 'h-8 sm:h-10' : 'h-6 sm:h-8';
-  const monogramDim =
-    size === 'sm'
-      ? 'w-5 h-5 sm:w-6 sm:h-6'
+  const showMonogramWithCustom = Boolean(
+    placementWantsMonogram && (!logoDataUrl || cfg.showMonogramWithCustomLogo)
+  );
+
+  // Header placement honors exact pixel controls from Brand Identity / Navigation Studio;
+  // Footer & Drawer scale proportionally cleanly without clipping.
+  const baseDesktopLogoH = cfg.desktopLogoHeightPx ?? 32;
+  const baseMobileLogoH = cfg.mobileLogoHeightPx ?? 24;
+  const baseDesktopMonoS = cfg.desktopMonogramSizePx ?? 28;
+  const baseMobileMonoS = cfg.mobileMonogramSizePx ?? 22;
+  const baseLogoGap = cfg.logoGapPx ?? 10;
+
+  const desktopLogoH =
+    placement === 'header'
+      ? baseDesktopLogoH
       : size === 'lg'
-        ? 'w-8 h-8 sm:w-10 sm:h-10'
-        : 'w-6 h-6 sm:w-7 sm:h-7';
+        ? Math.min(44, baseDesktopLogoH + 8)
+        : Math.max(24, baseDesktopLogoH);
+  const mobileLogoH =
+    placement === 'header' ? baseMobileLogoH : Math.max(20, baseMobileLogoH);
+
+  const desktopMonoS =
+    placement === 'header'
+      ? baseDesktopMonoS
+      : size === 'lg'
+        ? Math.min(40, baseDesktopMonoS + 8)
+        : Math.max(22, baseDesktopMonoS);
+  const mobileMonoS =
+    placement === 'header' ? baseMobileMonoS : Math.max(18, baseMobileMonoS);
+
+  const cssVars = {
+    '--cs-logo-h-desktop': `${desktopLogoH}px`,
+    '--cs-logo-h-mobile': `${mobileLogoH}px`,
+    '--cs-mono-s-desktop': `${desktopMonoS}px`,
+    '--cs-mono-s-mobile': `${mobileMonoS}px`,
+    gap: `${baseLogoGap}px`,
+  } as React.CSSProperties;
+
   const textSize =
     size === 'sm'
-      ? 'text-[10px] tracking-[0.12em] min-[375px]:text-[11px] min-[375px]:tracking-[0.14em] sm:text-[13.5px] sm:tracking-[0.24em]'
+      ? 'text-[10px] tracking-[0.11em] min-[375px]:text-[11px] min-[375px]:tracking-[0.13em] sm:text-[13px] sm:tracking-[0.22em]'
       : size === 'lg'
-        ? 'text-[16px] tracking-[0.2em] sm:text-[21px] sm:tracking-[0.32em]'
-        : 'text-[10.5px] tracking-[0.12em] min-[375px]:text-[12px] min-[375px]:tracking-[0.16em] sm:text-[16px] sm:tracking-[0.28em]';
+        ? 'text-[15px] tracking-[0.18em] sm:text-[20px] sm:tracking-[0.3em]'
+        : 'text-[10.5px] tracking-[0.12em] min-[375px]:text-[12px] min-[375px]:tracking-[0.15em] sm:text-[15.5px] sm:tracking-[0.26em]';
 
   if (monogramOnly) {
     return (
-      <span className={`inline-flex items-center shrink-0 ${className}`}>
+      <span style={cssVars} className={`inline-flex items-center shrink-0 ${className}`}>
         <img
           src={monogramUrl}
           alt="CHOUDHARY & SONS CS Monogram"
           referrerPolicy="no-referrer"
-          className={`${monogramDim} object-contain shrink-0`}
+          className="cs-brand-monogram-img shrink-0"
         />
       </span>
     );
   }
 
+  const showWordmarkText = placement !== 'header' || cfg.showHeaderBrandName;
+
   if (logoDataUrl) {
     return (
-      <span className={`inline-flex items-center min-w-0 max-w-full ${className}`}>
+      <span
+        aria-label="CHOUDHARY & SONS"
+        style={cssVars}
+        className={`inline-flex items-center min-w-0 max-w-full shrink-0 ${className}`}
+      >
+        {showMonogramWithCustom && (
+          <img
+            src={monogramUrl}
+            alt=""
+            aria-hidden="true"
+            referrerPolicy="no-referrer"
+            className="cs-brand-monogram-img shrink-0"
+          />
+        )}
         <img
           src={logoDataUrl}
           alt="CHOUDHARY & SONS"
           referrerPolicy="no-referrer"
-          className={`${imgHeight} w-auto max-w-[125px] min-[375px]:max-w-[155px] sm:max-w-[190px] object-contain ${
+          className={`cs-brand-logo-img shrink-0 ${
             variant === 'light' ? 'brightness-0 invert' : ''
           }`}
         />
@@ -78,20 +123,21 @@ export const BrandLogo: React.FC<BrandLogoProps> = ({
   return (
     <span
       aria-label="CHOUDHARY & SONS"
-      className={`inline-flex items-center gap-2 sm:gap-2.5 font-display font-semibold uppercase whitespace-nowrap select-none leading-none ${textSize} ${
+      style={cssVars}
+      className={`inline-flex items-center font-display font-semibold uppercase whitespace-nowrap select-none leading-none min-w-0 ${textSize} ${
         variant === 'light' ? 'text-white' : 'text-black'
       } ${className}`}
     >
-      {showMonogram && (
+      {placementWantsMonogram && (
         <img
           src={monogramUrl}
           alt=""
           aria-hidden="true"
           referrerPolicy="no-referrer"
-          className={`${monogramDim} object-contain shrink-0`}
+          className="cs-brand-monogram-img shrink-0"
         />
       )}
-      <span>CHOUDHARY &amp; SONS</span>
+      {showWordmarkText && <span className="truncate">CHOUDHARY &amp; SONS</span>}
     </span>
   );
 };

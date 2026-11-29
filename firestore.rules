@@ -264,9 +264,10 @@ service cloud.firestore {
           'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent',
           'themePreset', 'animationPreset', 'bannerCarousel',
           'themeStudio', 'featuredProducts', 'homepageLayout', 'customUniformStudio',
-          'emailTemplates', 'newsletterConfig', 'brandIdentity', 'seoConfig', 'updatedAt'
+          'emailTemplates', 'newsletterConfig', 'brandIdentity', 'seoConfig',
+          'factoryShowcase', 'menuNavigation', 'paymentSettings', 'updatedAt'
         ]) &&
-        data.docId in ['branding', 'about', 'contact', 'policies', 'custom-uniforms', 'settings'] &&
+        data.docId in ['branding', 'about', 'contact', 'policies', 'custom-uniforms', 'factory', 'menu', 'payment', 'settings'] &&
         isOptionalString(data, 'logoUrl', 2048) &&
         isOptionalString(data, 'logoPublicId', 255) &&
         isOptionalString(data, 'brandTagline', 240) &&
@@ -300,6 +301,9 @@ service cloud.firestore {
         (!('newsletterConfig' in data) || data.newsletterConfig == null || data.newsletterConfig is map) &&
         (!('brandIdentity' in data) || data.brandIdentity == null || data.brandIdentity is map) &&
         (!('seoConfig' in data) || data.seoConfig == null || data.seoConfig is map) &&
+        (!('factoryShowcase' in data) || data.factoryShowcase == null || data.factoryShowcase is map) &&
+        (!('menuNavigation' in data) || data.menuNavigation == null || data.menuNavigation is map) &&
+        (!('paymentSettings' in data) || data.paymentSettings == null || data.paymentSettings is map) &&
         data.updatedAt is timestamp;
     }
 
@@ -451,24 +455,86 @@ service cloud.firestore {
           'status', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'orderId', 'customerId', 'customerName', 'customerEmail', 'organization',
-          'deliveryAddress', 'type', 'itemsSummary', 'totalUnits', 'totalAmount',
-          'paymentStatus', 'status', 'createdAt', 'updatedAt'
+          'orderId', 'customerId', 'customerName', 'customerEmail', 'customerPhone', 'organization',
+          'deliveryAddress', 'shippingAddress', 'billingAddress', 'billingSameAsShipping',
+          'type', 'itemsSummary', 'items', 'totalUnits',
+          'subtotal', 'discountAmount', 'discountCode', 'shippingFee', 'codFee',
+          'taxLabel', 'taxPercent', 'taxAmount', 'totalAmount', 'currency',
+          'paymentStatus', 'paymentMethod', 'paymentGateway', 'paymentMode',
+          'razorpayOrderId', 'razorpayPaymentId', 'razorpaySignature', 'paymentGatewayVerified',
+          'offlinePaymentRef', 'paidAt', 'failedAt', 'failureReason',
+          'refundedAmount', 'refunds', 'status',
+          'courierName', 'trackingNumber', 'trackingUrl', 'expectedDeliveryDate',
+          'orderNotes', 'adminNotes', 'invoiceNumber', 'invoiceDate',
+          'quotationId', 'quoteNumber', 'cancellationRequest', 'returnRefundRequest',
+          'timelineEvents', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.orderId) &&
         isValidId(data.customerId) &&
         data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
         isValidEmail(data.customerEmail) &&
+        isOptionalString(data, 'customerPhone', 40) &&
         data.organization is string && data.organization.size() <= 160 &&
         isOptionalString(data, 'deliveryAddress', 500) &&
+        (!('shippingAddress' in data) || data.shippingAddress == null || data.shippingAddress is map) &&
+        (!('billingAddress' in data) || data.billingAddress == null || data.billingAddress is map) &&
+        isOptionalBool(data, 'billingSameAsShipping') &&
         data.type in ['Retail', 'B2B Bulk'] &&
         data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 1000 &&
+        isOptionalMapList(data, 'items', 100) &&
         data.totalUnits is number && data.totalUnits >= 1 && data.totalUnits <= 1000000 &&
+        isOptionalNumber(data, 'subtotal', 0, 100000000) &&
+        isOptionalNumber(data, 'discountAmount', 0, 100000000) &&
+        isOptionalString(data, 'discountCode', 64) &&
+        isOptionalNumber(data, 'shippingFee', 0, 10000000) &&
+        isOptionalNumber(data, 'codFee', 0, 10000000) &&
+        isOptionalString(data, 'taxLabel', 60) &&
+        isOptionalNumber(data, 'taxPercent', 0, 100) &&
+        isOptionalNumber(data, 'taxAmount', 0, 100000000) &&
         data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 100000000 &&
-        data.paymentStatus in ['Unpaid', 'Pending Verification', 'Paid', 'Refunded'] &&
-        data.status in ['Pending', 'In Production', 'Dispatched', 'Delivered', 'Cancelled'] &&
+        isOptionalString(data, 'currency', 8) &&
+        data.paymentStatus in ['Unpaid', 'Pending Verification', 'Authorized', 'Paid', 'Partially Refunded', 'Refunded', 'Failed'] &&
+        isOptionalString(data, 'paymentMethod', 60) &&
+        (!('paymentGateway' in data) || data.paymentGateway == null || data.paymentGateway in ['razorpay', 'offline']) &&
+        (!('paymentMode' in data) || data.paymentMode == null || data.paymentMode in ['test', 'live']) &&
+        isOptionalString(data, 'razorpayOrderId', 128) &&
+        isOptionalString(data, 'razorpayPaymentId', 128) &&
+        isOptionalString(data, 'razorpaySignature', 256) &&
+        isOptionalBool(data, 'paymentGatewayVerified') &&
+        isOptionalString(data, 'offlinePaymentRef', 128) &&
+        isOptionalString(data, 'paidAt', 64) &&
+        isOptionalString(data, 'failedAt', 64) &&
+        isOptionalString(data, 'failureReason', 300) &&
+        isOptionalNumber(data, 'refundedAmount', 0, 100000000) &&
+        isOptionalMapList(data, 'refunds', 30) &&
+        data.status in [
+          'Pending', 'Payment Confirmed', 'Processing', 'In Production',
+          'Packed', 'Shipped', 'Out for Delivery', 'Delivered', 'Dispatched',
+          'Cancellation Requested', 'Cancelled', 'Return Requested', 'Returned'
+        ] &&
+        isOptionalString(data, 'courierName', 120) &&
+        isOptionalString(data, 'trackingNumber', 120) &&
+        isOptionalString(data, 'trackingUrl', 512) &&
+        isOptionalString(data, 'expectedDeliveryDate', 64) &&
+        isOptionalString(data, 'orderNotes', 1000) &&
+        isOptionalString(data, 'adminNotes', 2000) &&
+        isOptionalString(data, 'invoiceNumber', 64) &&
+        isOptionalString(data, 'invoiceDate', 64) &&
+        isOptionalString(data, 'quotationId', 128) &&
+        isOptionalString(data, 'quoteNumber', 64) &&
+        (!('cancellationRequest' in data) || data.cancellationRequest == null || data.cancellationRequest is map) &&
+        (!('returnRefundRequest' in data) || data.returnRefundRequest == null || data.returnRefundRequest is map) &&
+        isOptionalMapList(data, 'timelineEvents', 50) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function hasValidRazorpayPaymentProof(data) {
+      return ('razorpayOrderId' in data && data.razorpayOrderId is string && data.razorpayOrderId.matches('^order_[a-zA-Z0-9]+$')) &&
+        ('razorpayPaymentId' in data && data.razorpayPaymentId is string && data.razorpayPaymentId.matches('^pay_[a-zA-Z0-9]+$')) &&
+        ('razorpaySignature' in data && data.razorpaySignature is string && data.razorpaySignature.matches('^[a-fA-F0-9]{64}$')) &&
+        data.paymentGateway == 'razorpay' &&
+        data.paymentGatewayVerified == true;
     }
 
     function isValidEnquiry(data) {
@@ -643,6 +709,8 @@ service cloud.firestore {
           'quotationId', 'quoteNumber', 'enquiryId', 'customerUid', 'customerName', 'companyName',
           'customerEmail', 'customerPhone', 'items', 'subtotal', 'discountAmount',
           'discountNote', 'taxLabel', 'taxPercent', 'taxAmount', 'grandTotal',
+          'depositPercent', 'depositAmount', 'paidAmount', 'balanceDue',
+          'paymentStatus', 'paymentLinkId', 'paymentLinkUrl', 'linkedOrderId', 'customerApproval',
           'validUntil', 'notes', 'status', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.quotationId) &&
@@ -661,11 +729,109 @@ service cloud.firestore {
         data.taxPercent is number && data.taxPercent >= 0 && data.taxPercent <= 100 &&
         data.taxAmount is number && data.taxAmount >= 0 && data.taxAmount <= 100000000 &&
         data.grandTotal is number && data.grandTotal >= 0 && data.grandTotal <= 100000000 &&
+        isOptionalNumber(data, 'depositPercent', 0, 100) &&
+        isOptionalNumber(data, 'depositAmount', 0, 100000000) &&
+        isOptionalNumber(data, 'paidAmount', 0, 100000000) &&
+        isOptionalNumber(data, 'balanceDue', 0, 100000000) &&
+        isOptionalString(data, 'paymentStatus', 40) &&
+        isOptionalString(data, 'paymentLinkId', 128) &&
+        isOptionalString(data, 'paymentLinkUrl', 512) &&
+        isOptionalString(data, 'linkedOrderId', 128) &&
+        (!('customerApproval' in data) || data.customerApproval == null || data.customerApproval is map) &&
         data.validUntil is string && data.validUntil.size() <= 32 &&
         data.notes is string && data.notes.size() <= 2000 &&
         data.status in ['Draft', 'Sent', 'Accepted', 'Revised', 'Expired', 'Cancelled'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'transactionId', 'orderId', 'customerId', 'customerName', 'customerEmail',
+          'amount', 'currency', 'paymentGateway', 'mode', 'method', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'transactionId', 'orderId', 'quotationId', 'customerId', 'customerName', 'customerEmail',
+          'amount', 'currency', 'paymentGateway', 'mode', 'method', 'status',
+          'razorpayOrderId', 'razorpayPaymentId', 'razorpaySignatureVerified',
+          'offlineReference', 'refundedAmount', 'fee', 'tax', 'failureReason', 'notes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.transactionId) &&
+        isValidId(data.orderId) &&
+        isOptionalString(data, 'quotationId', 128) &&
+        isValidId(data.customerId) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        isValidEmail(data.customerEmail) &&
+        data.amount is number && data.amount >= 0 && data.amount <= 100000000 &&
+        data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 8 &&
+        data.paymentGateway in ['razorpay', 'offline'] &&
+        data.mode in ['test', 'live'] &&
+        data.method is string && data.method.size() >= 1 && data.method.size() <= 60 &&
+        data.status in ['Created', 'Authorized', 'Captured', 'Failed', 'Partially Refunded', 'Refunded'] &&
+        isOptionalString(data, 'razorpayOrderId', 128) &&
+        isOptionalString(data, 'razorpayPaymentId', 128) &&
+        isOptionalBool(data, 'razorpaySignatureVerified') &&
+        isOptionalString(data, 'offlineReference', 128) &&
+        isOptionalNumber(data, 'refundedAmount', 0, 100000000) &&
+        isOptionalNumber(data, 'fee', 0, 10000000) &&
+        isOptionalNumber(data, 'tax', 0, 10000000) &&
+        isOptionalString(data, 'failureReason', 300) &&
+        isOptionalString(data, 'notes', 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRefund(data) {
+      return data.keys().hasAll([
+          'refundId', 'orderId', 'customerId', 'razorpayPaymentId', 'amount', 'currency',
+          'reason', 'status', 'initiatedBy', 'mode', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'refundId', 'orderId', 'transactionId', 'customerId', 'customerName', 'customerEmail',
+          'razorpayPaymentId', 'razorpayRefundId', 'amount', 'currency', 'reason',
+          'status', 'initiatedBy', 'mode', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.refundId) &&
+        isValidId(data.orderId) &&
+        isOptionalString(data, 'transactionId', 128) &&
+        isValidId(data.customerId) &&
+        isOptionalString(data, 'customerName', 120) &&
+        isOptionalEmail(data, 'customerEmail') &&
+        data.razorpayPaymentId is string && data.razorpayPaymentId.size() >= 4 && data.razorpayPaymentId.size() <= 128 &&
+        isOptionalString(data, 'razorpayRefundId', 128) &&
+        data.amount is number && data.amount > 0 && data.amount <= 100000000 &&
+        data.currency is string && data.currency.size() >= 3 && data.currency.size() <= 8 &&
+        data.reason is string && data.reason.size() >= 2 && data.reason.size() <= 400 &&
+        data.status in ['Pending', 'Processed', 'Failed'] &&
+        data.initiatedBy is string && data.initiatedBy.size() >= 2 && data.initiatedBy.size() <= 160 &&
+        data.mode in ['test', 'live'] &&
+        isOptionalString(data, 'notes', 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWebhookEvent(data) {
+      return data.keys().hasAll([
+          'eventId', 'eventType', 'status', 'verified', 'processed', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'eventId', 'eventType', 'razorpayOrderId', 'razorpayPaymentId', 'razorpayRefundId',
+          'orderId', 'amountPaise', 'status', 'verified', 'processed', 'summary', 'createdAt'
+        ]) &&
+        isValidId(data.eventId) &&
+        data.eventType is string && data.eventType.size() >= 2 && data.eventType.size() <= 80 &&
+        isOptionalString(data, 'razorpayOrderId', 128) &&
+        isOptionalString(data, 'razorpayPaymentId', 128) &&
+        isOptionalString(data, 'razorpayRefundId', 128) &&
+        isOptionalString(data, 'orderId', 128) &&
+        isOptionalNumber(data, 'amountPaise', 0, 10000000000) &&
+        data.status is string && data.status.size() >= 1 && data.status.size() <= 40 &&
+        data.verified is bool &&
+        data.processed is bool &&
+        isOptionalString(data, 'summary', 400) &&
+        data.createdAt is timestamp;
     }
 
     // --- COLLECTION RULES ---
@@ -766,12 +932,12 @@ service cloud.firestore {
       allow delete: if isValidId(bannerId) && isAdmin();
     }
 
-    // 5. Site Content (Public read branding/about/contact/policies/custom-uniforms; settings admin-only)
+    // 5. Site Content (Public read branding/about/contact/policies/custom-uniforms/factory/menu/payment; settings admin-only)
     match /site_content/{docId} {
       allow get: if isValidId(docId) && (
-        docId in ['branding', 'about', 'contact', 'policies', 'custom-uniforms'] || isAdmin()
+        docId in ['branding', 'about', 'contact', 'policies', 'custom-uniforms', 'factory', 'menu', 'payment'] || isAdmin()
       );
-      allow list: if resource.data.docId in ['branding', 'about', 'contact', 'policies', 'custom-uniforms'] || isTokenAdmin();
+      allow list: if resource.data.docId in ['branding', 'about', 'contact', 'policies', 'custom-uniforms', 'factory', 'menu', 'payment'] || isTokenAdmin();
       allow create: if isValidId(docId) && isAdmin() && isValidSiteContent(incoming()) &&
         incoming().docId == docId &&
         incoming().updatedAt == request.time;
@@ -786,7 +952,8 @@ service cloud.firestore {
           'currencySymbol', 'defaultMoq', 'defaultTaxLabel', 'defaultTaxPercent',
           'themePreset', 'animationPreset', 'bannerCarousel',
           'themeStudio', 'featuredProducts', 'homepageLayout', 'customUniformStudio',
-          'emailTemplates', 'newsletterConfig', 'brandIdentity', 'seoConfig', 'updatedAt'
+          'emailTemplates', 'newsletterConfig', 'brandIdentity', 'seoConfig',
+          'factoryShowcase', 'menuNavigation', 'paymentSettings', 'updatedAt'
         ]);
       allow delete: if isValidId(docId) && isAdmin();
     }
@@ -912,7 +1079,7 @@ service cloud.firestore {
       allow delete: if isValidId(subscriberId) && isAdmin();
     }
 
-    // 7. Orders (Owner read/create only; Admin updates status/payment; customers cannot alter totals/payment)
+    // 7. Orders (Owner read/create; owner cancellation/return request or verified gateway payment completion; Admin full fulfillment/refunds)
     match /orders/{orderId} {
       allow get: if isValidId(orderId) && (
         isAdmin() || (isSignedIn() && existing().customerId == request.auth.uid)
@@ -928,21 +1095,79 @@ service cloud.firestore {
             isSignedIn() &&
             incoming().customerId == request.auth.uid &&
             incoming().status == 'Pending' &&
-            incoming().paymentStatus == 'Unpaid'
+            incoming().paymentStatus in ['Unpaid', 'Pending Verification']
+          ) ||
+          (
+            isSignedIn() &&
+            incoming().customerId == request.auth.uid &&
+            incoming().status == 'Payment Confirmed' &&
+            incoming().paymentStatus == 'Paid' &&
+            hasValidRazorpayPaymentProof(incoming())
           )
         );
-      allow update: if isValidId(orderId) && isAdmin() && isValidOrder(incoming()) &&
+      allow update: if isValidId(orderId) && isValidOrder(incoming()) &&
         incoming().orderId == existing().orderId &&
         incoming().customerId == existing().customerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
-          !(existing().status in ['Delivered', 'Cancelled']) || isAdmin()
-        ) &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'status', 'paymentStatus', 'itemsSummary', 'totalUnits', 'totalAmount',
-          'organization', 'deliveryAddress', 'updatedAt'
-        ]);
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'paymentStatus', 'paymentMethod', 'paymentGateway', 'paymentMode',
+              'razorpayOrderId', 'razorpayPaymentId', 'razorpaySignature', 'paymentGatewayVerified',
+              'offlinePaymentRef', 'paidAt', 'failedAt', 'failureReason',
+              'refundedAmount', 'refunds',
+              'itemsSummary', 'totalUnits', 'totalAmount',
+              'organization', 'deliveryAddress', 'shippingAddress', 'billingAddress',
+              'courierName', 'trackingNumber', 'trackingUrl', 'expectedDeliveryDate',
+              'adminNotes', 'invoiceNumber', 'invoiceDate',
+              'cancellationRequest', 'returnRefundRequest', 'timelineEvents', 'updatedAt'
+            ])
+          ) ||
+          (
+            isSignedIn() &&
+            existing().customerId == request.auth.uid &&
+            incoming().totalAmount == existing().totalAmount &&
+            incoming().totalUnits == existing().totalUnits &&
+            incoming().itemsSummary == existing().itemsSummary &&
+            (
+              (
+                existing().paymentStatus in ['Unpaid', 'Failed', 'Pending Verification'] &&
+                incoming().paymentStatus in ['Paid', 'Authorized', 'Failed'] &&
+                (
+                  incoming().paymentStatus == 'Failed' ||
+                  (
+                    hasValidRazorpayPaymentProof(incoming()) &&
+                    incoming().status == 'Payment Confirmed'
+                  )
+                ) &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'paymentStatus', 'status', 'paymentMethod', 'paymentGateway', 'paymentMode',
+                  'razorpayOrderId', 'razorpayPaymentId', 'razorpaySignature', 'paymentGatewayVerified',
+                  'paidAt', 'failedAt', 'failureReason', 'invoiceNumber', 'invoiceDate',
+                  'timelineEvents', 'updatedAt'
+                ])
+              ) ||
+              (
+                existing().status in ['Pending', 'Payment Confirmed', 'Processing', 'In Production'] &&
+                incoming().status == 'Cancellation Requested' &&
+                incoming().paymentStatus == existing().paymentStatus &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'cancellationRequest', 'timelineEvents', 'updatedAt'
+                ])
+              ) ||
+              (
+                existing().status == 'Delivered' &&
+                incoming().status == 'Return Requested' &&
+                incoming().paymentStatus == existing().paymentStatus &&
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'returnRefundRequest', 'timelineEvents', 'updatedAt'
+                ])
+              )
+            )
+          )
+        );
       allow delete: if isValidId(orderId) && isAdmin();
     }
 
@@ -1039,7 +1264,7 @@ service cloud.firestore {
       allow delete: if isValidId(eventId) && isAdmin();
     }
 
-    // 11. B2B & Institutional Quotations (Customer reads own via customerUid or verified email; Admin full CRUD)
+    // 11. B2B & Institutional Quotations (Customer reads & approves own or updates verified payment stage; Admin full CRUD)
     match /quotations/{quotationId} {
       allow get: if isValidId(quotationId) && (
         isAdmin() ||
@@ -1053,16 +1278,39 @@ service cloud.firestore {
         incoming().quotationId == quotationId &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
-      allow update: if isValidId(quotationId) && isAdmin() && isValidQuotation(incoming()) &&
+      allow update: if isValidId(quotationId) && isValidQuotation(incoming()) &&
         incoming().quotationId == existing().quotationId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'quoteNumber', 'enquiryId', 'customerUid', 'customerName', 'companyName', 'customerEmail',
-          'customerPhone', 'items', 'subtotal', 'discountAmount', 'discountNote',
-          'taxLabel', 'taxPercent', 'taxAmount', 'grandTotal', 'validUntil',
-          'notes', 'status', 'updatedAt'
-        ]);
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'quoteNumber', 'enquiryId', 'customerUid', 'customerName', 'companyName', 'customerEmail',
+              'customerPhone', 'items', 'subtotal', 'discountAmount', 'discountNote',
+              'taxLabel', 'taxPercent', 'taxAmount', 'grandTotal',
+              'depositPercent', 'depositAmount', 'paidAmount', 'balanceDue',
+              'paymentStatus', 'paymentLinkId', 'paymentLinkUrl', 'linkedOrderId', 'customerApproval',
+              'validUntil', 'notes', 'status', 'updatedAt'
+            ])
+          ) ||
+          (
+            (
+              (isSignedIn() && existing().customerUid == request.auth.uid) ||
+              (isVerifiedUser() && existing().customerEmail == request.auth.token.email)
+            ) &&
+            existing().status in ['Sent', 'Accepted'] &&
+            incoming().subtotal == existing().subtotal &&
+            incoming().discountAmount == existing().discountAmount &&
+            incoming().taxAmount == existing().taxAmount &&
+            incoming().grandTotal == existing().grandTotal &&
+            incoming().status == 'Accepted' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'customerApproval', 'paidAmount', 'balanceDue',
+              'paymentStatus', 'linkedOrderId', 'updatedAt'
+            ])
+          )
+        );
       allow delete: if isValidId(quotationId) && isAdmin();
     }
 
@@ -1129,6 +1377,70 @@ service cloud.firestore {
           'updatedAt'
         ]);
       allow delete: if isValidId(postId) && isAdmin();
+    }
+
+    // 15. Payment Transactions Ledger (Customer reads own; verified checkout/offline create; Admin full reconciliation)
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && (
+        isAdmin() || (isSignedIn() && existing().customerId == request.auth.uid)
+      );
+      allow list: if isTokenAdmin() || (isSignedIn() && resource.data.customerId == request.auth.uid);
+      allow create: if isValidId(transactionId) && isValidTransaction(incoming()) &&
+        incoming().transactionId == transactionId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isSignedIn() &&
+            incoming().customerId == request.auth.uid &&
+            (
+              (incoming().paymentGateway == 'offline' && incoming().status == 'Created') ||
+              (
+                incoming().paymentGateway == 'razorpay' &&
+                incoming().status in ['Authorized', 'Captured', 'Failed'] &&
+                ('razorpayOrderId' in incoming() && incoming().razorpayOrderId is string && incoming().razorpayOrderId.size() >= 6)
+              )
+            )
+          )
+        );
+      allow update: if isValidId(transactionId) && isAdmin() && isValidTransaction(incoming()) &&
+        incoming().transactionId == existing().transactionId &&
+        incoming().customerId == existing().customerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(transactionId) && isAdmin();
+    }
+
+    // 16. Payment Refunds Ledger (Customer reads own; Admin creates/updates)
+    match /refunds/{refundId} {
+      allow get: if isValidId(refundId) && (
+        isAdmin() || (isSignedIn() && existing().customerId == request.auth.uid)
+      );
+      allow list: if isTokenAdmin() || (isSignedIn() && resource.data.customerId == request.auth.uid);
+      allow create: if isValidId(refundId) && isAdmin() && isValidRefund(incoming()) &&
+        incoming().refundId == refundId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(refundId) && isAdmin() && isValidRefund(incoming()) &&
+        incoming().refundId == existing().refundId &&
+        incoming().customerId == existing().customerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(refundId) && isAdmin();
+    }
+
+    // 17. Verified Razorpay Webhook Events (Strictly Admin-only)
+    match /webhook_events/{eventId} {
+      allow get: if isValidId(eventId) && isAdmin();
+      allow list: if isTokenAdmin();
+      allow create: if isValidId(eventId) && isAdmin() && isValidWebhookEvent(incoming()) &&
+        incoming().eventId == eventId &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(eventId) && isAdmin() && isValidWebhookEvent(incoming()) &&
+        incoming().eventId == existing().eventId &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(eventId) && isAdmin();
     }
   }
 }

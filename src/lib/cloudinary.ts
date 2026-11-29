@@ -7,7 +7,9 @@ export type CloudinaryFolder =
   | 'branding'
   | 'custom-logos'
   | 'custom-studio'
-  | 'journal';
+  | 'journal'
+  | 'factory'
+  | 'menu-banners';
 
 export const PRODUCT_IMAGE_ANGLES = [
   'Front View',
@@ -670,7 +672,10 @@ export async function uploadImageToCloudinary(
 /**
  * Deletes an uploaded Cloudinary asset securely through the admin-authenticated backend.
  */
-export async function deleteImageFromCloudinary(publicId: string): Promise<boolean> {
+export async function deleteImageFromCloudinary(
+  publicId: string,
+  resourceType: 'image' | 'video' = 'image'
+): Promise<boolean> {
   const cleanId = publicId.trim();
   if (!cleanId) return false;
 
@@ -683,7 +688,7 @@ export async function deleteImageFromCloudinary(publicId: string): Promise<boole
         'Content-Type': 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ publicId: cleanId }),
+      body: JSON.stringify({ publicId: cleanId, resourceType }),
     },
     DELETE_TIMEOUT_MS,
     'Timed out while deleting asset from Cloudinary.'
@@ -694,6 +699,136 @@ export async function deleteImageFromCloudinary(publicId: string): Promise<boole
     throw buildBackendApiError(res, data, '/api/cloudinary/delete');
   }
   return Boolean(data?.deleted);
+}
+
+const ALLOWED_VIDEO_MIME_TYPES = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+]);
+const MAX_VIDEO_BYTES = 40 * 1024 * 1024;
+
+export async function uploadVideoToCloudinary(
+  folder: CloudinaryFolder,
+  file: File,
+  onProgress?: (info: UploadProgressInfo) => void
+): Promise<UploadedCloudinaryAsset> {
+  if (!file.type || (!ALLOWED_VIDEO_MIME_TYPES.has(file.type) && !file.type.startsWith('video/'))) {
+    throw new CloudinaryApiError(
+      `"${file.name}": Only MP4, WebM, or MOV video files are permitted.`,
+      { code: 'INVALID_FILE_TYPE' }
+    );
+  }
+  if (file.size <= 0) {
+    throw new CloudinaryApiError(`"${file.name}": Video file is empty.`, {
+      code: 'EMPTY_FILE',
+    });
+  }
+  if (file.size > MAX_VIDEO_BYTES) {
+    throw new CloudinaryApiError(`"${file.name}": Video file must be 40 MB or smaller.`, {
+      code: 'FILE_TOO_LARGE',
+    });
+  }
+
+  onProgress?.({ stage: 'auth', percent: 5, label: `Verifying admin session for "${file.name}"...` });
+  const token = await getAdminBearerToken();
+
+  onProgress?.({
+    stage: 'signing',
+    percent: 15,
+    label: `Requesting secure Cloudinary video signature...`,
+  });
+
+  const signRes = await fetchWithTimeout(
+    '/api/cloudinary/sign',
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ folder, resourceType: 'video' }),
+    },
+    SIGN_TIMEOUT_MS,
+    `Timed out waiting for server signing endpoint (/api/cloudinary/sign) for "${file.name}".`
+  );
+
+  const signData = await parseJsonSafe<
+    BackendErrorShape & {
+      cloudName?: string;
+      apiKey?: string;
+      timestamp?: string;
+      signature?: string;
+      assetFolder?: string;
+      uploadPreset?: string;
+    }
+  >(signRes);
+
+  if (
+    !signRes.ok ||
+    !signData ||
+    !signData.cloudName ||
+    !signData.apiKey ||
+    !signData.timestamp ||
+    !signData.signature ||
+    !signData.assetFolder
+  ) {
+    throw buildBackendApiError(signRes, signData, '/api/cloudinary/sign');
+  }
+
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('api_key', signData.apiKey);
+  formData.append('timestamp', signData.timestamp);
+  formData.append('signature', signData.signature);
+  formData.append('asset_folder', signData.assetFolder);
+  if (signData.uploadPreset) {
+    formData.append('upload_preset', signData.uploadPreset);
+  }
+
+  onProgress?.({
+    stage: 'uploading',
+    percent: 20,
+    label: `Uploading "${file.name}" to Cloudinary...`,
+  });
+
+  const uploadRes = await postFormDataWithProgress(
+    `https://api.cloudinary.com/v1_1/${encodeURIComponent(signData.cloudName)}/video/upload`,
+    formData,
+    120_000,
+    (pct) => {
+      onProgress?.({
+        stage: 'uploading',
+        percent: Math.max(20, pct),
+        label: `Uploading "${file.name}" (${pct}%)...`,
+      });
+    }
+  );
+
+  let uploadData: {
+    secure_url?: string;
+    public_id?: string;
+    error?: { message?: string };
+  } | null = null;
+  try {
+    uploadData = uploadRes.bodyText ? JSON.parse(uploadRes.bodyText) : null;
+  } catch {
+    uploadData = null;
+  }
+
+  if (!uploadRes.ok || !uploadData?.secure_url || !uploadData?.public_id) {
+    const cldMessage = uploadData?.error?.message || `HTTP ${uploadRes.status}`;
+    throw new CloudinaryApiError(
+      `Cloudinary video upload failed for "${file.name}" (HTTP ${uploadRes.status}): ${cldMessage}`,
+      { httpStatus: uploadRes.status, code: 'CLOUDINARY_UPLOAD_FAILED' }
+    );
+  }
+
+  onProgress?.({ stage: 'done', percent: 100, label: `Uploaded "${file.name}".` });
+  return {
+    url: uploadData.secure_url,
+    publicId: uploadData.public_id,
+  };
 }
 
 /**

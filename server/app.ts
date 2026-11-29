@@ -19,6 +19,7 @@ import {
   logCloudinaryStartupStatus,
   verifyCloudinaryConfiguration,
 } from './cloudinary.ts';
+import { registerPaymentRoutes } from './payments.ts';
 
 export { ALLOWED_FOLDERS, getCloudinaryConfig };
 
@@ -259,6 +260,7 @@ interface AdminRequest extends Request {
   adminUser?: VerifiedFirebaseToken;
   requestId?: string;
   _body?: boolean;
+  rawBody?: Buffer;
 }
 
 function generateRequestId(): string {
@@ -838,7 +840,14 @@ export function createApiApp(): Express {
     next();
   });
 
-  app.use(express.json({ limit: '1mb' }));
+  app.use(
+    express.json({
+      limit: '1mb',
+      verify: (req, _res, buf) => {
+        (req as AdminRequest).rawBody = buf;
+      },
+    })
+  );
 
   // Baseline security headers (iframe-compatible — omits X-Frame-Options)
   app.use((_req: Request, res: Response, next: NextFunction) => {
@@ -1085,8 +1094,9 @@ export function createApiApp(): Express {
         typeof req.body?.folder === 'string' && req.body.folder.trim()
           ? req.body.folder.trim()
           : 'products';
+      const resourceType = req.body?.resourceType === 'video' ? 'video' : 'image';
 
-      const result = generateCloudinaryUploadSignature(folderKey);
+      const result = generateCloudinaryUploadSignature(folderKey, resourceType);
       if (!result.ok) {
         const logFn = result.httpStatus >= 500 ? console.error : console.warn;
         logFn(
@@ -1103,7 +1113,7 @@ export function createApiApp(): Express {
       }
 
       console.info(
-        `[Cloudinary Sign] [${requestId}] Signed upload params for cloud="${result.payload.cloudName}" folder="${result.payload.assetFolder}" preset="${result.payload.uploadPreset || '(none)'}"`
+        `[Cloudinary Sign] [${requestId}] Signed upload params for cloud="${result.payload.cloudName}" folder="${result.payload.assetFolder}" type="${resourceType}" preset="${result.payload.uploadPreset || '(none)'}"`
       );
       res.setHeader('Cache-Control', 'no-store');
       res.status(200).json({
@@ -1130,8 +1140,9 @@ export function createApiApp(): Express {
     asyncHandler(async (req: AdminRequest, res: Response) => {
       const requestId = req.requestId || generateRequestId();
       const publicId = typeof req.body?.publicId === 'string' ? req.body.publicId.trim() : '';
+      const resourceType = req.body?.resourceType === 'video' ? 'video' : 'image';
 
-      const result = await destroyCloudinaryAsset(publicId);
+      const result = await destroyCloudinaryAsset(publicId, resourceType);
       if (!result.ok) {
         console.error(
           `[Cloudinary Delete] [${requestId}] Failed (${result.httpStatus} ${result.code}) publicId="${publicId}": ${result.error}`
@@ -2221,6 +2232,22 @@ export function createApiApp(): Express {
       code: 'METHOD_NOT_ALLOWED',
       requestId: req.requestId,
     });
+  });
+
+  registerPaymentRoutes(app, {
+    ownerAdminEmail: OWNER_ADMIN_EMAIL,
+    resolveFirebaseConfig,
+    requireVerifiedAdmin,
+    requireSignedInUser,
+    asyncHandler,
+    createRateLimiter,
+    generateRequestId,
+    sanitizeEnvSecret,
+    getEmailProviderConfig,
+    fetchWithServerTimeout,
+    escapeHtml,
+    sanitizeHttpsUrl,
+    isStrictEmailAddress,
   });
 
   // Explicit JSON 404 handler for any unmatched /api/* route (distinguishes missing route from config/auth errors)

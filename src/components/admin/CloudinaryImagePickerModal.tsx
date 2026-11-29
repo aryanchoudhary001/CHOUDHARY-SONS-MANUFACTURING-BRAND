@@ -36,6 +36,8 @@ type PickerTab = 'upload' | 'cloudinary' | 'storefront';
 const FOLDER_OPTIONS: { value: CloudinaryFolder | 'all'; label: string }[] = [
   { value: 'all', label: 'All Folders' },
   { value: 'banners', label: 'Banners' },
+  { value: 'menu-banners', label: 'Menu Banners' },
+  { value: 'factory', label: 'Factory Stages' },
   { value: 'products', label: 'Products' },
   { value: 'categories', label: 'Categories' },
   { value: 'branding', label: 'Branding' },

@@ -116,6 +116,13 @@ export const DEFAULT_BRAND_IDENTITY_CONFIG: BrandIdentityConfig = {
   showHeaderMonogram: true,
   showFooterMonogram: true,
   showDrawerMonogram: true,
+  showMonogramWithCustomLogo: true,
+  showHeaderBrandName: true,
+  desktopLogoHeightPx: 28,
+  mobileLogoHeightPx: 22,
+  desktopMonogramSizePx: 24,
+  mobileMonogramSizePx: 19,
+  logoGapPx: 10,
   accentColor: '#B58D3D',
   loadingEnabled: true,
   showOnInitialLoad: true,
@@ -183,6 +190,32 @@ export function normalizeBrandIdentityConfig(
       raw.showFooterMonogram !== undefined ? Boolean(raw.showFooterMonogram) : true,
     showDrawerMonogram:
       raw.showDrawerMonogram !== undefined ? Boolean(raw.showDrawerMonogram) : true,
+    showMonogramWithCustomLogo:
+      raw.showMonogramWithCustomLogo !== undefined
+        ? Boolean(raw.showMonogramWithCustomLogo)
+        : true,
+    showHeaderBrandName:
+      raw.showHeaderBrandName !== undefined ? Boolean(raw.showHeaderBrandName) : true,
+    desktopLogoHeightPx:
+      typeof raw.desktopLogoHeightPx === 'number'
+        ? Math.min(56, Math.max(18, Math.round(raw.desktopLogoHeightPx)))
+        : base.desktopLogoHeightPx,
+    mobileLogoHeightPx:
+      typeof raw.mobileLogoHeightPx === 'number'
+        ? Math.min(44, Math.max(14, Math.round(raw.mobileLogoHeightPx)))
+        : base.mobileLogoHeightPx,
+    desktopMonogramSizePx:
+      typeof raw.desktopMonogramSizePx === 'number'
+        ? Math.min(48, Math.max(14, Math.round(raw.desktopMonogramSizePx)))
+        : base.desktopMonogramSizePx,
+    mobileMonogramSizePx:
+      typeof raw.mobileMonogramSizePx === 'number'
+        ? Math.min(36, Math.max(12, Math.round(raw.mobileMonogramSizePx)))
+        : base.mobileMonogramSizePx,
+    logoGapPx:
+      typeof raw.logoGapPx === 'number'
+        ? Math.min(28, Math.max(4, Math.round(raw.logoGapPx)))
+        : base.logoGapPx,
     accentColor:
       typeof raw.accentColor === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(raw.accentColor.trim())
         ? raw.accentColor.trim()
